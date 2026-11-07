@@ -32,7 +32,9 @@ import {
   Download,
   AlertTriangle,
   Lock,
+  Trash2,
 } from "lucide-react";
+import { DeleteClassModal } from "./delete-class-modal";
 
 export type WorkspaceTab = "roster" | "attendance" | "grades" | "notes";
 
@@ -41,6 +43,7 @@ interface ClassWorkspaceProps {
   activeTab: WorkspaceTab;
   autoLaunchRollCall?: boolean;
   autoLaunchGradingToday?: boolean;
+  onDeleteClass?: (classId: string) => Promise<void>;
 }
 
 const emptySubscribe = () => () => {};
@@ -57,10 +60,12 @@ export function ClassWorkspace({
   activeTab,
   autoLaunchRollCall = false,
   autoLaunchGradingToday = false,
+  onDeleteClass,
 }: ClassWorkspaceProps) {
   const { supabase, currentUser } = useAuth();
   const [copiedCode, setCopiedCode] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -346,6 +351,22 @@ export function ClassWorkspace({
               <Download className="w-3.5 h-3.5 text-[#7C1D26] shrink-0" />
               <span>Export Excel Record</span>
             </button>
+            {onDeleteClass && (
+              <button
+                type="button"
+                onClick={() => setIsDeleteModalOpen(true)}
+                disabled={Boolean(currentUser?.isSuspended)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-zinc-200 hover:border-rose-300 hover:bg-rose-50 text-zinc-600 hover:text-rose-600 text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                title={
+                  currentUser?.isSuspended
+                    ? "Account is suspended. Cannot delete class."
+                    : "Delete this class"
+                }
+              >
+                <Trash2 className="w-3.5 h-3.5 text-zinc-400 hover:text-rose-600 shrink-0" />
+                <span>Delete Class</span>
+              </button>
+            )}
           </div>
 
           <div>
@@ -458,6 +479,23 @@ export function ClassWorkspace({
           )}
         </div>
       </div>
+
+      {/* Delete Class Safeguard Modal */}
+      <DeleteClassModal
+        isOpen={isDeleteModalOpen}
+        academicClass={academicClass}
+        initialStats={{
+          enrolledCount: students.length,
+          verifiedJoinedCount: students.filter((s) => Boolean(s.userId)).length,
+        }}
+        onClose={() => setIsDeleteModalOpen(false)}
+        onConfirmDelete={async (classId) => {
+          if (onDeleteClass) {
+            await onDeleteClass(classId);
+          }
+          setIsDeleteModalOpen(false);
+        }}
+      />
     </div>
   );
 }

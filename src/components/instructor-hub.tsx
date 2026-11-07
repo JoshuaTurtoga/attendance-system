@@ -6,6 +6,7 @@ import type { AcademicClass } from "@/types";
 import type { CreateClassInput } from "@/lib/data/classes";
 import { ClassScheduleCalendar } from "./class-schedule-calendar";
 import { CreateClassModal } from "./create-class-modal";
+import { DeleteClassModal } from "./delete-class-modal";
 import { EmptyState } from "./empty-state";
 import type { WorkspaceTab } from "./class-workspace";
 import {
@@ -19,6 +20,7 @@ import {
   TrendingUp,
   ChevronRight,
   BookOpen,
+  Trash2,
 } from "lucide-react";
 import { formatTime12Hour } from "@/lib/schedule/timetable-engine";
 import { DepartmentLabel } from "./department-label";
@@ -39,6 +41,7 @@ export interface InstructorHubProps {
   isLoading?: boolean;
   errorMessage?: string | null;
   onCreateClass: (input: CreateClassInput) => Promise<void>;
+  onDeleteClass?: (classId: string) => Promise<void>;
   onOpenClass: (cls: AcademicClass, options?: OpenClassOptions) => void;
 }
 
@@ -48,10 +51,12 @@ export function InstructorHub({
   isLoading = false,
   errorMessage = null,
   onCreateClass,
+  onDeleteClass,
   onOpenClass,
 }: InstructorHubProps) {
   const { currentUser } = useAuth();
   const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
+  const [classToDelete, setClassToDelete] = React.useState<AcademicClass | null>(null);
 
   const isMounted = useSyncExternalStore(
     emptySubscribe,
@@ -322,40 +327,69 @@ export function InstructorHub({
         ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {classes.map((cls, idx) => (
-            <button
+            <div
               key={cls.id}
-              type="button"
-              onClick={() => onOpenClass(cls)}
-              className="stagger-block text-left p-5 rounded-2xl bg-white border border-zinc-200/90 shadow-sm hover:shadow-md hover:border-[#7C1D26]/40 transition space-y-4 cursor-pointer group"
+              className="stagger-block flex flex-col justify-between p-5 rounded-2xl bg-white border border-zinc-200/90 shadow-sm hover:shadow-md hover:border-[#7C1D26]/40 transition space-y-4 group"
               style={{ "--i": 1 + idx } as React.CSSProperties}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="inline-block text-xs font-mono font-bold text-[#7C1D26] bg-[#7C1D26]/5 px-2 py-0.5 rounded border border-[#7C1D26]/20 whitespace-nowrap">
-                    {cls.courseCode} • {cls.section}
+              <button
+                type="button"
+                onClick={() => onOpenClass(cls)}
+                className="text-left w-full cursor-pointer focus:outline-none"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="inline-block text-xs font-mono font-bold text-[#7C1D26] bg-[#7C1D26]/5 px-2 py-0.5 rounded border border-[#7C1D26]/20 whitespace-nowrap">
+                      {cls.courseCode} • {cls.section}
+                    </span>
+                    <h3 className="text-base font-bold text-zinc-900 mt-2 group-hover:text-[#7C1D26] transition">
+                      {cls.courseTitle}
+                    </h3>
+                    <p className="text-xs text-zinc-500 mt-1 truncate">
+                      {cls.units} Units • {cls.term}
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600 border border-zinc-200 whitespace-nowrap shrink-0">
+                    {cls.classType}
                   </span>
-                  <h3 className="text-base font-bold text-zinc-900 mt-2 group-hover:text-[#7C1D26] transition">
-                    {cls.courseTitle}
-                  </h3>
-                  <p className="text-xs text-zinc-500 mt-1 truncate">
-                    {cls.units} Units • {cls.term}
-                  </p>
                 </div>
-                <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600 border border-zinc-200 whitespace-nowrap shrink-0">
-                  {cls.classType}
-                </span>
-              </div>
+              </button>
 
               <div className="pt-3 border-t border-zinc-100 flex items-center justify-between gap-2">
                 <span className="text-xs font-mono font-bold text-zinc-600 truncate">
                   Join Code: {cls.joinCode}
                 </span>
-                <span className="flex items-center gap-0.5 text-[11px] font-bold text-[#7C1D26] whitespace-nowrap shrink-0">
-                  Open
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onDeleteClass && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setClassToDelete(cls);
+                      }}
+                      disabled={isRestricted}
+                      aria-label={`Delete ${cls.courseCode}`}
+                      className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                      title={
+                        isRestricted
+                          ? "Account is suspended. Cannot delete class."
+                          : "Delete class"
+                      }
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onOpenClass(cls)}
+                    className="flex items-center gap-0.5 text-[11px] font-bold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    Open
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-            </button>
+            </div>
           ))}
         </div>
         )
@@ -366,6 +400,19 @@ export function InstructorHub({
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         onClassCreated={handleClassCreated}
+      />
+
+      {/* Class Deletion Safeguard Modal */}
+      <DeleteClassModal
+        isOpen={Boolean(classToDelete)}
+        academicClass={classToDelete}
+        onClose={() => setClassToDelete(null)}
+        onConfirmDelete={async (classId) => {
+          if (onDeleteClass) {
+            await onDeleteClass(classId);
+          }
+          setClassToDelete(null);
+        }}
       />
     </div>
   );

@@ -18,7 +18,7 @@ const VALID_WORKSPACE_TABS: WorkspaceTab[] = [
 function ClassWorkspaceContent() {
   const params = useParams();
   const searchParams = useSearchParams();
-  const { classes, selectedClass, isLoadingClasses } = usePortal();
+  const { classes, selectedClass, isLoadingClasses, deleteClass } = usePortal();
 
   const classId = params.classId as string;
   const rawTab = params.tab as string;
@@ -61,6 +61,7 @@ function ClassWorkspaceContent() {
       activeTab={tab}
       autoLaunchRollCall={rollCall}
       autoLaunchGradingToday={gradingToday}
+      onDeleteClass={deleteClass}
     />
   );
 }

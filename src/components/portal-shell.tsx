@@ -25,6 +25,7 @@ import {
 } from "@/components/class-workspace";
 import {
   createClass as apiCreateClass,
+  deleteClass as apiDeleteClass,
   listVisibleClasses,
   type CreateClassInput,
 } from "@/lib/data/classes";
@@ -58,6 +59,7 @@ export interface PortalContextValue {
   classesError: string | null;
   loadClasses: () => Promise<void>;
   createClass: (input: CreateClassInput) => Promise<void>;
+  deleteClass: (classId: string) => Promise<void>;
   selectedClass: AcademicClass | null;
   openClass: (cls: AcademicClass, options?: OpenClassOptions) => void;
   closeClass: () => void;
@@ -236,6 +238,22 @@ export function PortalShell({ children }: PortalShellProps) {
     openClass(created);
   };
 
+  const handleDeleteClass = async (classId: string): Promise<void> => {
+    if (!supabase || !currentUser) {
+      throw new Error("You must be signed in to delete a class.");
+    }
+    if (currentUser.isSuspended) {
+      throw new Error(
+        "Restricted Account: Suspended faculty accounts cannot delete classes."
+      );
+    }
+    await apiDeleteClass(supabase, classId, currentUser.id);
+    setClasses((prev) => prev.filter((c) => c.id !== classId));
+    if (resolvedClass?.id === classId) {
+      closeClass();
+    }
+  };
+
   const handleTabChange = (tabId: string) => {
     if (isWorkspaceOpen && resolvedClass) {
       const dest = `/instructor/classes/${resolvedClass.id}/${tabId}`;
@@ -309,6 +327,7 @@ export function PortalShell({ children }: PortalShellProps) {
     classesError,
     loadClasses,
     createClass: handleCreateClass,
+    deleteClass: handleDeleteClass,
     selectedClass: resolvedClass,
     openClass,
     closeClass,
@@ -355,6 +374,7 @@ export function PortalShell({ children }: PortalShellProps) {
                     activeTab={currentTabId as WorkspaceTab}
                     autoLaunchRollCall={autoLaunchRollCall}
                     autoLaunchGradingToday={autoLaunchGradingToday}
+                    onDeleteClass={handleDeleteClass}
                   />
                 ) : (
                   <>
@@ -365,6 +385,7 @@ export function PortalShell({ children }: PortalShellProps) {
                         isLoading={isLoadingClasses}
                         errorMessage={classesError}
                         onCreateClass={handleCreateClass}
+                        onDeleteClass={handleDeleteClass}
                         onOpenClass={openClass}
                       />
                     )}

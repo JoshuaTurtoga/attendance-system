@@ -153,3 +153,48 @@ export async function findClassByJoinCode(
   const rows = (data as ClassRow[] | null) ?? [];
   return rows.length > 0 ? mapClassRow(rows[0], []) : null;
 }
+
+/**
+ * Permanently deletes an academic class and cascades all dependent records.
+ * RLS enforces that only the assigned non-suspended instructor can execute this.
+ */
+export async function deleteClass(
+  client: SupabaseClient,
+  classId: string,
+  instructorId: string
+): Promise<void> {
+  const { error } = await client
+    .from("classes")
+    .delete()
+    .eq("id", classId)
+    .eq("instructor_id", instructorId);
+
+  if (error) throw error;
+
+  appCache.invalidateTag("classes");
+  appCache.invalidateTag(`class-${classId}`);
+  appCache.invalidateTag("roster");
+  appCache.invalidateTag("attendance");
+  appCache.invalidateTag("grades");
+}
+
+/**
+ * Fetches enrollment stats (total roster count and verified joined student count) for a class.
+ */
+export async function getClassStudentStats(
+  client: SupabaseClient,
+  classId: string
+): Promise<{ enrolledCount: number; verifiedJoinedCount: number }> {
+  const { data, error } = await client
+    .from("roster_students")
+    .select("id, user_id")
+    .eq("class_id", classId);
+
+  if (error) throw error;
+
+  const rows = (data as { id: string; user_id: string | null }[] | null) ?? [];
+  return {
+    enrolledCount: rows.length,
+    verifiedJoinedCount: rows.filter((r) => Boolean(r.user_id)).length,
+  };
+}
