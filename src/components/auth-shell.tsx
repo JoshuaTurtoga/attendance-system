@@ -75,7 +75,7 @@ export function AuthShell({
         </div>
 
         <p className="relative text-[11px] text-white/50">
-          © {new Date().getFullYear()} AcademiaTrack • University Academic Suite
+          © 2026 AcademiaTrack • University Academic Suite
         </p>
       </aside>
 
