@@ -34,7 +34,7 @@ import {
   Trash2,
   Loader2,
   FileText,
-  ExternalLink,
+  Eye,
 } from "lucide-react";
 
 const DAY_MAP: Record<string, number> = {
@@ -182,6 +182,14 @@ export function StudentClassDetailModal({
     reason?: string;
     documentUrl?: string;
   } | null>(null);
+
+  // In-page modal preview for excuse document
+  const [viewingDocModal, setViewingDocModal] = useState<{
+    url: string;
+    title: string;
+    reason?: string;
+  } | null>(null);
+  const [docPreviewError, setDocPreviewError] = useState(false);
 
   const calendarContainerRef = useRef<HTMLDivElement>(null);
 
@@ -612,6 +620,23 @@ export function StudentClassDetailModal({
                           >
                             {exc.status}
                           </span>
+                          {exc.documentUrl && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDocPreviewError(false);
+                                setViewingDocModal({
+                                  url: exc.documentUrl!,
+                                  title: `Excuse Slip - ${exc.date}`,
+                                  reason: exc.reason,
+                                });
+                              }}
+                              className="p-1 rounded-md text-blue-600 hover:text-blue-800 hover:bg-blue-50 transition cursor-pointer"
+                              title="View attached excuse slip"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           {exc.status === "pending" && (
                             <div className="flex items-center gap-1">
                               <button
@@ -1187,15 +1212,21 @@ export function StudentClassDetailModal({
                               : "Document Link Attached"}
                           </p>
                           <div className="flex items-center gap-3 mt-2">
-                            <a
-                              href={imagePreview}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex items-center gap-1 text-[11px] font-semibold text-zinc-700 hover:text-zinc-900 cursor-pointer"
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDocPreviewError(false);
+                                setViewingDocModal({
+                                  url: imagePreview,
+                                  title: selectedFile?.name || `Excuse Document (${excuseDate || "Draft"})`,
+                                  reason: excuseReason,
+                                });
+                              }}
+                              className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-700 hover:text-zinc-900 cursor-pointer"
                             >
-                              <ExternalLink className="w-3 h-3" />
+                              <Eye className="w-3 h-3" />
                               <span>View File</span>
-                            </a>
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
@@ -1325,6 +1356,82 @@ export function StudentClassDetailModal({
             }
           }}
         />
+
+        {/* In-page Excuse Document Preview Modal */}
+        {viewingDocModal && (
+          <div className="fixed inset-0 z-80 flex items-center justify-center p-6 bg-zinc-950/80 backdrop-blur-md animate-in fade-in">
+            <div className="w-full max-w-xl bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-[#7C1D26]" />
+                    <span>{viewingDocModal.title}</span>
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewingDocModal(null);
+                    setDocPreviewError(false);
+                  }}
+                  className="p-1 rounded-lg hover:bg-zinc-100 text-zinc-500 transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {viewingDocModal.reason && (
+                <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-200 text-xs text-zinc-700">
+                  <span className="font-semibold text-zinc-900">Reason:</span> {viewingDocModal.reason}
+                </div>
+              )}
+
+              <div className="rounded-2xl overflow-hidden border border-zinc-200 bg-zinc-100 min-h-[250px] max-h-[60vh] flex items-center justify-center p-2">
+                {docPreviewError ? (
+                  <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
+                    <div className="w-12 h-12 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 mb-3">
+                      <FileText className="w-6 h-6" />
+                    </div>
+                    <p className="text-sm font-semibold text-zinc-800">Unable to load document</p>
+                    <p className="text-xs text-zinc-500 mt-1 max-w-xs">
+                      The document file could not be retrieved from storage or is no longer available.
+                    </p>
+                  </div>
+                ) : viewingDocModal.url.toLowerCase().endsWith(".pdf") ||
+                    viewingDocModal.url.includes("application/pdf") ||
+                    viewingDocModal.url.startsWith("data:application/pdf") ? (
+                  <iframe
+                    src={viewingDocModal.url}
+                    title="Attached Excuse Document"
+                    className="w-full h-[60vh] border-0 rounded-2xl"
+                    onError={() => setDocPreviewError(true)}
+                  />
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={viewingDocModal.url}
+                    alt="Attached Excuse Document"
+                    className="w-full h-auto max-h-[60vh] object-contain rounded-xl"
+                    onError={() => setDocPreviewError(true)}
+                  />
+                )}
+              </div>
+
+              <div className="flex items-center justify-end pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewingDocModal(null);
+                    setDocPreviewError(false);
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 transition cursor-pointer"
+                >
+                  Close Preview
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

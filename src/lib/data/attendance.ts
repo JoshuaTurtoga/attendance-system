@@ -156,6 +156,7 @@ export interface AttendanceUpsertRow {
   date: string;
   status: AttendanceStatus;
   note?: string | null;
+  documentUrl?: string | null;
 }
 
 /** Saves a roll-call / attendance snapshot for the class. */
@@ -172,10 +173,13 @@ export async function saveAttendance(
       date: r.date,
       status: r.status,
       note: r.note ?? null,
+      ...(r.documentUrl !== undefined ? { document_url: r.documentUrl } : {}),
     })),
     { onConflict: "class_id,student_id,date" }
   );
-  if (error) throw error;
+  if (error) {
+    throw new Error(error.message || "Failed to save attendance.");
+  }
   appCache.invalidateTag(`class-${classId}`);
   appCache.invalidateTag("attendance");
 }

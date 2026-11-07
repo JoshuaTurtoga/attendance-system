@@ -43,7 +43,6 @@ import {
   Plus,
   CalendarDays,
   ChevronDown,
-  ExternalLink,
   X,
   Users,
 } from "lucide-react";
@@ -176,6 +175,7 @@ export function ClassAttendanceSheet({
 
   // Selected slip document preview modal
   const [previewDocUrl, setPreviewDocUrl] = useState<string | null>(null);
+  const [docLoadError, setDocLoadError] = useState(false);
 
   // Generate Sessions Modal State
   const [isGenerateDatesModalOpen, setIsGenerateDatesModalOpen] = useState(false);
@@ -266,6 +266,29 @@ export function ClassAttendanceSheet({
 
     const newStatus: AttendanceStatus = existing ? nextStatus[existing.status] || "P" : "P";
 
+    // Optimistically update shared records for instant UI feedback
+    const previousRecords = sharedRecords;
+    const optimisticRecord: AttendanceRecord = existing
+      ? { ...existing, status: newStatus }
+      : {
+          id: `temp_${studentId}_${date}`,
+          classId: academicClass.id,
+          studentId,
+          date,
+          status: newStatus,
+          createdAt: new Date().toISOString(),
+        };
+
+    const nextRecords = existing
+      ? sharedRecords.map((r) =>
+          r.studentId === studentId && r.date === date && r.classId === academicClass.id
+            ? optimisticRecord
+            : r
+        )
+      : [...sharedRecords, optimisticRecord];
+
+    onRecordsChange(nextRecords);
+
     setIsProcessing(true);
     try {
       await saveAttendance(supabase, academicClass.id, [
@@ -274,6 +297,7 @@ export function ClassAttendanceSheet({
           date,
           status: newStatus,
           note: existing?.note,
+          documentUrl: existing?.documentUrl,
         },
       ]);
       // Ensure session exists
@@ -281,8 +305,12 @@ export function ClassAttendanceSheet({
         await upsertSession(supabase, academicClass.id, date, "regular");
       }
       await refreshAttendance();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to toggle status");
+    } catch (err: unknown) {
+      onRecordsChange(previousRecords);
+      const msg =
+        (err as { message?: string })?.message ||
+        (err instanceof Error ? err.message : "Failed to toggle status");
+      alert(msg);
     } finally {
       setIsProcessing(false);
     }
@@ -885,7 +913,10 @@ export function ClassAttendanceSheet({
                               {rec?.documentUrl && (
                                 <button
                                   type="button"
-                                  onClick={() => setPreviewDocUrl(rec.documentUrl || null)}
+                                  onClick={() => {
+                                    setDocLoadError(false);
+                                    setPreviewDocUrl(rec.documentUrl || null);
+                                  }}
                                   className="text-blue-600 hover:text-blue-800 transition"
                                   title="View approved medical certificate"
                                 >
@@ -1043,41 +1074,50 @@ export function ClassAttendanceSheet({
                 <span>Verified Excuse Document</span>
               </h3>
               <button
-                onClick={() => setPreviewDocUrl(null)}
+                onClick={() => {
+                  setPreviewDocUrl(null);
+                  setDocLoadError(false);
+                }}
                 className="p-1 rounded-lg hover:bg-zinc-100 text-zinc-500 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="rounded-2xl overflow-hidden border border-zinc-200 bg-zinc-100 min-h-[250px] max-h-[60vh] flex items-center justify-center">
-              {previewDocUrl.toLowerCase().endsWith(".pdf") || previewDocUrl.includes("application/pdf") || previewDocUrl.startsWith("data:application/pdf") ? (
+            <div className="rounded-2xl overflow-hidden border border-zinc-200 bg-zinc-100 min-h-[250px] max-h-[60vh] flex items-center justify-center p-2">
+              {docLoadError ? (
+                <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
+                  <div className="w-12 h-12 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 mb-3">
+                    <FileText className="w-6 h-6" />
+                  </div>
+                  <p className="text-sm font-semibold text-zinc-800">Unable to load document</p>
+                  <p className="text-xs text-zinc-500 mt-1 max-w-xs">
+                    The document file could not be retrieved from storage or is no longer available.
+                  </p>
+                </div>
+              ) : previewDocUrl.toLowerCase().endsWith(".pdf") || previewDocUrl.includes("application/pdf") || previewDocUrl.startsWith("data:application/pdf") ? (
                 <iframe
                   src={previewDocUrl}
                   title="Excuse Document PDF"
                   className="w-full h-[60vh] border-0 rounded-2xl"
+                  onError={() => setDocLoadError(true)}
                 />
               ) : (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   src={previewDocUrl}
                   alt="Document preview"
-                  className="w-full h-auto max-h-[60vh] object-contain"
+                  className="w-full h-auto max-h-[60vh] object-contain rounded-xl"
+                  onError={() => setDocLoadError(true)}
                 />
               )}
             </div>
-            <div className="flex items-center justify-between pt-2">
-              <a
-                href={previewDocUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1.5 text-xs font-semibold text-[#7C1D26] hover:text-[#5E141B] cursor-pointer"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>Open in New Tab</span>
-              </a>
+            <div className="flex items-center justify-end pt-2">
               <button
-                onClick={() => setPreviewDocUrl(null)}
-                className="px-4 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 transition cursor-pointer"
+                onClick={() => {
+                  setPreviewDocUrl(null);
+                  setDocLoadError(false);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 transition cursor-pointer"
               >
                 Close Preview
               </button>

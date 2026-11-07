@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 003_comprehensive_notifications.sql
 -- Realtime notification triggers for attendance, grades, join requests,
--- excuse slips, and class removals.
+-- excuse slips, and class removals + Storage Bucket Configuration.
 -- ============================================================================
 
 -- 1. Ensure authenticated users can insert notifications (e.g. application fallbacks)
@@ -30,23 +30,29 @@ begin
     return new;
   end if;
 
-  v_status_name := case new.status
+  -- Safely compare text representations to avoid enum type mismatch in CASE branches
+  v_status_name := case (new.status::text)
     when 'P' then 'Present'
     when 'L' then 'Late'
     when 'A' then 'Absent'
     when 'E' then 'Excused'
-    else new.status
+    else (new.status::text)
   end;
 
-  insert into public.notifications (recipient_id, class_id, kind, title, body)
-  values (
-    v_user_id,
-    new.class_id,
-    'attendance',
-    'Attendance: ' || v_status_name || coalesce(' in ' || v_class_code, ''),
-    'You were marked ' || v_status_name || coalesce(' for ' || v_class_code, '') ||
-    ' on ' || to_char(new.date, 'Mon DD, YYYY') || '.'
-  );
+  -- Non-blocking insert: notification errors should never fail attendance saving
+  begin
+    insert into public.notifications (recipient_id, class_id, kind, title, body)
+    values (
+      v_user_id,
+      new.class_id,
+      'attendance',
+      'Attendance: ' || v_status_name || coalesce(' in ' || v_class_code, ''),
+      'You were marked ' || v_status_name || coalesce(' for ' || v_class_code, '') ||
+      ' on ' || to_char(new.date::date, 'Mon DD, YYYY') || '.'
+    );
+  exception when others then
+    null;
+  end;
 
   return new;
 end $$;
@@ -97,14 +103,18 @@ begin
     v_body := v_body || ' Feedback: "' || new.feedback || '"';
   end if;
 
-  insert into public.notifications (recipient_id, class_id, kind, title, body)
-  values (
-    v_user_id,
-    v_class_id,
-    'grade',
-    'Grade: ' || coalesce(v_class_code, 'Class Item'),
-    v_body
-  );
+  begin
+    insert into public.notifications (recipient_id, class_id, kind, title, body)
+    values (
+      v_user_id,
+      v_class_id,
+      'grade',
+      'Grade: ' || coalesce(v_class_code, 'Class Item'),
+      v_body
+    );
+  exception when others then
+    null;
+  end;
 
   return new;
 end $$;
@@ -131,29 +141,33 @@ begin
   select c.course_code, c.course_title into v_class_code, v_class_name
   from public.classes c where c.id = new.class_id;
 
-  if new.status = 'approved' then
-    insert into public.notifications (recipient_id, class_id, kind, title, body)
-    values (
-      new.requester_id,
-      new.class_id,
-      'join_approved',
-      'Join Request Approved: ' || coalesce(v_class_code, 'Class'),
-      'Your request to join ' || coalesce(v_class_code, '') || coalesce(' (' || v_class_name || ')', '') || ' has been approved.'
-    );
-  elsif new.status = 'declined' then
-    insert into public.notifications (recipient_id, class_id, kind, title, body)
-    values (
-      new.requester_id,
-      new.class_id,
-      'join_declined',
-      'Join Request Declined: ' || coalesce(v_class_code, 'Class'),
-      'Your request to join ' || coalesce(v_class_code, 'the class') || ' was declined.' ||
-      case when new.rejection_reason is not null and length(trim(new.rejection_reason)) > 0
-        then ' Reason: ' || new.rejection_reason
-        else ''
-      end
-    );
-  end if;
+  begin
+    if new.status = 'approved' then
+      insert into public.notifications (recipient_id, class_id, kind, title, body)
+      values (
+        new.requester_id,
+        new.class_id,
+        'join_approved',
+        'Join Request Approved: ' || coalesce(v_class_code, 'Class'),
+        'Your request to join ' || coalesce(v_class_code, '') || coalesce(' (' || v_class_name || ')', '') || ' has been approved.'
+      );
+    elsif new.status = 'declined' then
+      insert into public.notifications (recipient_id, class_id, kind, title, body)
+      values (
+        new.requester_id,
+        new.class_id,
+        'join_declined',
+        'Join Request Declined: ' || coalesce(v_class_code, 'Class'),
+        'Your request to join ' || coalesce(v_class_code, 'the class') || ' was declined.' ||
+        case when new.rejection_reason is not null and length(trim(new.rejection_reason)) > 0
+          then ' Reason: ' || new.rejection_reason
+          else ''
+        end
+      );
+    end if;
+  exception when others then
+    null;
+  end;
 
   return new;
 end $$;
@@ -187,31 +201,35 @@ begin
     return new;
   end if;
 
-  if new.status = 'approved' then
-    insert into public.notifications (recipient_id, class_id, kind, title, body)
-    values (
-      v_user_id,
-      new.class_id,
-      'excuse_approved',
-      'Excuse Slip Approved: ' || coalesce(v_class_code, 'Class'),
-      'Your excuse slip for ' || to_char(new.date, 'Mon DD, YYYY') ||
-      coalesce(' in ' || v_class_code, '') || ' has been approved.'
-    );
-  elsif new.status = 'declined' then
-    insert into public.notifications (recipient_id, class_id, kind, title, body)
-    values (
-      v_user_id,
-      new.class_id,
-      'excuse_declined',
-      'Excuse Slip Declined: ' || coalesce(v_class_code, 'Class'),
-      'Your excuse slip for ' || to_char(new.date, 'Mon DD, YYYY') ||
-      coalesce(' in ' || v_class_code, '') || ' was declined.' ||
-      case when new.rejection_reason is not null and length(trim(new.rejection_reason)) > 0
-        then ' Reason: ' || new.rejection_reason
-        else ''
-      end
-    );
-  end if;
+  begin
+    if new.status = 'approved' then
+      insert into public.notifications (recipient_id, class_id, kind, title, body)
+      values (
+        v_user_id,
+        new.class_id,
+        'excuse_approved',
+        'Excuse Slip Approved: ' || coalesce(v_class_code, 'Class'),
+        'Your excuse slip for ' || to_char(new.date::date, 'Mon DD, YYYY') ||
+        coalesce(' in ' || v_class_code, '') || ' has been approved.'
+      );
+    elsif new.status = 'declined' then
+      insert into public.notifications (recipient_id, class_id, kind, title, body)
+      values (
+        v_user_id,
+        new.class_id,
+        'excuse_declined',
+        'Excuse Slip Declined: ' || coalesce(v_class_code, 'Class'),
+        'Your excuse slip for ' || to_char(new.date::date, 'Mon DD, YYYY') ||
+        coalesce(' in ' || v_class_code, '') || ' was declined.' ||
+        case when new.rejection_reason is not null and length(trim(new.rejection_reason)) > 0
+          then ' Reason: ' || new.rejection_reason
+          else ''
+        end
+      );
+    end if;
+  exception when others then
+    null;
+  end;
 
   return new;
 end $$;
@@ -228,15 +246,19 @@ create or replace function public.notify_class_deletion()
 returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  insert into public.notifications (recipient_id, class_id, kind, title, body)
-  select
-    rs.user_id,
-    null,
-    'class_removed',
-    'Class Removed: ' || old.course_code,
-    'The class "' || old.course_code || ' - ' || old.course_title || '" has been removed by the instructor.'
-  from public.roster_students rs
-  where rs.class_id = old.id and rs.user_id is not null;
+  begin
+    insert into public.notifications (recipient_id, class_id, kind, title, body)
+    select
+      rs.user_id,
+      null,
+      'class_removed',
+      'Class Removed: ' || old.course_code,
+      'The class "' || old.course_code || ' - ' || old.course_title || '" has been removed by the instructor.'
+    from public.roster_students rs
+    where rs.class_id = old.id and rs.user_id is not null;
+  exception when others then
+    null;
+  end;
 
   return old;
 end $$;
@@ -245,3 +267,26 @@ drop trigger if exists class_delete_notify on public.classes;
 create trigger class_delete_notify
   before delete on public.classes
   for each row execute function public.notify_class_deletion();
+
+-- ----------------------------------------------------------------------------
+-- 7. Ensure Storage Bucket "excuse-documents" is Public and Accessible
+-- ----------------------------------------------------------------------------
+insert into storage.buckets (id, name, public)
+values ('excuse-documents', 'excuse-documents', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists excuse_docs_select on storage.objects;
+create policy excuse_docs_select on storage.objects
+  for select using (bucket_id = 'excuse-documents');
+
+drop policy if exists excuse_docs_insert on storage.objects;
+create policy excuse_docs_insert on storage.objects
+  for insert with check (bucket_id = 'excuse-documents' and auth.uid() is not null);
+
+drop policy if exists excuse_docs_update on storage.objects;
+create policy excuse_docs_update on storage.objects
+  for update using (bucket_id = 'excuse-documents' and auth.uid() is not null);
+
+drop policy if exists excuse_docs_delete on storage.objects;
+create policy excuse_docs_delete on storage.objects
+  for delete using (bucket_id = 'excuse-documents' and auth.uid() is not null);

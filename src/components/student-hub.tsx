@@ -64,7 +64,7 @@ import {
   ChevronRight,
   ShieldCheck,
   FileText,
-  ExternalLink,
+  X,
   XCircle,
   AlertTriangle,
 } from "lucide-react";
@@ -236,6 +236,15 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
     courseCode?: string;
     courseTitle?: string;
   } | null>(null);
+
+  // In-page modal preview for excuse document
+  const [viewingExcuseDoc, setViewingExcuseDoc] = useState<{
+    url: string;
+    title: string;
+    subtitle?: string;
+    reason?: string;
+  } | null>(null);
+  const [docPreviewError, setDocPreviewError] = useState(false);
 
   // The student's roster row per class carries the real identity used by
   // attendance and grade records (the roster row id is the `studentId`).
@@ -1298,16 +1307,22 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-100 text-xs text-zinc-400">
                             <span>Submitted {formatRelativeTime(exc.submittedAt)}</span>
                             {exc.documentUrl && (
-                              <a
-                                href={exc.documentUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-medium text-[#7C1D26] hover:underline"
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDocPreviewError(false);
+                                  setViewingExcuseDoc({
+                                    url: exc.documentUrl!,
+                                    title: `${targetClass?.courseCode || "Class"} - Excuse Documentation`,
+                                    subtitle: `Date: ${exc.date} • Status: ${summary.statusLabel}`,
+                                    reason: exc.reason,
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7C1D26] hover:text-[#5E141B] hover:underline transition cursor-pointer"
                               >
                                 <FileText className="w-3.5 h-3.5" />
-                                View Attached Documentation
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
+                                <span>View Attached Documentation</span>
+                              </button>
                             )}
                           </div>
 
@@ -1382,6 +1397,83 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
           }
         }}
       />
+
+      {/* In-page Excuse Document Preview Modal */}
+      {viewingExcuseDoc && (
+        <div className="fixed inset-0 z-70 flex items-center justify-center p-6 bg-zinc-950/80 backdrop-blur-md animate-in fade-in">
+          <div className="w-full max-w-xl bg-white rounded-3xl p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-[#7C1D26]" />
+                  <span>{viewingExcuseDoc.title}</span>
+                </h3>
+                {viewingExcuseDoc.subtitle && (
+                  <p className="text-xs text-zinc-500 mt-0.5">{viewingExcuseDoc.subtitle}</p>
+                )}
+              </div>
+              <button
+                onClick={() => {
+                  setViewingExcuseDoc(null);
+                  setDocPreviewError(false);
+                }}
+                className="p-1 rounded-lg hover:bg-zinc-100 text-zinc-500 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {viewingExcuseDoc.reason && (
+              <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-200 text-xs text-zinc-700">
+                <span className="font-semibold text-zinc-900">Reason:</span> {viewingExcuseDoc.reason}
+              </div>
+            )}
+
+            <div className="rounded-2xl overflow-hidden border border-zinc-200 bg-zinc-100 min-h-[250px] max-h-[60vh] flex items-center justify-center p-2">
+              {docPreviewError ? (
+                <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
+                  <div className="w-12 h-12 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 mb-3">
+                    <FileText className="w-6 h-6" />
+                  </div>
+                  <p className="text-sm font-semibold text-zinc-800">Unable to load document</p>
+                  <p className="text-xs text-zinc-500 mt-1 max-w-xs">
+                    The document file could not be retrieved from storage or is no longer available.
+                  </p>
+                </div>
+              ) : viewingExcuseDoc.url.toLowerCase().endsWith(".pdf") ||
+                  viewingExcuseDoc.url.includes("application/pdf") ||
+                  viewingExcuseDoc.url.startsWith("data:application/pdf") ? (
+                <iframe
+                  src={viewingExcuseDoc.url}
+                  title="Attached Excuse Document"
+                  className="w-full h-[60vh] border-0 rounded-2xl"
+                  onError={() => setDocPreviewError(true)}
+                />
+              ) : (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={viewingExcuseDoc.url}
+                  alt="Attached Excuse Document"
+                  className="w-full h-auto max-h-[60vh] object-contain rounded-xl"
+                  onError={() => setDocPreviewError(true)}
+                />
+              )}
+            </div>
+
+            <div className="flex items-center justify-end pt-2">
+              <button
+                onClick={() => {
+                  setViewingExcuseDoc(null);
+                  setDocPreviewError(false);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 transition cursor-pointer"
+              >
+                Close Preview
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
