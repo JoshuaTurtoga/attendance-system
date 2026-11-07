@@ -25,7 +25,7 @@ import {
   formatExcuseRequestSummary,
   type ExternalSubject,
 } from "@/lib/student/student-portal-engine";
-import { formatTime12Hour } from "@/lib/schedule/timetable-engine";
+import { formatTime12Hour, WEEKDAYS } from "@/lib/schedule/timetable-engine";
 import { listVisibleClasses } from "@/lib/data/classes";
 import { listMyJoinRequests, listMyRosterEntries } from "@/lib/data/roster";
 import {
@@ -852,65 +852,122 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
             />
           ) : (
             <div
-              className="stagger-block grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+              className="stagger-block overflow-x-auto rounded-3xl border border-zinc-200/90 bg-white shadow-sm p-4"
               style={{ "--i": 3 } as React.CSSProperties}
             >
-              {unifiedTimetable.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => {
-                    if (!item.isExternal && item.classId) {
-                      const found = enrolledClasses.find((c) => c.id === item.classId);
-                      if (found) setSelectedClassForDetail(found);
-                    }
-                  }}
-                  className={`p-5 rounded-2xl border transition space-y-3 ${
-                    item.isExternal
-                      ? "bg-emerald-50/40 border-emerald-200"
-                      : "bg-white border-zinc-200/80 hover:shadow-md hover:border-[#7C1D26]/40 cursor-pointer"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold font-mono text-[#7C1D26] whitespace-nowrap">
-                      <Calendar className="w-3.5 h-3.5 shrink-0" />
-                      <span>{item.dayOfWeek}</span>
-                    </div>
-                    {item.isExternal ? (
-                      <span className="text-[10px] uppercase font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded whitespace-nowrap shrink-0">
-                        Manual External
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-mono font-bold text-zinc-600 bg-zinc-100 px-2 py-0.5 rounded whitespace-nowrap shrink-0">
-                        {item.code}
-                      </span>
-                    )}
-                  </div>
+              <div className="grid grid-cols-1 md:grid-cols-6 gap-3 min-w-[760px]">
+                {WEEKDAYS.map((day) => {
+                  const scheduledItems = unifiedTimetable.filter((item) => item.dayOfWeek === day);
 
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-bold text-zinc-950 truncate">{item.title}</h4>
-                    <div className="flex items-center gap-3 text-xs text-zinc-500 mt-1">
-                      <span className="flex items-center gap-1 font-mono whitespace-nowrap">
-                        <Clock className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                        <span>
-                          {formatTime12Hour(item.startTime)} -{" "}
-                          {formatTime12Hour(item.endTime)}
+                  return (
+                    <div
+                      key={day}
+                      className="flex flex-col rounded-2xl bg-zinc-50/70 border border-zinc-200/70 p-3 min-h-[360px]"
+                    >
+                      {/* Day Header */}
+                      <div className="pb-2.5 mb-2.5 border-b border-zinc-200/80 flex items-center justify-between">
+                        <span className="text-xs font-bold text-zinc-800 tracking-tight">
+                          {day}
                         </span>
-                      </span>
-                      <span className="flex items-center gap-1 font-semibold min-w-0">
-                        <MapPin className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                        <span className="truncate">{item.room}</span>
-                      </span>
-                    </div>
-                  </div>
+                        <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-full bg-zinc-200/60 text-zinc-600">
+                          {scheduledItems.length}
+                        </span>
+                      </div>
 
-                  {!item.isExternal && (
-                    <p className="text-[10px] text-[#7C1D26] font-bold pt-2 border-t border-zinc-100 flex items-center gap-1">
-                      <span>Click to view personal records</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </p>
-                  )}
-                </div>
-              ))}
+                      {/* Day's Subject Blocks */}
+                      <div className="flex-1 space-y-2.5">
+                        {scheduledItems.length === 0 ? (
+                          <div className="h-full flex items-center justify-center text-center p-4">
+                            <p className="text-[11px] text-zinc-400 font-medium">
+                              No classes scheduled
+                            </p>
+                          </div>
+                        ) : (
+                          scheduledItems.map((item) => {
+                            const isExternal = item.isExternal;
+                            const targetClass = !isExternal && item.classId
+                              ? enrolledClasses.find((c) => c.id === item.classId)
+                              : null;
+
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                disabled={isExternal}
+                                onClick={() => {
+                                  if (targetClass) {
+                                    setSelectedClassForDetail(targetClass);
+                                  }
+                                }}
+                                className={`group w-full text-left p-3 rounded-xl bg-white border shadow-xs transition-all duration-200 border-l-4 ${
+                                  isExternal
+                                    ? "border-zinc-200/80 border-l-emerald-600 cursor-default"
+                                    : "border-zinc-200/80 border-l-[#7C1D26] hover:border-[#7C1D26]/40 hover:shadow-md hover:-translate-y-0.5 cursor-pointer"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  {isExternal ? (
+                                    <span className="text-xs font-mono font-bold text-emerald-800">
+                                      EXTERNAL
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs font-mono font-bold text-[#7C1D26]">
+                                      {item.code}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`text-[9px] font-semibold uppercase px-1.5 py-0.2 rounded ${
+                                      isExternal
+                                        ? "bg-emerald-50 text-emerald-700"
+                                        : "bg-zinc-100 text-zinc-600"
+                                    }`}
+                                  >
+                                    {isExternal ? "Manual" : item.section || "Class"}
+                                  </span>
+                                </div>
+
+                                <p
+                                  className={`text-xs font-semibold text-zinc-900 mt-1 line-clamp-1 transition ${
+                                    !isExternal ? "group-hover:text-[#7C1D26]" : ""
+                                  }`}
+                                >
+                                  {item.title}
+                                </p>
+
+                                <div className="mt-2.5 space-y-1 text-[11px] text-zinc-500">
+                                  <div className="flex items-center gap-1.5">
+                                    <Clock className="w-3 h-3 text-zinc-400 shrink-0" />
+                                    <span className="truncate">
+                                      {formatTime12Hour(item.startTime)} - {formatTime12Hour(item.endTime)}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <MapPin className="w-3 h-3 text-zinc-400 shrink-0" />
+                                    <span className="truncate font-medium text-zinc-700">
+                                      {item.room}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {!isExternal ? (
+                                  <div className="mt-2 pt-2 border-t border-zinc-100 flex items-center justify-between text-[10px] text-[#7C1D26] font-semibold opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <span>View Records</span>
+                                    <ArrowRight className="w-3 h-3" />
+                                  </div>
+                                ) : (
+                                  <div className="mt-2 pt-2 border-t border-zinc-100 flex items-center justify-between text-[10px] text-emerald-700 font-medium">
+                                    <span>Personal Subject</span>
+                                  </div>
+                                )}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
