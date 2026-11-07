@@ -6,6 +6,8 @@ import {
   calculateEffectiveAbsencesWithSessions,
   resolveExcuseSlipApproval,
   resolveExcuseSlipDecline,
+  validateAndComputeScheduleDates,
+  computePresetDateRange,
 } from "../src/lib/attendance/session-engine.ts";
 import type { ScheduleBlock, AttendanceRecord, ExcuseRequest, SessionType } from "../src/types/index.ts";
 
@@ -110,4 +112,39 @@ test("Session Engine: resolveExcuseSlipDecline marks request as declined with re
   assert.equal(declined.status, "declined");
   assert.equal(declined.rejectionReason, "Non-valid medical/emergency reason per university policy");
   assert.ok(declined.resolvedAt);
+});
+
+test("Session Engine: validateAndComputeScheduleDates checks bounds and returns matching dates", () => {
+  const schedule: ScheduleBlock[] = [
+    { dayOfWeek: "Tuesday", startTime: "10:00", endTime: "11:30", room: "Lab 1" },
+    { dayOfWeek: "Thursday", startTime: "10:00", endTime: "11:30", room: "Lab 1" },
+  ];
+
+  // Missing dates
+  assert.equal(validateAndComputeScheduleDates(schedule, "", "2026-11-15").valid, false);
+  assert.equal(validateAndComputeScheduleDates(schedule, "2026-11-15", "").valid, false);
+
+  // Inverted range
+  const inverted = validateAndComputeScheduleDates(schedule, "2026-11-15", "2026-10-01");
+  assert.equal(inverted.valid, false);
+  assert.ok(inverted.error?.includes("earlier"));
+
+  // Empty schedule
+  assert.equal(validateAndComputeScheduleDates([], "2026-10-01", "2026-11-15").valid, false);
+
+  // Valid 2-week range: 2026-10-05 (Mon) to 2026-10-18 (Sun) -> Tue Oct 6, Thu Oct 8, Tue Oct 13, Thu Oct 15
+  const valid = validateAndComputeScheduleDates(schedule, "2026-10-05", "2026-10-18");
+  assert.equal(valid.valid, true);
+  assert.equal(valid.count, 4);
+  assert.deepEqual(valid.dates, ["2026-10-06", "2026-10-08", "2026-10-13", "2026-10-15"]);
+});
+
+test("Session Engine: computePresetDateRange generates expected date boundaries", () => {
+  const preset18 = computePresetDateRange("18weeks", "2026-08-17");
+  assert.equal(preset18.startDate, "2026-08-17");
+  assert.equal(preset18.endDate, "2026-12-20");
+
+  const preset4 = computePresetDateRange("4weeks", "2026-10-01");
+  assert.equal(preset4.startDate, "2026-10-01");
+  assert.equal(preset4.endDate, "2026-10-28");
 });

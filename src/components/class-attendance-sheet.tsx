@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import type {
   AcademicClass,
@@ -14,7 +14,6 @@ import type {
   ClassSession,
 } from "@/types";
 import {
-  generateScheduleDates,
   calculateEffectiveAbsencesWithSessions,
   isSessionExemptFromFDA,
 } from "@/lib/attendance/session-engine";
@@ -22,6 +21,7 @@ import { detectCrossModuleDiscrepancies } from "@/lib/sync/cross-module-sync";
 import { RapidRollCallOverlay } from "./rapid-roll-call-overlay";
 import { ExcuseSlipResolutionModal } from "./excuse-slip-resolution-modal";
 import { EmptyState } from "./empty-state";
+import { GenerateSessionsModal } from "./generate-sessions-modal";
 import {
   saveAttendance,
   upsertSession,
@@ -42,6 +42,7 @@ import {
   FileText,
   Plus,
   CalendarDays,
+  ChevronDown,
   X,
   Users,
 } from "lucide-react";
@@ -60,6 +61,53 @@ interface ClassAttendanceSheetProps {
   studentGrades: StudentGrade[];
   isRestricted?: boolean;
 }
+
+const SESSION_TYPE_CONFIG: Record<
+  SessionType,
+  {
+    label: string;
+    description: string;
+    badgeClass: string;
+    dotClass: string;
+    isExempt: boolean;
+  }
+> = {
+  regular: {
+    label: "Regular Session",
+    description: "Standard scheduled meeting. Absences count toward FDA limit.",
+    badgeClass: "bg-zinc-100 text-zinc-900 border-zinc-200",
+    dotClass: "bg-zinc-800",
+    isExempt: false,
+  },
+  makeup: {
+    label: "Make-up Class",
+    description: "Catch-up session held outside normal hours.",
+    badgeClass: "bg-purple-50 text-purple-800 border-purple-200",
+    dotClass: "bg-purple-600",
+    isExempt: false,
+  },
+  holiday: {
+    label: "Official Holiday",
+    description: "University/public holiday. Exempt from student absences.",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+    dotClass: "bg-amber-500",
+    isExempt: true,
+  },
+  suspended: {
+    label: "Class Suspended",
+    description: "Weather or campus suspension. Exempt from student absences.",
+    badgeClass: "bg-sky-50 text-sky-800 border-sky-200",
+    dotClass: "bg-sky-500",
+    isExempt: true,
+  },
+  instructor_absence: {
+    label: "Faculty Self-Absence",
+    description: "Instructor absent or on leave. Students are NOT penalized.",
+    badgeClass: "bg-rose-50 text-rose-800 border-rose-200",
+    dotClass: "bg-[#7C1D26]",
+    isExempt: true,
+  },
+};
 
 export function ClassAttendanceSheet({
   academicClass,
@@ -127,6 +175,28 @@ export function ClassAttendanceSheet({
 
   // Selected slip document preview modal
   const [previewDocUrl, setPreviewDocUrl] = useState<string | null>(null);
+
+  // Generate Sessions Modal State
+  const [isGenerateDatesModalOpen, setIsGenerateDatesModalOpen] = useState(false);
+
+  // Session Classification Dropdown State
+  const [isSessionDropdownOpen, setIsSessionDropdownOpen] = useState(false);
+  const sessionDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Close session dropdown when clicking outside
+  useEffect(() => {
+    if (!isSessionDropdownOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        sessionDropdownRef.current &&
+        !sessionDropdownRef.current.contains(e.target as Node)
+      ) {
+        setIsSessionDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isSessionDropdownOpen]);
 
   // Alphabetically sorted students
   const sortedStudents = [...sharedStudents].sort((a, b) => {
@@ -259,28 +329,24 @@ export function ClassAttendanceSheet({
     }
   };
 
-  // Auto-generate semester dates from class schedule
-  const handleGenerateSemesterDates = async () => {
+  // Auto-generate session dates from custom range selected in modal
+  const handleGenerateSessions = async (dates: string[]) => {
     if (isSuspended) {
       alert("Restricted Account: Suspended faculty members cannot generate session dates.");
       return;
     }
     if (!supabase || isProcessing) return;
-    
-    // Generate dates for current semester range: 2026-10-01 to 2026-11-15
-    const generated = generateScheduleDates(
-      academicClass.schedule,
-      "2026-10-01",
-      "2026-11-15"
-    );
 
     setIsProcessing(true);
     try {
       await Promise.all(
-        generated.map((d) => upsertSession(supabase, academicClass.id, d, "regular"))
+        dates.map((d) => upsertSession(supabase, academicClass.id, d, "regular"))
       );
       await refreshAttendance();
-      setSaveSuccessMsg(`Generated ${generated.length} class session dates for semester.`);
+      if (dates.length > 0 && !dates.includes(selectedDate)) {
+        setSelectedDate(dates[0]);
+      }
+      setSaveSuccessMsg(`Generated ${dates.length} class session dates.`);
       setTimeout(() => setSaveSuccessMsg(null), 3500);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to generate dates");
@@ -400,78 +466,100 @@ export function ClassAttendanceSheet({
             ))}
           </select>
 
-          {/* Session Classification Toggle (DOCUMENTATION.md § 4.B.TAB 2) */}
-          <div className="flex flex-wrap items-center gap-1 bg-zinc-100 p-1 rounded-xl text-[11px] font-medium text-zinc-600">
-            <button
-              onClick={() => handleSetSessionType("regular")}
-              disabled={isSuspended}
-              title={isSuspended ? "Account restricted" : undefined}
-              className={`px-2.5 py-1 rounded-lg transition whitespace-nowrap ${
-                isSuspended ? "cursor-not-allowed opacity-60" : "cursor-pointer"
-              } ${
-                activeSessionType === "regular"
-                  ? "bg-white text-zinc-900 font-bold shadow-xs"
-                  : "hover:text-zinc-900"
-              }`}
-            >
-              Regular
-            </button>
-            <button
-              onClick={() => handleSetSessionType("makeup")}
-              disabled={isSuspended}
-              title={isSuspended ? "Account restricted" : undefined}
-              className={`px-2.5 py-1 rounded-lg transition whitespace-nowrap ${
-                isSuspended ? "cursor-not-allowed opacity-60" : "cursor-pointer"
-              } ${
-                activeSessionType === "makeup"
-                  ? "bg-purple-600 text-white font-bold shadow-xs"
-                  : "hover:text-zinc-900"
-              }`}
-            >
-              Make-up
-            </button>
-            <button
-              onClick={() => handleSetSessionType("holiday")}
-              disabled={isSuspended}
-              className={`px-2.5 py-1 rounded-lg transition whitespace-nowrap ${
-                isSuspended ? "cursor-not-allowed opacity-60" : "cursor-pointer"
-              } ${
-                activeSessionType === "holiday"
-                  ? "bg-amber-600 text-white font-bold shadow-xs"
-                  : "hover:text-zinc-900"
-              }`}
-              title={isSuspended ? "Account restricted" : "Official university holiday (exempt from absences)"}
-            >
-              Holiday
-            </button>
-            <button
-              onClick={() => handleSetSessionType("suspended")}
-              disabled={isSuspended}
-              className={`px-2.5 py-1 rounded-lg transition whitespace-nowrap ${
-                isSuspended ? "cursor-not-allowed opacity-60" : "cursor-pointer"
-              } ${
-                activeSessionType === "suspended"
-                  ? "bg-blue-600 text-white font-bold shadow-xs"
-                  : "hover:text-zinc-900"
-              }`}
-              title={isSuspended ? "Account restricted" : "Weather / Institutional suspension (exempt from absences)"}
-            >
-              Suspended
-            </button>
-            <button
-              onClick={() => handleSetSessionType("instructor_absence")}
-              disabled={isSuspended}
-              className={`px-2.5 py-1 rounded-lg transition whitespace-nowrap ${
-                isSuspended ? "cursor-not-allowed opacity-60" : "cursor-pointer"
-              } ${
-                activeSessionType === "instructor_absence"
-                  ? "bg-[#7C1D26] text-white font-bold shadow-xs"
-                  : "hover:text-zinc-900"
-              }`}
-              title={isSuspended ? "Account restricted" : "Faculty Self-Absence (exempts session and does NOT penalize students)"}
-            >
-              Faculty Self-Absence
-            </button>
+          {/* Redesigned Session Classification Selector */}
+          <div ref={sessionDropdownRef} className="relative">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-zinc-400 font-medium hidden sm:inline">Type:</span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isSuspended) setIsSessionDropdownOpen(!isSessionDropdownOpen);
+                }}
+                disabled={isSuspended}
+                aria-expanded={isSessionDropdownOpen}
+                aria-haspopup="listbox"
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition shadow-2xs ${
+                  isSuspended
+                    ? "opacity-60 cursor-not-allowed bg-zinc-50 border-zinc-200 text-zinc-500"
+                    : `hover:bg-zinc-50 cursor-pointer ${
+                        SESSION_TYPE_CONFIG[activeSessionType]?.badgeClass || "bg-zinc-50 border-zinc-200 text-zinc-800"
+                      }`
+                }`}
+                title={
+                  isSuspended
+                    ? "Account restricted"
+                    : `Session Type: ${SESSION_TYPE_CONFIG[activeSessionType]?.label || "Regular Session"}. Click to change.`
+                }
+              >
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    SESSION_TYPE_CONFIG[activeSessionType]?.dotClass || "bg-zinc-800"
+                  }`}
+                />
+                <span className="font-semibold">
+                  {SESSION_TYPE_CONFIG[activeSessionType]?.label || "Regular Session"}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 ${
+                    isSessionDropdownOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Dropdown Menu */}
+            {isSessionDropdownOpen && (
+              <div
+                role="listbox"
+                className="absolute top-full left-0 mt-1.5 w-72 bg-white rounded-2xl border border-zinc-200 shadow-2xl p-1.5 z-50 space-y-1 animate-in fade-in zoom-in-95 duration-150 ring-1 ring-black/5"
+              >
+                <div className="px-2.5 py-1.5 text-[10px] font-bold text-zinc-400 uppercase tracking-wider border-b border-zinc-100 flex items-center justify-between">
+                  <span>Session Classification</span>
+                  <span className="font-mono text-zinc-500 font-semibold">{selectedDate}</span>
+                </div>
+
+                {(Object.keys(SESSION_TYPE_CONFIG) as SessionType[]).map((typeKey) => {
+                  const item = SESSION_TYPE_CONFIG[typeKey];
+                  const isSelected = activeSessionType === typeKey;
+
+                  return (
+                    <button
+                      key={typeKey}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => {
+                        void handleSetSessionType(typeKey);
+                        setIsSessionDropdownOpen(false);
+                      }}
+                      className={`w-full text-left p-2.5 rounded-xl transition flex items-start justify-between gap-2 cursor-pointer ${
+                        isSelected
+                          ? "bg-zinc-100/90 text-zinc-950 font-bold"
+                          : "hover:bg-zinc-50 text-zinc-700"
+                      }`}
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${item.dotClass}`} />
+                          <span className="text-xs font-semibold">{item.label}</span>
+                          {item.isExempt && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-emerald-100 text-emerald-800">
+                              FDA Exempt
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-zinc-500 font-normal leading-tight">
+                          {item.description}
+                        </p>
+                      </div>
+                      {isSelected && (
+                        <Check className="w-4 h-4 text-[#7C1D26] shrink-0 mt-0.5" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Add Date / Auto Generate Buttons */}
@@ -493,13 +581,13 @@ export function ClassAttendanceSheet({
           <button
             onClick={() => {
               if (isSuspended) return;
-              handleGenerateSemesterDates();
+              setIsGenerateDatesModalOpen(true);
             }}
             disabled={isSuspended}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-200 text-zinc-700 text-xs font-semibold transition ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 text-zinc-700 text-xs font-semibold transition ${
               isSuspended ? "opacity-40 cursor-not-allowed" : "hover:bg-zinc-100 cursor-pointer"
             }`}
-            title={isSuspended ? "Account restricted: Cannot generate dates" : "Auto-generate all semester dates matching schedule"}
+            title={isSuspended ? "Account restricted: Cannot generate dates" : "Select date range to auto-generate class sessions"}
           >
             <CalendarDays className="w-3.5 h-3.5 text-zinc-500" />
             <span>Generate Dates</span>
@@ -629,7 +717,9 @@ export function ClassAttendanceSheet({
                       description="You need to generate or add class session dates before you can record attendance."
                       action={
                         <button
-                          onClick={handleGenerateSemesterDates}
+                          onClick={() => {
+                            if (!isSuspended) setIsGenerateDatesModalOpen(true);
+                          }}
                           className="px-4 py-2 rounded-xl bg-[#7C1D26] text-white text-xs font-semibold hover:bg-[#5E141B] transition cursor-pointer"
                         >
                           Generate Semester Dates
@@ -948,6 +1038,14 @@ export function ClassAttendanceSheet({
           </div>
         </div>
       )}
+
+      {/* Generate Semester Sessions Modal with Custom Date Range */}
+      <GenerateSessionsModal
+        isOpen={isGenerateDatesModalOpen}
+        onClose={() => setIsGenerateDatesModalOpen(false)}
+        academicClass={academicClass}
+        onGenerate={handleGenerateSessions}
+      />
     </div>
   );
 }

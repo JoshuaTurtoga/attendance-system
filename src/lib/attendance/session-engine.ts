@@ -166,3 +166,88 @@ export function resolveExcuseSlipDecline(
     resolvedAt: new Date().toISOString(),
   };
 }
+
+export interface DateRangeValidation {
+  valid: boolean;
+  error?: string;
+  count: number;
+  dates: string[];
+}
+
+/**
+ * Validates semester date range and calculates matching session dates.
+ */
+export function validateAndComputeScheduleDates(
+  schedule: ScheduleBlock[],
+  startDate: string,
+  endDate: string
+): DateRangeValidation {
+  if (!startDate || !endDate) {
+    return {
+      valid: false,
+      error: "Both start and end dates are required.",
+      count: 0,
+      dates: [],
+    };
+  }
+
+  if (startDate > endDate) {
+    return {
+      valid: false,
+      error: "Start date must be earlier than or equal to the end date.",
+      count: 0,
+      dates: [],
+    };
+  }
+
+  if (!schedule || schedule.length === 0) {
+    return {
+      valid: false,
+      error: "This class has no recurring weekly schedule defined.",
+      count: 0,
+      dates: [],
+    };
+  }
+
+  const dates = generateScheduleDates(schedule, startDate, endDate);
+  if (dates.length === 0) {
+    return {
+      valid: false,
+      error: "No class schedule days fall within the selected date range.",
+      count: 0,
+      dates: [],
+    };
+  }
+
+  return {
+    valid: true,
+    count: dates.length,
+    dates,
+  };
+}
+
+/**
+ * Calculates start and end dates for standard academic term presets.
+ */
+export function computePresetDateRange(
+  preset: "18weeks" | "9weeks" | "4weeks",
+  baseStartDate?: string
+): { startDate: string; endDate: string } {
+  const start = baseStartDate ? new Date(baseStartDate) : new Date();
+  const end = new Date(start);
+  const weeks = preset === "18weeks" ? 18 : preset === "9weeks" ? 9 : 4;
+  end.setDate(end.getDate() + weeks * 7 - 1);
+
+  const format = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+
+  return {
+    startDate: format(start),
+    endDate: format(end),
+  };
+}
+
