@@ -49,6 +49,7 @@ import { EmptyState } from "./empty-state";
 import { StudentClassDetailModal } from "./student-class-detail-modal";
 import { StudentJoinClassModal } from "./student-join-class-modal";
 import { StudentExternalClassModal } from "./student-external-class-modal";
+import { CancelExcuseModal } from "./cancel-excuse-modal";
 import { parseDepartment } from "@/lib/auth/auth-engine";
 import {
   GraduationCap,
@@ -146,6 +147,14 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
   const [isExternalModalOpen, setIsExternalModalOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [joinSuccessBanner, setJoinSuccessBanner] = useState<string | null>(null);
+  const [pendingCancelExcuse, setPendingCancelExcuse] = useState<{
+    id: string;
+    date: string;
+    reason?: string;
+    documentUrl?: string;
+    courseCode?: string;
+    courseTitle?: string;
+  } | null>(null);
 
   // The student's roster row per class carries the real identity used by
   // attendance and grade records (the roster row id is the `studentId`).
@@ -1181,9 +1190,14 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    if (window.confirm("Cancel this pending excuse slip? This will permanently remove your request.")) {
-                                      handleCancelExcuseRequest(exc.id, exc.documentUrl);
-                                    }
+                                    setPendingCancelExcuse({
+                                      id: exc.id,
+                                      date: exc.date,
+                                      reason: exc.reason,
+                                      documentUrl: exc.documentUrl,
+                                      courseCode: targetClass?.courseCode,
+                                      courseTitle: targetClass?.courseTitle,
+                                    });
                                   }}
                                   className="px-2.5 py-1 rounded-full text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition cursor-pointer"
                                 >
@@ -1264,6 +1278,21 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
         isOpen={isExternalModalOpen}
         onClose={() => setIsExternalModalOpen(false)}
         onAddExternalSubject={(subj) => setExternalSubjects((prev) => [...prev, subj])}
+      />
+
+      {/* Cancel Excuse Slip Confirmation Modal */}
+      <CancelExcuseModal
+        isOpen={Boolean(pendingCancelExcuse)}
+        onClose={() => setPendingCancelExcuse(null)}
+        excuseInfo={pendingCancelExcuse}
+        onConfirm={async () => {
+          if (pendingCancelExcuse) {
+            await handleCancelExcuseRequest(
+              pendingCancelExcuse.id,
+              pendingCancelExcuse.documentUrl
+            );
+          }
+        }}
       />
     </div>
   );

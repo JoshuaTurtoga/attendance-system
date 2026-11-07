@@ -14,6 +14,7 @@ import {
 } from "@/lib/student/student-portal-engine";
 import { useAuth } from "@/features/auth/auth-context";
 import { EmptyState } from "./empty-state";
+import { CancelExcuseModal } from "@/components/cancel-excuse-modal";
 import {
   X,
   Calendar,
@@ -160,6 +161,12 @@ export function StudentClassDetailModal({
   const [calendarViewDate, setCalendarViewDate] = useState<Date>(() => new Date());
   const [formError, setFormError] = useState<string | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [pendingCancelExcuse, setPendingCancelExcuse] = useState<{
+    id: string;
+    date: string;
+    reason?: string;
+    documentUrl?: string;
+  } | null>(null);
 
   const classAttendance = useMemo(() => {
     return attendanceRecords
@@ -255,14 +262,13 @@ export function StudentClassDetailModal({
     setIsFilingExcuse(true);
   };
 
-  const handleCancelExcuse = (excuseId: string, docUrl?: string) => {
-    if (window.confirm("Cancel this pending excuse slip? This will permanently delete your submitted request.")) {
-      if (onCancelExcuseRequest) {
-        onCancelExcuseRequest(excuseId, docUrl);
-      }
-      setSuccessToast("Excuse slip cancelled.");
-      setTimeout(() => setSuccessToast(null), 3000);
-    }
+  const handleCancelExcuse = (exc: ExcuseRequest) => {
+    setPendingCancelExcuse({
+      id: exc.id,
+      date: exc.date,
+      reason: exc.reason,
+      documentUrl: exc.documentUrl,
+    });
   };
 
   const handleImageFile = async (file: File) => {
@@ -551,7 +557,7 @@ export function StudentClassDetailModal({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleCancelExcuse(exc.id, exc.documentUrl)}
+                                onClick={() => handleCancelExcuse(exc)}
                                 className="p-1 rounded-md text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
                                 title="Cancel excuse slip"
                               >
@@ -1198,6 +1204,31 @@ export function StudentClassDetailModal({
             </div>
           </div>
         )}
+
+        {/* Cancel Excuse Slip Confirmation Modal */}
+        <CancelExcuseModal
+          isOpen={Boolean(pendingCancelExcuse)}
+          onClose={() => setPendingCancelExcuse(null)}
+          excuseInfo={
+            pendingCancelExcuse
+              ? {
+                  ...pendingCancelExcuse,
+                  courseCode: academicClass.courseCode,
+                  courseTitle: academicClass.courseTitle,
+                }
+              : null
+          }
+          onConfirm={async () => {
+            if (pendingCancelExcuse && onCancelExcuseRequest) {
+              await onCancelExcuseRequest(
+                pendingCancelExcuse.id,
+                pendingCancelExcuse.documentUrl
+              );
+              setSuccessToast("Excuse slip cancelled.");
+              setTimeout(() => setSuccessToast(null), 3000);
+            }
+          }}
+        />
       </div>
     </div>
   );
