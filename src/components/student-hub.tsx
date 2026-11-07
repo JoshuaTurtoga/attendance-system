@@ -813,6 +813,12 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                 <span className="text-[10px] font-mono bg-zinc-200 text-zinc-700 px-2 py-0.5 rounded font-semibold whitespace-nowrap">
                   Unified Schedule
                 </span>
+                {todayLabel && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#7C1D26]/5 border border-[#7C1D26]/20 text-[#7C1D26] text-[11px] font-semibold whitespace-nowrap">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#7C1D26] animate-pulse" />
+                    <span>Today: {todayLabel}</span>
+                  </span>
+                )}
               </div>
               <h2 className="text-lg font-bold text-zinc-950 mt-0.5">
                 Weekly Class &amp; Subject Schedule
@@ -858,18 +864,44 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
               <div className="grid grid-cols-1 md:grid-cols-6 gap-3 min-w-[760px]">
                 {WEEKDAYS.map((day) => {
                   const scheduledItems = unifiedTimetable.filter((item) => item.dayOfWeek === day);
+                  const isToday = day === todayWeekday;
 
                   return (
                     <div
                       key={day}
-                      className="flex flex-col rounded-2xl bg-zinc-50/70 border border-zinc-200/70 p-3 min-h-[360px]"
+                      className={`flex flex-col rounded-2xl p-3 min-h-[360px] transition-all duration-200 ${
+                        isToday
+                          ? "bg-[#7C1D26]/[0.03] border-2 border-[#7C1D26]/40 shadow-xs"
+                          : "bg-zinc-50/70 border border-zinc-200/70"
+                      }`}
                     >
                       {/* Day Header */}
-                      <div className="pb-2.5 mb-2.5 border-b border-zinc-200/80 flex items-center justify-between">
-                        <span className="text-xs font-bold text-zinc-800 tracking-tight">
-                          {day}
-                        </span>
-                        <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-full bg-zinc-200/60 text-zinc-600">
+                      <div
+                        className={`pb-2.5 mb-2.5 border-b flex items-center justify-between ${
+                          isToday ? "border-[#7C1D26]/20" : "border-zinc-200/80"
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className={`text-xs font-bold tracking-tight ${
+                              isToday ? "text-[#7C1D26]" : "text-zinc-800"
+                            }`}
+                          >
+                            {day}
+                          </span>
+                          {isToday && (
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#7C1D26] text-white tracking-wider">
+                              Today
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={`text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-full ${
+                            isToday
+                              ? "bg-[#7C1D26]/10 text-[#7C1D26] font-bold"
+                              : "bg-zinc-200/60 text-zinc-600"
+                          }`}
+                        >
                           {scheduledItems.length}
                         </span>
                       </div>

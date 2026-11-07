@@ -20,7 +20,6 @@ import {
   TrendingUp,
   ChevronRight,
   BookOpen,
-  Trash2,
 } from "lucide-react";
 import { formatTime12Hour } from "@/lib/schedule/timetable-engine";
 import { DepartmentLabel } from "./department-label";
@@ -359,35 +358,14 @@ export function InstructorHub({
                 <span className="text-xs font-mono font-bold text-zinc-600 truncate">
                   Join Code: {cls.joinCode}
                 </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {onDeleteClass && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setClassToDelete(cls);
-                      }}
-                      disabled={isRestricted}
-                      aria-label={`Delete ${cls.courseCode}`}
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                      title={
-                        isRestricted
-                          ? "Account is suspended. Cannot delete class."
-                          : "Delete class"
-                      }
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onOpenClass(cls)}
-                    className="flex items-center gap-0.5 text-[11px] font-bold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap"
-                  >
-                    Open
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenClass(cls)}
+                  className="flex items-center gap-0.5 text-[11px] font-bold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Open
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           ))}
