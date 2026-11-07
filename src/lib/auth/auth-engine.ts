@@ -181,6 +181,9 @@ export function friendlyAuthError(message: string): string {
   if (m.includes("email not confirmed")) {
     return "Please confirm your university email before signing in.";
   }
+  if (m.includes("database error saving new user")) {
+    return "Unable to complete registration. If you already have an account with this email, please sign in or reset your password.";
+  }
   if (
     m.includes("already registered") ||
     m.includes("already been registered") ||

@@ -49,6 +49,7 @@ export interface StudentRegistrationInput {
 export interface AuthResult {
   ok: boolean;
   error?: string;
+  requiresEmailConfirmation?: boolean;
 }
 
 interface AuthContextType {
@@ -324,16 +325,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (!data.session) {
       setAuthNotice(
-        "Account created. Confirm your university email, then sign in to continue."
+        "Account created! Please check your university email to confirm your account, then sign in."
       );
-      setAuthScreen("login");
-      return { ok: true };
+      goToScreen("login");
+      return { ok: true, requiresEmailConfirmation: true };
     }
 
     const profile = await hydrateProfile(supabase, data.session.user.id);
-    setCurrentUser(profile);
-    setActiveView("student");
-    return { ok: true };
+    if (!profile) {
+      const fallbackProfile: UserProfile = {
+        id: data.session.user.id,
+        email: emailNorm,
+        firstName: input.firstName.trim(),
+        middleName: input.middleName?.trim() || undefined,
+        lastName: input.lastName.trim(),
+        roles: ["student"],
+        activeView: "student",
+        department: input.department || undefined,
+        studentNumber: input.studentNumber.trim() || undefined,
+        isSuspended: false,
+        mustResetPassword: false,
+        createdAt: new Date().toISOString(),
+      };
+      setCurrentUser(fallbackProfile);
+      setCachedUserProfile(fallbackProfile);
+      setActiveView("student");
+    } else {
+      setCurrentUser(profile);
+      setCachedUserProfile(profile);
+      setActiveView(profile.activeView ?? "student");
+    }
+    return { ok: true, requiresEmailConfirmation: false };
   };
 
   const requestPasswordReset = async (email: string): Promise<AuthResult> => {

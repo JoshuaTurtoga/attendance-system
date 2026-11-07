@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/auth-context";
 import { AuthShell, AuthField, AuthErrorBanner } from "./auth-shell";
 import {
@@ -20,9 +21,11 @@ import {
   ArrowRight,
   ArrowLeft,
   AlertCircle,
+  CheckCircle2,
 } from "lucide-react";
 
 export function AuthRegisterScreen() {
+  const router = useRouter();
   const { registerStudent, checkEmailAvailability, goToScreen } = useAuth();
 
   const [firstName, setFirstName] = useState("");
@@ -36,6 +39,7 @@ export function AuthRegisterScreen() {
   const [error, setError] = useState<string | null>(null);
   const [emailConflict, setEmailConflict] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [registrationSuccess, setRegistrationSuccess] = useState(false);
 
   // Debounced email availability check (only triggers if valid university domain to minimize DB load)
   useEffect(() => {
@@ -90,32 +94,114 @@ export function AuthRegisterScreen() {
     setIsSubmitting(true);
     setError(null);
 
-    // Fast final availability check before submitting
-    const isAvailable = await checkEmailAvailability(email.trim());
-    if (!isAvailable) {
-      setEmailConflict(true);
-      setError("This university email is already registered. Please sign in or reset your password.");
-      setIsSubmitting(false);
-      return;
-    }
-
-    const result = await registerStudent({
-      firstName,
-      middleName,
-      lastName,
-      studentNumber,
-      email,
-      password,
-      department,
-    });
-    if (!result.ok) {
-      setError(result.error ?? "Unable to create your account.");
-      if (result.error?.toLowerCase().includes("already exists") || result.error?.toLowerCase().includes("already registered")) {
+    try {
+      // Fast final availability check before submitting
+      const isAvailable = await checkEmailAvailability(email.trim());
+      if (!isAvailable) {
         setEmailConflict(true);
+        setError("This university email is already registered. Please sign in or reset your password.");
+        setIsSubmitting(false);
+        return;
       }
+
+      const result = await registerStudent({
+        firstName,
+        middleName,
+        lastName,
+        studentNumber,
+        email,
+        password,
+        department,
+      });
+
+      if (!result.ok) {
+        setError(result.error ?? "Unable to create your account.");
+        if (
+          result.error?.toLowerCase().includes("already exists") ||
+          result.error?.toLowerCase().includes("already registered")
+        ) {
+          setEmailConflict(true);
+        }
+        setIsSubmitting(false);
+        return;
+      }
+
+      // Registration successful!
+      if (result.requiresEmailConfirmation) {
+        setRegistrationSuccess(true);
+        setIsSubmitting(false);
+      } else {
+        // Active session established - navigate to student hub immediately
+        router.push("/student");
+      }
+    } catch (err: unknown) {
+      setError(
+        (err as { message?: string })?.message ||
+        (err instanceof Error ? err.message : "An unexpected error occurred during registration.")
+      );
       setIsSubmitting(false);
     }
   };
+
+  if (registrationSuccess) {
+    return (
+      <AuthShell
+        eyebrow="Registration Complete"
+        title="Check your email"
+        subtitle="Your student account has been created."
+        footer={
+          <span>
+            Ready to sign in?{" "}
+            <button
+              type="button"
+              onClick={() => goToScreen("login")}
+              className="font-bold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap"
+            >
+              Sign in now
+            </button>
+          </span>
+        }
+      >
+        <div className="space-y-6 text-center py-2">
+          <div className="w-16 h-16 mx-auto rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-xs">
+            <CheckCircle2 className="w-8 h-8" />
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="text-lg font-bold text-zinc-900">
+              Account Created Successfully!
+            </h3>
+            <p className="text-xs text-zinc-600 max-w-sm mx-auto leading-relaxed">
+              We have sent a verification link to{" "}
+              <span className="font-semibold text-zinc-900">{email.trim()}</span>.
+              Please verify your university email before signing in.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600 text-left space-y-2">
+            <div className="flex items-center gap-1.5 font-semibold text-zinc-800">
+              <Mail className="w-4 h-4 text-[#7C1D26]" />
+              <span>Next Steps:</span>
+            </div>
+            <ol className="list-decimal list-inside space-y-1.5 pl-1 text-[11px] text-zinc-500">
+              <li>Open your University of Bohol inbox.</li>
+              <li>Click the confirmation link to activate your student account.</li>
+              <li>Return here and sign in with your email and password.</li>
+            </ol>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => goToScreen("login")}
+            className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-sm font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
+          >
+            <span>Proceed to Sign In</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell

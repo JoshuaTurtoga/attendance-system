@@ -138,6 +138,12 @@ test("Auth Engine: friendlyAuthError maps raw database & auth errors to readable
     "Please confirm your university email before signing in."
   );
 
+  // Database error saving new user (Supabase trigger failure or constraint)
+  assert.equal(
+    friendlyAuthError("Database error saving new user"),
+    "Unable to complete registration. If you already have an account with this email, please sign in or reset your password."
+  );
+
   // Unknown / unmapped error preserved as-is
   assert.equal(
     friendlyAuthError("Network timeout connecting to authentication server"),
