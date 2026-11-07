@@ -1,9 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
+import type { UserProfile } from "@/types";
 import {
   type SystemPolicyConfig,
   validateSystemPolicyConfig,
+  addDepartment,
+  updateDepartment,
+  deleteDepartment,
+  countUsersInDepartment,
 } from "@/lib/admin/admin-portal-engine";
 import {
   Settings,
@@ -16,6 +21,8 @@ import {
   Building2,
   Calendar,
   Clock,
+  Pencil,
+  Users,
 } from "lucide-react";
 import { parseDepartment } from "@/lib/auth/auth-engine";
 
@@ -23,7 +30,12 @@ interface AdminTermConfigModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialConfig: SystemPolicyConfig;
-  onSaveConfig: (updatedConfig: SystemPolicyConfig) => void;
+  onSaveConfig: (
+    updatedConfig: SystemPolicyConfig,
+    renames?: Array<{ oldDept: string; newDept: string }>,
+    deletions?: string[]
+  ) => void;
+  existingUsers?: UserProfile[];
 }
 
 export function AdminTermConfigModal({
@@ -31,6 +43,7 @@ export function AdminTermConfigModal({
   onClose,
   initialConfig,
   onSaveConfig,
+  existingUsers = [],
 }: AdminTermConfigModalProps) {
   const [activeTerm, setActiveTerm] = useState(initialConfig.activeTerm);
   const [miniTerm, setMiniTerm] = useState(initialConfig.miniTerm || "");
@@ -45,6 +58,15 @@ export function AdminTermConfigModal({
   ]);
   const [newDeptName, setNewDeptName] = useState("");
   const [newDeptCode, setNewDeptCode] = useState("");
+  const [editingDept, setEditingDept] = useState<string | null>(null);
+  const [editDeptName, setEditDeptName] = useState("");
+  const [editDeptCode, setEditDeptCode] = useState("");
+  const [renames, setRenames] = useState<Array<{ oldDept: string; newDept: string }>>([]);
+  const [deletions, setDeletions] = useState<string[]>([]);
+  const [confirmDeleteDept, setConfirmDeleteDept] = useState<{
+    dept: string;
+    count: number;
+  } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
@@ -52,46 +74,84 @@ export function AdminTermConfigModal({
 
   const handleAddDepartment = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmedName = newDeptName.trim();
-    if (!trimmedName) return;
-
-    let trimmedCode = newDeptCode.trim().toUpperCase();
-    if (!trimmedCode) {
-      // Derive uppercase abbreviation if empty
-      const words = trimmedName.split(/\s+/).filter(Boolean);
-      trimmedCode =
-        words.length > 1
-          ? words.map((w) => w[0].toUpperCase()).join("")
-          : trimmedName.slice(0, 4).toUpperCase();
-    }
-
-    const formatted = `${trimmedName}: ${trimmedCode}`;
-    if (
-      departments.some((d) => {
-        const parsed = parseDepartment(d);
-        return (
-          parsed.name.toLowerCase() === trimmedName.toLowerCase() ||
-          parsed.code.toLowerCase() === trimmedCode.toLowerCase()
-        );
-      })
-    ) {
-      setErrorMsg(`Department "${trimmedName}" (${trimmedCode}) already exists.`);
+    setErrorMsg(null);
+    const result = addDepartment(departments, newDeptName, newDeptCode);
+    if (!result.success) {
+      setErrorMsg(result.error || "Failed to add department.");
       return;
     }
-
-    setDepartments([...departments, formatted]);
+    setDepartments(result.departments);
     setNewDeptName("");
     setNewDeptCode("");
-    setErrorMsg(null);
   };
 
-  const handleRemoveDepartment = (deptToRemove: string) => {
-    if (departments.length <= 1) {
-      setErrorMsg("The institution must have at least one department.");
+  const handleStartEdit = (dept: string) => {
+    const parsed = parseDepartment(dept);
+    setEditingDept(dept);
+    setEditDeptName(parsed.name);
+    setEditDeptCode(parsed.code);
+    setErrorMsg(null);
+    setConfirmDeleteDept(null);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingDept(null);
+    setEditDeptName("");
+    setEditDeptCode("");
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDept) return;
+    setErrorMsg(null);
+    const result = updateDepartment(
+      departments,
+      editingDept,
+      editDeptName,
+      editDeptCode
+    );
+    if (!result.success) {
+      setErrorMsg(result.error || "Failed to update department.");
       return;
     }
-    setDepartments(departments.filter((d) => d !== deptToRemove));
+    setDepartments(result.departments);
+    if (result.formatted && result.formatted !== editingDept) {
+      setRenames((prev) => [
+        ...prev.filter((r) => r.oldDept !== editingDept),
+        { oldDept: editingDept, newDept: result.formatted! },
+      ]);
+    }
+    setEditingDept(null);
+    setEditDeptName("");
+    setEditDeptCode("");
+  };
+
+  const handleRequestRemove = (deptToRemove: string) => {
     setErrorMsg(null);
+    if (departments.length <= 1) {
+      setErrorMsg("The institution must maintain at least one department.");
+      return;
+    }
+    const count = countUsersInDepartment(existingUsers, deptToRemove);
+    if (count > 0) {
+      setConfirmDeleteDept({ dept: deptToRemove, count });
+    } else {
+      performDelete(deptToRemove);
+    }
+  };
+
+  const performDelete = (dept: string) => {
+    const result = deleteDepartment(departments, dept);
+    if (!result.success) {
+      setErrorMsg(result.error || "Failed to delete department.");
+      return;
+    }
+    setDepartments(result.departments);
+    setDeletions((prev) => [...prev, dept]);
+    setConfirmDeleteDept(null);
+    if (editingDept === dept) {
+      setEditingDept(null);
+    }
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -112,7 +172,7 @@ export function AdminTermConfigModal({
       return;
     }
 
-    onSaveConfig(proposedConfig);
+    onSaveConfig(proposedConfig, renames, deletions);
     setSaveSuccess(true);
     setTimeout(() => {
       setSaveSuccess(false);
@@ -262,40 +322,122 @@ export function AdminTermConfigModal({
               Academic Departments ({departments.length})
             </h4>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input
-                type="text"
-                value={newDeptName}
-                onChange={(e) => setNewDeptName(e.target.value)}
-                placeholder="Department Name (e.g. College of Pharmacy)"
-                className="sm:col-span-2 px-3.5 py-2 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
-              />
-              <div className="flex gap-2">
+            {/* Inline Editor for Active Editing */}
+            {editingDept ? (
+              <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200/90 space-y-2 animate-in fade-in">
+                <div className="flex items-center justify-between text-xs font-bold text-amber-900">
+                  <span className="flex items-center gap-1.5">
+                    <Pencil className="w-3.5 h-3.5 text-amber-700" />
+                    Editing Department
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCancelEdit}
+                    className="p-1 rounded-lg text-zinc-400 hover:text-zinc-600 transition cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={editDeptName}
+                    onChange={(e) => setEditDeptName(e.target.value)}
+                    placeholder="Department Name"
+                    className="sm:col-span-2 px-3 py-2 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={editDeptCode}
+                      onChange={(e) => setEditDeptCode(e.target.value.toUpperCase())}
+                      placeholder="Code"
+                      className="w-24 px-3 py-2 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26] uppercase font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveEdit}
+                      className="flex-1 px-3 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* Add Department Input */
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
                   type="text"
-                  value={newDeptCode}
-                  onChange={(e) => setNewDeptCode(e.target.value.toUpperCase())}
-                  placeholder="Code (e.g. COP)"
-                  className="w-24 px-3 py-2 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26] uppercase font-mono"
+                  value={newDeptName}
+                  onChange={(e) => setNewDeptName(e.target.value)}
+                  placeholder="Department Name (e.g. College of Pharmacy)"
+                  className="sm:col-span-2 px-3.5 py-2 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
                 />
-                <button
-                  type="button"
-                  onClick={handleAddDepartment}
-                  className="flex-1 flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add
-                </button>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newDeptCode}
+                    onChange={(e) => setNewDeptCode(e.target.value.toUpperCase())}
+                    placeholder="Code (e.g. COP)"
+                    className="w-24 px-3 py-2 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26] uppercase font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddDepartment}
+                    className="flex-1 flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
+            {/* Confirm Delete Warning Banner */}
+            {confirmDeleteDept && (
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-2 animate-in fade-in">
+                <div className="flex items-center gap-2 font-bold text-rose-950">
+                  <Users className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>Confirm Department Deletion</span>
+                </div>
+                <p className="leading-relaxed">
+                  <strong>{confirmDeleteDept.count} user account(s)</strong> are currently assigned
+                  to <strong>{parseDepartment(confirmDeleteDept.dept).name}</strong>. Deleting it will
+                  leave their department unassigned.
+                </p>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteDept(null)}
+                    className="px-3 py-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 font-semibold hover:bg-zinc-50 transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => performDelete(confirmDeleteDept.dept)}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold transition cursor-pointer"
+                  >
+                    Confirm Delete
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Departments List Chips */}
             <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-2 bg-zinc-50 rounded-2xl border border-zinc-200/80">
               {departments.map((dept) => {
                 const { name, code } = parseDepartment(dept);
+                const isCurrentEditing = editingDept === dept;
                 return (
                   <span
                     key={dept}
-                    className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-zinc-200 text-xs font-medium text-zinc-800 shadow-xs"
+                    className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs font-medium shadow-xs transition ${
+                      isCurrentEditing
+                        ? "bg-amber-50 border-amber-300 text-amber-900 ring-2 ring-amber-400/50"
+                        : "bg-white border-zinc-200 text-zinc-800"
+                    }`}
                     title={code ? `${name} (${code})` : name}
                   >
                     <span className="hidden sm:inline">{name}</span>
@@ -305,7 +447,15 @@ export function AdminTermConfigModal({
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleRemoveDepartment(dept)}
+                      onClick={() => handleStartEdit(dept)}
+                      className="text-zinc-400 hover:text-[#7C1D26] transition cursor-pointer ml-0.5"
+                      title="Edit Department"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRequestRemove(dept)}
                       className="text-zinc-400 hover:text-rose-600 transition cursor-pointer ml-0.5"
                       title="Remove Department"
                     >

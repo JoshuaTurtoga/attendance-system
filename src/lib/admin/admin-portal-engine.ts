@@ -1,4 +1,5 @@
 import type { Role, UserProfile } from "../../types/index.ts";
+import { parseDepartment } from "../auth/auth-engine.ts";
 
 export interface ProvisionInstructorParams {
   firstName: string;
@@ -232,4 +233,201 @@ export function assertAcademicMutationPermitted(
       "Academic Record Lock: Only the designated course faculty can modify attendance and grade records."
     );
   }
+}
+
+/**
+ * Formats a department name and code pair into the canonical "Name: CODE" string.
+ * Automatically derives an uppercase abbreviation if no code is provided.
+ */
+export function formatDepartmentEntry(name: string, code?: string): string {
+  const trimmedName = name.trim();
+  let trimmedCode = (code || "").trim().toUpperCase();
+  if (!trimmedCode) {
+    const words = trimmedName.split(/\s+/).filter(Boolean);
+    trimmedCode =
+      words.length > 1
+        ? words.map((w) => w[0].toUpperCase()).join("")
+        : trimmedName.slice(0, 4).toUpperCase();
+  }
+  return `${trimmedName}: ${trimmedCode}`;
+}
+
+export interface DepartmentMutationResult {
+  success: boolean;
+  departments: string[];
+  formatted?: string;
+  error?: string;
+}
+
+/**
+ * Adds a new department to the institutional catalog.
+ * Validates against duplicate names and codes across existing departments.
+ */
+export function addDepartment(
+  departments: string[],
+  name: string,
+  code?: string
+): DepartmentMutationResult {
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    return {
+      success: false,
+      departments,
+      error: "Department name is required.",
+    };
+  }
+
+  const formatted = formatDepartmentEntry(trimmedName, code);
+  const parsedNew = parseDepartment(formatted);
+
+  const duplicate = departments.some((d) => {
+    const existing = parseDepartment(d);
+    return (
+      existing.name.toLowerCase() === parsedNew.name.toLowerCase() ||
+      existing.code.toLowerCase() === parsedNew.code.toLowerCase()
+    );
+  });
+
+  if (duplicate) {
+    return {
+      success: false,
+      departments,
+      error: `Department "${parsedNew.name}" (${parsedNew.code}) already exists in the institution.`,
+    };
+  }
+
+  return {
+    success: true,
+    departments: [...departments, formatted],
+    formatted,
+  };
+}
+
+/**
+ * Updates an existing department's name and/or code.
+ * Ensures the department exists, validates new values, and prevents colliding
+ * with other departments in the institution.
+ */
+export function updateDepartment(
+  departments: string[],
+  oldDept: string,
+  newName: string,
+  newCode?: string
+): DepartmentMutationResult {
+  const trimmedOld = oldDept.trim();
+  const oldIndex = departments.findIndex(
+    (d) => d.trim().toLowerCase() === trimmedOld.toLowerCase()
+  );
+
+  if (oldIndex === -1) {
+    return {
+      success: false,
+      departments,
+      error: `Department "${oldDept}" not found.`,
+    };
+  }
+
+  const trimmedNewName = newName.trim();
+  if (!trimmedNewName) {
+    return {
+      success: false,
+      departments,
+      error: "Department name is required.",
+    };
+  }
+
+  const formatted = formatDepartmentEntry(trimmedNewName, newCode);
+  const parsedNew = parseDepartment(formatted);
+
+  // Check collision with other departments (excluding self)
+  const collision = departments.some((d, idx) => {
+    if (idx === oldIndex) return false;
+    const existing = parseDepartment(d);
+    return (
+      existing.name.toLowerCase() === parsedNew.name.toLowerCase() ||
+      existing.code.toLowerCase() === parsedNew.code.toLowerCase()
+    );
+  });
+
+  if (collision) {
+    return {
+      success: false,
+      departments,
+      error: `Department "${parsedNew.name}" (${parsedNew.code}) already exists in the institution.`,
+    };
+  }
+
+  const updated = [...departments];
+  updated[oldIndex] = formatted;
+
+  return {
+    success: true,
+    departments: updated,
+    formatted,
+  };
+}
+
+/**
+ * Deletes an existing department from the catalog.
+ * Guarantees that the institution maintains at least one department.
+ */
+export function deleteDepartment(
+  departments: string[],
+  deptToDelete: string
+): DepartmentMutationResult {
+  const trimmed = deptToDelete.trim();
+  const index = departments.findIndex(
+    (d) => d.trim().toLowerCase() === trimmed.toLowerCase()
+  );
+
+  if (index === -1) {
+    return {
+      success: false,
+      departments,
+      error: `Department "${deptToDelete}" not found.`,
+    };
+  }
+
+  if (departments.length <= 1) {
+    return {
+      success: false,
+      departments,
+      error: "The institution must maintain at least one department.",
+    };
+  }
+
+  return {
+    success: true,
+    departments: departments.filter((_, idx) => idx !== index),
+  };
+}
+
+/**
+ * Evaluates whether a user belongs to a specific department by comparing
+ * exact string match, parsed name, or parsed code.
+ */
+export function isUserInDepartment(user: UserProfile, targetDept: string): boolean {
+  if (!user.department) return false;
+  const target = parseDepartment(targetDept);
+  const userDept = parseDepartment(user.department);
+
+  return (
+    user.department.trim().toLowerCase() === targetDept.trim().toLowerCase() ||
+    (Boolean(target.name) && userDept.name.toLowerCase() === target.name.toLowerCase()) ||
+    (Boolean(target.code) && userDept.code.toLowerCase() === target.code.toLowerCase())
+  );
+}
+
+/**
+ * Counts how many users in the provided directory are assigned to the target department.
+ */
+export function countUsersInDepartment(users: UserProfile[], dept: string): number {
+  return users.filter((u) => isUserInDepartment(u, dept)).length;
+}
+
+/**
+ * Returns all users in the provided directory assigned to the target department.
+ */
+export function getUsersInDepartment(users: UserProfile[], dept: string): UserProfile[] {
+  return users.filter((u) => isUserInDepartment(u, dept));
 }

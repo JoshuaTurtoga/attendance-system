@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SystemPolicyConfig } from "@/lib/admin/admin-portal-engine";
+import { parseDepartment } from "@/lib/auth/auth-engine";
 
 export interface SystemPolicyRow {
   active_term: string;
@@ -47,4 +48,96 @@ export async function saveSystemPolicy(
     { onConflict: "id" }
   );
   if (error) throw error;
+}
+
+/**
+ * Cascades a department rename to all affected user profiles.
+ * Matches profiles by canonical format, parsed name, or parsed code.
+ */
+export async function cascadeDepartmentRename(
+  client: SupabaseClient,
+  oldDept: string,
+  newDept: string
+): Promise<number> {
+  const { data: matchedProfiles, error: fetchErr } = await client
+    .from("profiles")
+    .select("id, department");
+
+  if (fetchErr || !matchedProfiles) {
+    await client
+      .from("profiles")
+      .update({ department: newDept })
+      .eq("department", oldDept);
+    return 0;
+  }
+
+  const { name: oldName, code: oldCode } = parseDepartment(oldDept);
+  const toUpdateIds: string[] = [];
+
+  for (const p of matchedProfiles) {
+    if (!p.department) continue;
+    const parsed = parseDepartment(p.department);
+    if (
+      p.department.trim().toLowerCase() === oldDept.trim().toLowerCase() ||
+      (oldName && parsed.name.toLowerCase() === oldName.toLowerCase()) ||
+      (oldCode && parsed.code.toLowerCase() === oldCode.toLowerCase())
+    ) {
+      toUpdateIds.push(p.id);
+    }
+  }
+
+  if (toUpdateIds.length > 0) {
+    const { error: updateErr } = await client
+      .from("profiles")
+      .update({ department: newDept })
+      .in("id", toUpdateIds);
+    if (updateErr) throw updateErr;
+  }
+
+  return toUpdateIds.length;
+}
+
+/**
+ * Cascades a department deletion to affected user profiles, setting their department to null.
+ */
+export async function cascadeDepartmentDelete(
+  client: SupabaseClient,
+  deptToDelete: string
+): Promise<number> {
+  const { data: matchedProfiles, error: fetchErr } = await client
+    .from("profiles")
+    .select("id, department");
+
+  if (fetchErr || !matchedProfiles) {
+    await client
+      .from("profiles")
+      .update({ department: null })
+      .eq("department", deptToDelete);
+    return 0;
+  }
+
+  const { name: oldName, code: oldCode } = parseDepartment(deptToDelete);
+  const toClearIds: string[] = [];
+
+  for (const p of matchedProfiles) {
+    if (!p.department) continue;
+    const parsed = parseDepartment(p.department);
+    if (
+      p.department.trim().toLowerCase() === deptToDelete.trim().toLowerCase() ||
+      (oldName && parsed.name.toLowerCase() === oldName.toLowerCase()) ||
+      (oldCode && parsed.code.toLowerCase() === oldCode.toLowerCase())
+    ) {
+      toClearIds.push(p.id);
+    }
+  }
+
+  if (toClearIds.length > 0) {
+    const { error: updateErr } = await client
+      .from("profiles")
+      .update({ department: null })
+      .in("id", toClearIds);
+    if (updateErr) throw updateErr;
+  }
+
+  return toClearIds.length;
 }

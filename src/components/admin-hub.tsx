@@ -6,19 +6,34 @@ import { useAuth } from "@/features/auth/auth-context";
 import { listProfiles, setSuspension } from "@/lib/data/profiles";
 import { listVisibleClasses } from "@/lib/data/classes";
 import { listRosterCounts } from "@/lib/data/roster";
-import { fetchSystemPolicy, saveSystemPolicy } from "@/lib/data/admin";
+import {
+  fetchSystemPolicy,
+  saveSystemPolicy,
+  cascadeDepartmentRename,
+  cascadeDepartmentDelete,
+} from "@/lib/data/admin";
 import { formatTime12Hour } from "@/lib/schedule/timetable-engine";
 import { appCache } from "@/lib/cache/data-cache";
 import {
   filterUsers,
   toggleUserSuspension,
   canSuspendUser,
+  addDepartment,
+  updateDepartment,
+  deleteDepartment,
+  countUsersInDepartment,
+  isUserInDepartment,
   type SystemPolicyConfig,
 } from "@/lib/admin/admin-portal-engine";
+import { parseDepartment } from "@/lib/auth/auth-engine";
 import { AdminProvisionModal } from "./admin-provision-modal";
 import { AdminTermConfigModal } from "./admin-term-config-modal";
+import {
+  AdminDepartmentModal,
+  type DepartmentModalMode,
+} from "./admin-department-modal";
 import { EmptyState } from "./empty-state";
-import { DepartmentLabel, DepartmentBadge } from "./department-label";
+import { DepartmentLabel } from "./department-label";
 import {
   ShieldAlert,
   Users,
@@ -36,6 +51,9 @@ import {
   Info,
   ShieldCheck,
   Check,
+  Pencil,
+  Trash2,
+  Plus,
 } from "lucide-react";
 
 interface AdminClassOverview {
@@ -120,6 +138,8 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
   // Modals state
   const [isProvisionModalOpen, setIsProvisionModalOpen] = useState(false);
   const [isTermConfigModalOpen, setIsTermConfigModalOpen] = useState(false);
+  const [isDeptModalOpen, setIsDeptModalOpen] = useState(false);
+  const [deptModalMode, setDeptModalMode] = useState<DepartmentModalMode | null>(null);
 
   // System Policy Config state
   const [systemConfig, setSystemConfig] = useState<SystemPolicyConfig>(EMPTY_POLICY);
@@ -225,15 +245,96 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
     );
   };
 
-  const handleSaveConfig = async (newConfig: SystemPolicyConfig) => {
+  const handleSaveConfig = async (
+    newConfig: SystemPolicyConfig,
+    renames: Array<{ oldDept: string; newDept: string }> = [],
+    deletions: string[] = []
+  ) => {
     try {
-      if (supabase) await saveSystemPolicy(supabase, newConfig);
+      if (supabase) {
+        await saveSystemPolicy(supabase, newConfig);
+        for (const { oldDept, newDept } of renames) {
+          await cascadeDepartmentRename(supabase, oldDept, newDept);
+        }
+        for (const dept of deletions) {
+          await cascadeDepartmentDelete(supabase, dept);
+        }
+      }
       setSystemConfig(newConfig);
+      if (renames.length > 0 || deletions.length > 0) {
+        setUsers((prev) =>
+          prev.map((u) => {
+            if (!u.department) return u;
+            let updatedDept: string | undefined = u.department;
+            for (const { oldDept, newDept } of renames) {
+              if (isUserInDepartment(u, oldDept)) {
+                updatedDept = newDept;
+              }
+            }
+            for (const del of deletions) {
+              if (isUserInDepartment(u, del)) {
+                updatedDept = undefined;
+              }
+            }
+            return { ...u, department: updatedDept };
+          })
+        );
+      }
       appCache.invalidateTag("admin");
       showToast("Institutional policies and term settings updated.");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Unable to save policies.");
     }
+  };
+
+  const handleAddDepartmentDirect = async (name: string, code: string) => {
+    const res = addDepartment(systemConfig.departments, name, code);
+    if (!res.success) throw new Error(res.error);
+    const updatedConfig = { ...systemConfig, departments: res.departments };
+    if (supabase) await saveSystemPolicy(supabase, updatedConfig);
+    setSystemConfig(updatedConfig);
+    appCache.invalidateTag("admin");
+    showToast(`Department "${res.formatted}" added successfully.`);
+  };
+
+  const handleEditDepartmentDirect = async (
+    oldDept: string,
+    newName: string,
+    newCode: string
+  ) => {
+    const res = updateDepartment(systemConfig.departments, oldDept, newName, newCode);
+    if (!res.success) throw new Error(res.error);
+    const updatedConfig = { ...systemConfig, departments: res.departments };
+    if (supabase) {
+      await saveSystemPolicy(supabase, updatedConfig);
+      await cascadeDepartmentRename(supabase, oldDept, res.formatted!);
+    }
+    setSystemConfig(updatedConfig);
+    setUsers((prev) =>
+      prev.map((u) =>
+        isUserInDepartment(u, oldDept) ? { ...u, department: res.formatted } : u
+      )
+    );
+    appCache.invalidateTag("admin");
+    showToast(`Department "${res.formatted}" updated successfully.`);
+  };
+
+  const handleDeleteDepartmentDirect = async (deptToDelete: string) => {
+    const res = deleteDepartment(systemConfig.departments, deptToDelete);
+    if (!res.success) throw new Error(res.error);
+    const updatedConfig = { ...systemConfig, departments: res.departments };
+    if (supabase) {
+      await saveSystemPolicy(supabase, updatedConfig);
+      await cascadeDepartmentDelete(supabase, deptToDelete);
+    }
+    setSystemConfig(updatedConfig);
+    setUsers((prev) =>
+      prev.map((u) =>
+        isUserInDepartment(u, deptToDelete) ? { ...u, department: undefined } : u
+      )
+    );
+    appCache.invalidateTag("admin");
+    showToast(`Department "${deptToDelete}" deleted successfully.`);
   };
 
   // Filtered User list
@@ -828,25 +929,89 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
             className="stagger-block p-6 rounded-3xl bg-white border border-zinc-200/80 shadow-xs space-y-4"
             style={{ "--i": 4 } as React.CSSProperties}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <Building2 className="w-4 h-4 text-[#7C1D26]" />
                 <h4 className="font-bold text-sm text-zinc-950">
                   Registered University Departments ({systemConfig.departments.length})
                 </h4>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeptModalMode({ type: "add" });
+                  setIsDeptModalOpen(true);
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold transition cursor-pointer self-start sm:self-auto"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Department
+              </button>
             </div>
 
-            <div className="flex flex-wrap gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {systemConfig.departments.length === 0 ? (
-                <p className="text-xs text-zinc-400">
-                  No departments configured yet. Use “Configure Settings” to define the
+                <p className="text-xs text-zinc-400 col-span-full">
+                  No departments configured yet. Use “Add Department” to define the
                   university’s academic departments.
                 </p>
               ) : (
-                systemConfig.departments.map((dept) => (
-                  <DepartmentBadge key={dept} department={dept} />
-                ))
+                systemConfig.departments.map((dept) => {
+                  const { name, code } = parseDepartment(dept);
+                  const assignedCount = countUsersInDepartment(users, dept);
+                  return (
+                    <div
+                      key={dept}
+                      className="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200/80 hover:border-zinc-300 transition flex items-center justify-between gap-3 shadow-2xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <p className="font-bold text-xs text-zinc-900 truncate" title={name}>
+                            {name}
+                          </p>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-zinc-200/80 text-zinc-700 font-mono font-bold shrink-0">
+                            {code}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-zinc-400 mt-1 flex items-center gap-1">
+                          <Users className="w-3 h-3 text-zinc-400 shrink-0" />
+                          <span>
+                            {assignedCount} {assignedCount === 1 ? "account" : "accounts"} assigned
+                          </span>
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeptModalMode({ type: "edit", department: dept });
+                            setIsDeptModalOpen(true);
+                          }}
+                          className="p-1.5 rounded-lg text-zinc-400 hover:text-[#7C1D26] hover:bg-white border border-transparent hover:border-zinc-200 transition cursor-pointer"
+                          title="Edit Department"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeptModalMode({
+                              type: "delete",
+                              department: dept,
+                              userCount: assignedCount,
+                            });
+                            setIsDeptModalOpen(true);
+                          }}
+                          className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-600 hover:bg-white border border-transparent hover:border-zinc-200 transition cursor-pointer"
+                          title="Delete Department"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>
@@ -867,6 +1032,21 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
         onClose={() => setIsTermConfigModalOpen(false)}
         initialConfig={systemConfig}
         onSaveConfig={handleSaveConfig}
+        existingUsers={users}
+      />
+
+      <AdminDepartmentModal
+        isOpen={isDeptModalOpen}
+        onClose={() => {
+          setIsDeptModalOpen(false);
+          setDeptModalMode(null);
+        }}
+        mode={deptModalMode}
+        departments={systemConfig.departments}
+        existingUsers={users}
+        onAdd={handleAddDepartmentDirect}
+        onEdit={handleEditDepartmentDirect}
+        onDelete={handleDeleteDepartmentDirect}
       />
     </div>
   );

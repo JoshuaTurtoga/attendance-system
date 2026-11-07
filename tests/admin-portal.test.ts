@@ -8,6 +8,11 @@ import {
   canSuspendUser,
   validateSystemPolicyConfig,
   assertAcademicMutationPermitted,
+  addDepartment,
+  updateDepartment,
+  deleteDepartment,
+  countUsersInDepartment,
+  isUserInDepartment,
   type SystemPolicyConfig,
   type ProvisionInstructorParams,
 } from "../src/lib/admin/admin-portal-engine.ts";
@@ -217,5 +222,130 @@ test("Admin Portal: provisioned instructor retains mustResetPassword until perma
   // After setting permanent password:
   const updatedUser: UserProfile = { ...newUser, mustResetPassword: false };
   assert.equal(updatedUser.mustResetPassword, false);
+});
+
+test("Admin Portal: addDepartment adds formatted department and checks duplicates", () => {
+  const depts = ["College of Law: COL", "Graduate School: GS"];
+
+  const res1 = addDepartment(depts, "College of Pharmacy", "COP");
+  assert.equal(res1.success, true);
+  assert.equal(res1.formatted, "College of Pharmacy: COP");
+  assert.deepEqual(res1.departments, [
+    "College of Law: COL",
+    "Graduate School: GS",
+    "College of Pharmacy: COP",
+  ]);
+
+  // Derives code if omitted
+  const res2 = addDepartment(depts, "Information Technology");
+  assert.equal(res2.success, true);
+  assert.equal(res2.formatted, "Information Technology: IT");
+
+  // Rejects duplicate by name
+  const resDupName = addDepartment(depts, "College of Law", "LAW");
+  assert.equal(resDupName.success, false);
+  assert.ok(resDupName.error?.includes("already exists"));
+
+  // Rejects duplicate by code
+  const resDupCode = addDepartment(depts, "School of Law", "COL");
+  assert.equal(resDupCode.success, false);
+  assert.ok(resDupCode.error?.includes("already exists"));
+
+  // Rejects empty name
+  const resEmpty = addDepartment(depts, "   ", "EMP");
+  assert.equal(resEmpty.success, false);
+});
+
+test("Admin Portal: updateDepartment renames existing department safely", () => {
+  const depts = [
+    "College of Law: COL",
+    "Graduate School: GS",
+    "College of Pharmacy: COP",
+  ];
+
+  // Successful update (both name and code)
+  const res1 = updateDepartment(
+    depts,
+    "College of Law: COL",
+    "School of Law",
+    "SOL"
+  );
+  assert.equal(res1.success, true);
+  assert.equal(res1.formatted, "School of Law: SOL");
+  assert.deepEqual(res1.departments, [
+    "School of Law: SOL",
+    "Graduate School: GS",
+    "College of Pharmacy: COP",
+  ]);
+
+  // Updating name while keeping same code (self-exclusion)
+  const resSelf = updateDepartment(
+    depts,
+    "College of Law: COL",
+    "Faculty of Law",
+    "COL"
+  );
+  assert.equal(resSelf.success, true);
+  assert.equal(resSelf.formatted, "Faculty of Law: COL");
+
+  // Collision with another existing department (code)
+  const resCollCode = updateDepartment(
+    depts,
+    "College of Law: COL",
+    "College of Legal Studies",
+    "GS" // conflicts with Graduate School: GS
+  );
+  assert.equal(resCollCode.success, false);
+  assert.ok(resCollCode.error?.includes("already exists"));
+
+  // Collision with another existing department (name)
+  const resCollName = updateDepartment(
+    depts,
+    "College of Law: COL",
+    "Graduate School",
+    "GRL"
+  );
+  assert.equal(resCollName.success, false);
+  assert.ok(resCollName.error?.includes("already exists"));
+
+  // Department not found
+  const resNotFound = updateDepartment(
+    depts,
+    "Nonexistent Department: ND",
+    "New Name",
+    "NN"
+  );
+  assert.equal(resNotFound.success, false);
+  assert.ok(resNotFound.error?.includes("not found"));
+});
+
+test("Admin Portal: deleteDepartment removes department and enforces institutional minimum", () => {
+  const depts = ["College of Law: COL", "Graduate School: GS"];
+
+  // Successful deletion
+  const resDel = deleteDepartment(depts, "College of Law: COL");
+  assert.equal(resDel.success, true);
+  assert.deepEqual(resDel.departments, ["Graduate School: GS"]);
+
+  // Block deleting the last remaining department
+  const resLast = deleteDepartment(["Graduate School: GS"], "Graduate School: GS");
+  assert.equal(resLast.success, false);
+  assert.ok(resLast.error?.includes("at least one department"));
+
+  // Department not found
+  const resNotFound = deleteDepartment(depts, "Unknown Dept: UD");
+  assert.equal(resNotFound.success, false);
+});
+
+test("Admin Portal: countUsersInDepartment and isUserInDepartment identifies assigned accounts", () => {
+  assert.equal(isUserInDepartment(mockUsers[0], "Computer Science: CS"), false);
+  assert.equal(isUserInDepartment(mockUsers[1], "Computer Science: CS"), true);
+  assert.equal(isUserInDepartment(mockUsers[2], "Computer Science: CS"), true);
+
+  const countCS = countUsersInDepartment(mockUsers, "Computer Science: CS");
+  assert.equal(countCS, 2);
+
+  const countLaw = countUsersInDepartment(mockUsers, "College of Law: COL");
+  assert.equal(countLaw, 0);
 });
 
