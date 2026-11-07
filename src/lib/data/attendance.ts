@@ -115,7 +115,7 @@ export async function upsertSession(
 ): Promise<void> {
   const { error } = await client.from("class_sessions").upsert(
     { class_id: classId, date, type },
-    { onConflict: "class_id,date", ignoreDuplicates: true }
+    { onConflict: "class_id,date" }
   );
   if (error) throw error;
   appCache.invalidateTag(`class-${classId}`);

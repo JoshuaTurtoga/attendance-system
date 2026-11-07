@@ -293,12 +293,38 @@ export function ClassAttendanceSheet({
       alert("Restricted Account: Suspended faculty members cannot change session classification.");
       return;
     }
-    if (!supabase || isProcessing) return;
+    if (!selectedDate) {
+      alert("Please select a session date first.");
+      return;
+    }
+
+    // Optimistically update shared sessions so the UI updates immediately
+    const existingIndex = sharedSessions.findIndex((s) => s.date === selectedDate);
+    const updatedSessions =
+      existingIndex >= 0
+        ? sharedSessions.map((s, idx) => (idx === existingIndex ? { ...s, type } : s))
+        : [
+            ...sharedSessions,
+            {
+              id: `session_${academicClass.id}_${selectedDate}`,
+              classId: academicClass.id,
+              date: selectedDate,
+              type,
+              createdAt: selectedDate,
+            },
+          ];
+    onSessionsChange(updatedSessions);
+
+    if (!supabase) return;
     setIsProcessing(true);
     try {
       await upsertSession(supabase, academicClass.id, selectedDate, type);
       await refreshAttendance();
+      const label = SESSION_TYPE_CONFIG[type]?.label || type;
+      setSaveSuccessMsg(`Session for ${selectedDate} set to ${label}.`);
+      setTimeout(() => setSaveSuccessMsg(null), 3000);
     } catch (err) {
+      await refreshAttendance();
       alert(err instanceof Error ? err.message : "Failed to update session type");
     } finally {
       setIsProcessing(false);
@@ -659,9 +685,11 @@ export function ClassAttendanceSheet({
                   return (
                     <th
                       key={date}
-                      className={`py-3 px-2 w-28 text-center font-mono ${
-                        date === selectedDate ? "bg-[#7C1D26]/5 text-[#7C1D26]" : ""
+                      onClick={() => setSelectedDate(date)}
+                      className={`py-3 px-2 w-28 text-center font-mono cursor-pointer transition select-none hover:bg-zinc-100 ${
+                        date === selectedDate ? "bg-[#7C1D26]/10 text-[#7C1D26] ring-1 ring-inset ring-[#7C1D26]/30 font-bold" : ""
                       }`}
+                      title={`Click to set ${date} as active session`}
                     >
                       <div>{date.slice(5)}</div>
                       {sType !== "regular" && (
