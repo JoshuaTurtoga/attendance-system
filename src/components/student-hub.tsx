@@ -65,6 +65,8 @@ import {
   ShieldCheck,
   FileText,
   ExternalLink,
+  XCircle,
+  AlertTriangle,
 } from "lucide-react";
 
 export type StudentTab = "today" | "classes" | "timetable" | "requests";
@@ -116,6 +118,85 @@ function attendanceStatusLabel(status: AttendanceRecord["status"]): string {
   if (status === "L") return "Late (L)";
   if (status === "E") return "Excused (E)";
   return "Absent (A)";
+}
+
+function getNotificationIcon(kind: string, title: string) {
+  const t = title.toLowerCase();
+  if (kind === "grade" || t.includes("grade")) {
+    return (
+      <div className="w-7 h-7 rounded-xl bg-purple-50 text-purple-700 border border-purple-100 flex items-center justify-center shrink-0">
+        <GraduationCap className="w-3.5 h-3.5" />
+      </div>
+    );
+  }
+  if (kind === "join_approved" || t.includes("join request approved")) {
+    return (
+      <div className="w-7 h-7 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center shrink-0">
+        <CheckCircle2 className="w-3.5 h-3.5" />
+      </div>
+    );
+  }
+  if (kind === "join_declined" || t.includes("join request declined")) {
+    return (
+      <div className="w-7 h-7 rounded-xl bg-rose-50 text-rose-700 border border-rose-100 flex items-center justify-center shrink-0">
+        <XCircle className="w-3.5 h-3.5" />
+      </div>
+    );
+  }
+  if (kind === "excuse_approved" || t.includes("excuse slip approved")) {
+    return (
+      <div className="w-7 h-7 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center shrink-0">
+        <ShieldCheck className="w-3.5 h-3.5" />
+      </div>
+    );
+  }
+  if (kind === "excuse_declined" || t.includes("excuse slip declined")) {
+    return (
+      <div className="w-7 h-7 rounded-xl bg-rose-50 text-rose-700 border border-rose-100 flex items-center justify-center shrink-0">
+        <XCircle className="w-3.5 h-3.5" />
+      </div>
+    );
+  }
+  if (kind === "class_removed" || t.includes("class removed")) {
+    return (
+      <div className="w-7 h-7 rounded-xl bg-amber-50 text-amber-700 border border-amber-100 flex items-center justify-center shrink-0">
+        <AlertTriangle className="w-3.5 h-3.5" />
+      </div>
+    );
+  }
+  if (kind === "attendance" || t.includes("attendance")) {
+    if (t.includes("absent")) {
+      return (
+        <div className="w-7 h-7 rounded-xl bg-rose-50 text-rose-700 border border-rose-100 flex items-center justify-center shrink-0">
+          <XCircle className="w-3.5 h-3.5" />
+        </div>
+      );
+    }
+    if (t.includes("late")) {
+      return (
+        <div className="w-7 h-7 rounded-xl bg-amber-50 text-amber-700 border border-amber-100 flex items-center justify-center shrink-0">
+          <Clock className="w-3.5 h-3.5" />
+        </div>
+      );
+    }
+    if (t.includes("excused")) {
+      return (
+        <div className="w-7 h-7 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center shrink-0">
+          <ShieldCheck className="w-3.5 h-3.5" />
+        </div>
+      );
+    }
+    return (
+      <div className="w-7 h-7 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center shrink-0">
+        <CheckCircle2 className="w-3.5 h-3.5" />
+      </div>
+    );
+  }
+  return (
+    <div className="w-7 h-7 rounded-xl bg-zinc-100 text-zinc-600 border border-zinc-200 flex items-center justify-center shrink-0">
+      <Bell className="w-3.5 h-3.5" />
+    </div>
+  );
 }
 
 export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
@@ -494,7 +575,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                   onClick={() => setIsNotificationOpen(false)}
                   aria-hidden="true"
                 />
-                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-zinc-200 p-4 z-50 space-y-3 animate-in fade-in">
+                <div className="absolute right-0 mt-2 w-92 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-zinc-200 p-4 z-50 space-y-3 animate-in fade-in">
                   <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
                     <span className="text-xs font-bold text-zinc-900">Notifications</span>
                     <span className="text-[10px] text-zinc-400 font-mono whitespace-nowrap">
@@ -506,16 +587,23 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                       No notifications yet
                     </p>
                   ) : (
-                    <div className="divide-y divide-zinc-100 max-h-60 overflow-y-auto space-y-2">
+                    <div className="divide-y divide-zinc-100 max-h-80 overflow-y-auto space-y-2.5">
                       {notifications.map((n) => (
-                        <div key={n.id} className="pt-2 text-xs">
-                          <p className="font-bold text-zinc-900 truncate">{n.title}</p>
-                          {n.body && (
-                            <p className="text-zinc-500 text-[11px] mt-0.5">{n.body}</p>
-                          )}
-                          <span className="text-[10px] text-zinc-400 font-mono mt-1 block whitespace-nowrap">
-                            {formatRelativeTime(n.createdAt)}
-                          </span>
+                        <div key={n.id} className="pt-2.5 flex items-start gap-2.5">
+                          {getNotificationIcon(n.kind, n.title)}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-zinc-900 leading-snug">
+                              {n.title}
+                            </p>
+                            {n.body && (
+                              <p className="text-zinc-600 text-[11px] mt-0.5 leading-relaxed">
+                                {n.body}
+                              </p>
+                            )}
+                            <span className="text-[10px] text-zinc-400 font-mono mt-1 block whitespace-nowrap">
+                              {formatRelativeTime(n.createdAt)}
+                            </span>
+                          </div>
                         </div>
                       ))}
                     </div>

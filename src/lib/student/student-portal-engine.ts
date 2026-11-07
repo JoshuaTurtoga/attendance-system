@@ -377,3 +377,23 @@ export function formatExcuseRequestSummary(
     statusVariant: excuse.status,
   };
 }
+
+/**
+ * Detects whether an attached document or URL is a PDF file based on MIME type or extension.
+ */
+export function isPdfUrlOrFile(
+  urlOrName?: string | null,
+  file?: { name?: string; type?: string } | null
+): boolean {
+  if (file) {
+    if (file.type === "application/pdf") return true;
+    if (file.name && file.name.toLowerCase().endsWith(".pdf")) return true;
+  }
+  if (!urlOrName) return false;
+  const lower = urlOrName.toLowerCase();
+  return (
+    lower.endsWith(".pdf") ||
+    lower.includes("application/pdf") ||
+    lower.startsWith("data:application/pdf")
+  );
+}

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AcademicClass, ClassType, ScheduleBlock } from "@/types";
 import { appCache } from "@/lib/cache/data-cache";
+import { formatClassRemovedNotification } from "@/lib/data/notifications";
 
 export interface ClassRow {
   id: string;
@@ -163,6 +164,44 @@ export async function deleteClass(
   classId: string,
   instructorId: string
 ): Promise<void> {
+  // App-level fallback: fetch class details and enrolled students to ensure notices are sent
+  try {
+    const { data: targetClass } = await client
+      .from("classes")
+      .select("course_code, course_title")
+      .eq("id", classId)
+      .maybeSingle();
+
+    if (targetClass) {
+      const { data: enrolledStudents } = await client
+        .from("roster_students")
+        .select("user_id")
+        .eq("class_id", classId)
+        .not("user_id", "is", null);
+
+      if (enrolledStudents && enrolledStudents.length > 0) {
+        const notif = formatClassRemovedNotification(
+          targetClass.course_code,
+          targetClass.course_title
+        );
+        const rows = enrolledStudents
+          .filter((s) => Boolean(s.user_id))
+          .map((s) => ({
+            recipient_id: s.user_id as string,
+            class_id: null,
+            kind: notif.kind,
+            title: notif.title,
+            body: notif.body,
+          }));
+        if (rows.length > 0) {
+          await client.from("notifications").insert(rows);
+        }
+      }
+    }
+  } catch {
+    // Non-blocking fallback; DB trigger also guards this
+  }
+
   const { error } = await client
     .from("classes")
     .delete()

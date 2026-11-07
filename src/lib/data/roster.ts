@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { appCache } from "@/lib/cache/data-cache";
 import type { JoinRequest, RosterStudent } from "@/types";
 import { parseStudentName } from "@/lib/roster/roster-engine";
+import { formatJoinNotification, createNotification } from "@/lib/data/notifications";
 
 export interface RosterRow {
   id: string;
@@ -212,6 +213,30 @@ export async function approveJoinRequest(
     .eq("id", request.id);
   if (requestError) throw requestError;
 
+  // App-level notice fallback
+  if (request.requesterId) {
+    try {
+      const { data: classRow } = await client
+        .from("classes")
+        .select("course_code, course_title")
+        .eq("id", request.classId)
+        .maybeSingle();
+
+      if (classRow) {
+        const notif = formatJoinNotification("approved", classRow.course_code, classRow.course_title);
+        await createNotification(client, {
+          recipientId: request.requesterId,
+          classId: request.classId,
+          kind: notif.kind,
+          title: notif.title,
+          body: notif.body,
+        });
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  }
+
   const { data: existing, error: lookupError } = await client
     .from("roster_students")
     .select("id")
@@ -258,6 +283,37 @@ export async function declineJoinRequest(
   requestId: string,
   reason: string
 ): Promise<void> {
+  // App-level fallback notification before or alongside status update
+  try {
+    const { data: reqRow } = await client
+      .from("join_requests")
+      .select("requester_id, class_id")
+      .eq("id", requestId)
+      .maybeSingle();
+
+    if (reqRow?.requester_id) {
+      let courseCode = "Class";
+      if (reqRow.class_id) {
+        const { data: classRow } = await client
+          .from("classes")
+          .select("course_code")
+          .eq("id", reqRow.class_id)
+          .maybeSingle();
+        courseCode = (classRow as { course_code: string } | null)?.course_code || "Class";
+      }
+      const notif = formatJoinNotification("declined", courseCode, undefined, reason);
+      await createNotification(client, {
+        recipientId: reqRow.requester_id,
+        classId: reqRow.class_id,
+        kind: notif.kind,
+        title: notif.title,
+        body: notif.body,
+      });
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+
   const { error } = await client
     .from("join_requests")
     .update({ status: "declined", rejection_reason: reason })

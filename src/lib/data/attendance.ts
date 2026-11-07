@@ -7,6 +7,7 @@ import type {
   ExcuseRequest,
   SessionType,
 } from "@/types";
+import { formatExcuseNotification, createNotification } from "@/lib/data/notifications";
 
 export interface SessionRow {
   id: string;
@@ -268,6 +269,36 @@ export async function approveExcuse(
       { onConflict: "class_id,student_id,date" }
     );
   if (attendanceError) throw attendanceError;
+
+  // App-level notification fallback
+  try {
+    const { data: rosterRow } = await client
+      .from("roster_students")
+      .select("user_id")
+      .eq("id", request.studentId)
+      .maybeSingle();
+
+    const { data: classRow } = await client
+      .from("classes")
+      .select("course_code")
+      .eq("id", request.classId)
+      .maybeSingle();
+
+    if (rosterRow?.user_id) {
+      const courseCode = (classRow as { course_code: string } | null)?.course_code;
+      const notif = formatExcuseNotification("approved", request.date, courseCode);
+      await createNotification(client, {
+        recipientId: rosterRow.user_id,
+        classId: request.classId,
+        kind: notif.kind,
+        title: notif.title,
+        body: notif.body,
+      });
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+
   appCache.invalidateTag(`class-${request.classId}`);
   appCache.invalidateTag("attendance");
 }
@@ -277,6 +308,44 @@ export async function declineExcuse(
   requestId: string,
   reason: string
 ): Promise<void> {
+  // App-level fallback notification before or alongside status update
+  try {
+    const { data: excRow } = await client
+      .from("excuse_requests")
+      .select("date, class_id, student_id")
+      .eq("id", requestId)
+      .maybeSingle();
+
+    if (excRow) {
+      const { data: rosterRow } = await client
+        .from("roster_students")
+        .select("user_id")
+        .eq("id", excRow.student_id)
+        .maybeSingle();
+
+      const { data: classRow } = await client
+        .from("classes")
+        .select("course_code")
+        .eq("id", excRow.class_id)
+        .maybeSingle();
+
+      const userId = (rosterRow as { user_id: string } | null)?.user_id;
+      const courseCode = (classRow as { course_code: string } | null)?.course_code;
+      if (userId && excRow.date) {
+        const notif = formatExcuseNotification("declined", excRow.date, courseCode, reason);
+        await createNotification(client, {
+          recipientId: userId,
+          classId: excRow.class_id,
+          kind: notif.kind,
+          title: notif.title,
+          body: notif.body,
+        });
+      }
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+
   const { error } = await client
     .from("excuse_requests")
     .update({

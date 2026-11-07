@@ -53,6 +53,142 @@ export async function markNotificationRead(
   if (error) throw error;
 }
 
+export interface CreateNotificationInput {
+  recipientId: string;
+  classId?: string | null;
+  kind: string;
+  title: string;
+  body?: string | null;
+}
+
+export async function createNotification(
+  client: SupabaseClient,
+  input: CreateNotificationInput
+): Promise<Notification | null> {
+  const { data, error } = await client
+    .from("notifications")
+    .insert({
+      recipient_id: input.recipientId,
+      class_id: input.classId ?? null,
+      kind: input.kind,
+      title: input.title,
+      body: input.body ?? null,
+    })
+    .select(NOTIFICATION_COLUMNS)
+    .single();
+
+  if (error) {
+    // Non-blocking fallback: warning log rather than bubbling to caller
+    console.warn("Failed to create in-app notification:", error.message);
+    return null;
+  }
+  return mapNotificationRow(data as NotificationRow);
+}
+
+export function formatAttendanceNotification(
+  statusCode: string,
+  classCode?: string,
+  dateStr?: string
+): { title: string; body: string } {
+  const nameMap: Record<string, string> = {
+    P: "Present",
+    L: "Late",
+    A: "Absent",
+    E: "Excused",
+  };
+  const statusName = nameMap[statusCode] || statusCode;
+  const courseSuffix = classCode ? ` in ${classCode}` : "";
+  const title = `Attendance: ${statusName}${courseSuffix}`;
+  const dateFormatted = dateStr
+    ? new Date(dateStr + "T00:00:00").toLocaleDateString("en-US", {
+        month: "short",
+        day: "2-digit",
+        year: "numeric",
+      })
+    : dateStr || "today";
+  const body = `You were marked ${statusName}${classCode ? ` for ${classCode}` : ""} on ${dateFormatted}.`;
+  return { title, body };
+}
+
+export function formatGradeNotification(
+  score: number,
+  maxScore: number,
+  itemTitle: string,
+  classCode?: string,
+  feedback?: string | null
+): { title: string; body: string } {
+  const pct = maxScore > 0 ? ((score / maxScore) * 100).toFixed(1) : null;
+  const scoreText = pct !== null ? `${score}/${maxScore} (${pct}%)` : `${score}`;
+  const title = `Grade: ${classCode || "Class Item"}`;
+  let body = `Score recorded: ${scoreText} for "${itemTitle}".`;
+  if (feedback && feedback.trim()) {
+    body += ` Feedback: "${feedback.trim()}"`;
+  }
+  return { title, body };
+}
+
+export function formatJoinNotification(
+  status: "approved" | "declined",
+  classCode: string,
+  className?: string,
+  reason?: string | null
+): { title: string; body: string; kind: string } {
+  if (status === "approved") {
+    return {
+      kind: "join_approved",
+      title: `Join Request Approved: ${classCode}`,
+      body: `Your request to join ${classCode}${className ? ` (${className})` : ""} has been approved.`,
+    };
+  }
+  const reasonText = reason && reason.trim() ? ` Reason: ${reason.trim()}` : "";
+  return {
+    kind: "join_declined",
+    title: `Join Request Declined: ${classCode}`,
+    body: `Your request to join ${classCode} was declined.${reasonText}`,
+  };
+}
+
+export function formatExcuseNotification(
+  status: "approved" | "declined",
+  dateStr: string,
+  classCode?: string,
+  reason?: string | null
+): { title: string; body: string; kind: string } {
+  const dateFormatted = dateStr
+    ? new Date(dateStr + "T00:00:00").toLocaleDateString("en-US", {
+        month: "short",
+        day: "2-digit",
+        year: "numeric",
+      })
+    : dateStr;
+  const classSuffix = classCode ? ` in ${classCode}` : "";
+
+  if (status === "approved") {
+    return {
+      kind: "excuse_approved",
+      title: `Excuse Slip Approved: ${classCode || "Class"}`,
+      body: `Your excuse slip for ${dateFormatted}${classSuffix} has been approved.`,
+    };
+  }
+  const reasonText = reason && reason.trim() ? ` Reason: ${reason.trim()}` : "";
+  return {
+    kind: "excuse_declined",
+    title: `Excuse Slip Declined: ${classCode || "Class"}`,
+    body: `Your excuse slip for ${dateFormatted}${classSuffix} was declined.${reasonText}`,
+  };
+}
+
+export function formatClassRemovedNotification(
+  classCode: string,
+  className: string
+): { title: string; body: string; kind: string } {
+  return {
+    kind: "class_removed",
+    title: `Class Removed: ${classCode}`,
+    body: `The class "${classCode} - ${className}" was removed by the instructor.`,
+  };
+}
+
 /**
  * Streams newly inserted notifications for a user over Supabase Realtime.
  * Returns an unsubscribe function.

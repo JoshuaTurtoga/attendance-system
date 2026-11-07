@@ -11,6 +11,7 @@ import type {
 import {
   computeStudentPersonalSummary,
   validateExcuseSubmission,
+  isPdfUrlOrFile,
 } from "@/lib/student/student-portal-engine";
 import { useAuth } from "@/features/auth/auth-context";
 import { EmptyState } from "./empty-state";
@@ -32,6 +33,8 @@ import {
   Upload,
   Trash2,
   Loader2,
+  FileText,
+  ExternalLink,
 } from "lucide-react";
 
 const DAY_MAP: Record<string, number> = {
@@ -55,12 +58,21 @@ function toLocalISODate(date: Date): string {
 
 async function processImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
-    if (!file.type.startsWith("image/")) {
-      reject(new Error("Please upload a valid image file (PNG, JPG, JPEG, WebP)."));
+    if (file.size > 10 * 1024 * 1024) {
+      reject(new Error("File size should not exceed 10MB."));
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      reject(new Error("Image size should not exceed 10MB."));
+
+    if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Failed to read PDF file."));
+      reader.onload = () => resolve(reader.result as string);
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      reject(new Error("Please upload a valid image file (PNG, JPG, JPEG, WebP) or PDF document."));
       return;
     }
 
@@ -68,7 +80,10 @@ async function processImageFile(file: File): Promise<string> {
     reader.onerror = () => reject(new Error("Failed to read image file."));
     reader.onload = (e) => {
       const img = new Image();
-      img.onerror = () => reject(new Error("Failed to parse image file."));
+      img.onerror = () => {
+        // Resolve raw data URL if image parsing fails
+        resolve(e.target?.result as string);
+      };
       img.onload = () => {
         const MAX_DIM = 1200;
         let width = img.width;
@@ -305,13 +320,25 @@ export function StudentClassDetailModal({
     try {
       setIsProcessingImage(true);
       setFormError(null);
-      const dataUrl = await processImageFile(file);
-      setImagePreview(dataUrl);
+
+      const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+      const isImg = file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(file.name);
+
+      if (!isPdf && !isImg) {
+        throw new Error("Please upload a valid image file (PNG, JPG, WebP) or PDF document.");
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error("File size should not exceed 10MB.");
+      }
+
+      // Fast, reliable native preview via object URL
+      const objectUrl = URL.createObjectURL(file);
+      setImagePreview(objectUrl);
       setSelectedFile(file);
-      setExcuseDocUrl(dataUrl);
+      setExcuseDocUrl(objectUrl);
     } catch (err: unknown) {
       setFormError(
-        err instanceof Error ? err.message : "Failed to process image."
+        err instanceof Error ? err.message : "Failed to process attached file."
       );
     } finally {
       setIsProcessingImage(false);
@@ -332,15 +359,20 @@ export function StudentClassDetailModal({
 
     let finalDocUrl = excuseDocUrl.trim();
 
-    if (selectedFile && imagePreview) {
+    if (selectedFile) {
       setIsProcessingImage(true);
       try {
         if (supabase) {
-          const ext = selectedFile.name.split(".").pop() || "jpg";
+          const isPdf = selectedFile.type === "application/pdf" || selectedFile.name.toLowerCase().endsWith(".pdf");
+          const defaultExt = isPdf ? "pdf" : "jpg";
+          const ext = selectedFile.name.split(".").pop() || defaultExt;
           const path = `excuses/${academicClass.id}/${studentId}_${Date.now()}.${ext}`;
           const { error: uploadError } = await supabase.storage
             .from("excuse-documents")
-            .upload(path, selectedFile, { upsert: true });
+            .upload(path, selectedFile, {
+              upsert: true,
+              contentType: selectedFile.type || (isPdf ? "application/pdf" : "image/jpeg"),
+            });
 
           if (!uploadError) {
             const { data: publicData } = supabase.storage
@@ -349,10 +381,14 @@ export function StudentClassDetailModal({
             if (publicData?.publicUrl) {
               finalDocUrl = publicData.publicUrl;
             }
+          } else {
+            finalDocUrl = await processImageFile(selectedFile);
           }
+        } else {
+          finalDocUrl = await processImageFile(selectedFile);
         }
       } catch {
-        finalDocUrl = imagePreview;
+        finalDocUrl = imagePreview || "";
       } finally {
         setIsProcessingImage(false);
       }
@@ -1118,28 +1154,48 @@ export function StudentClassDetailModal({
                 {/* 3. Image Upload for Supporting Document */}
                 <div>
                   <label className="block text-xs font-bold text-zinc-700 mb-1.5">
-                    Medical Certificate / Excuse Slip Image <span className="text-rose-600 font-bold">* (Required)</span>:
+                    Medical Certificate / Supporting Document <span className="text-rose-600 font-bold">* (Required)</span>:
                   </label>
 
                   {imagePreview ? (
                     <div className="p-3 rounded-2xl border border-zinc-200 bg-zinc-50 space-y-2.5">
                       <div className="flex items-start gap-3">
-                        <div className="w-20 h-20 rounded-xl overflow-hidden border border-zinc-200 bg-white shrink-0 flex items-center justify-center">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={imagePreview}
-                            alt="Excuse Slip Preview"
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
+                        {isPdfUrlOrFile(imagePreview, selectedFile) ? (
+                          <div className="w-16 h-16 rounded-xl bg-rose-50 border border-rose-200 shrink-0 flex flex-col items-center justify-center text-rose-700">
+                            <FileText className="w-6 h-6" />
+                            <span className="text-[9px] font-bold uppercase mt-0.5 tracking-wider">PDF</span>
+                          </div>
+                        ) : (
+                          <div className="w-16 h-16 rounded-xl overflow-hidden border border-zinc-200 bg-white shrink-0 flex items-center justify-center">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={imagePreview}
+                              alt="Excuse Document Preview"
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        )}
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-bold text-zinc-900 truncate">
-                            {selectedFile?.name || "Uploaded Certificate Image"}
+                            {selectedFile?.name || (isPdfUrlOrFile(imagePreview, selectedFile) ? "Medical Certificate (PDF)" : "Attached Document")}
                           </p>
                           <p className="text-[11px] text-zinc-500 mt-0.5">
-                            {selectedFile ? `${Math.round(selectedFile.size / 1024)} KB` : "Image attached"}
+                            {selectedFile
+                              ? `${Math.round(selectedFile.size / 1024)} KB`
+                              : isPdfUrlOrFile(imagePreview, selectedFile)
+                              ? "PDF Document Attached"
+                              : "Document Link Attached"}
                           </p>
-                          <div className="flex items-center gap-2 mt-2">
+                          <div className="flex items-center gap-3 mt-2">
+                            <a
+                              href={imagePreview}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1 text-[11px] font-semibold text-zinc-700 hover:text-zinc-900 cursor-pointer"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              <span>View File</span>
+                            </a>
                             <button
                               type="button"
                               onClick={() => {
@@ -1150,7 +1206,7 @@ export function StudentClassDetailModal({
                               className="flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
                             >
                               <Trash2 className="w-3 h-3" />
-                              <span>Remove Image</span>
+                              <span>Remove File</span>
                             </button>
                           </div>
                         </div>
@@ -1161,7 +1217,7 @@ export function StudentClassDetailModal({
                       <label className="border-2 border-dashed border-zinc-300 hover:border-[#7C1D26]/50 hover:bg-[#7C1D26]/[0.02] rounded-2xl p-4 flex flex-col items-center justify-center text-center cursor-pointer transition">
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/*,application/pdf"
                           className="hidden"
                           disabled={isProcessingImage}
                           onChange={(e) => {
@@ -1175,10 +1231,10 @@ export function StudentClassDetailModal({
                           <Upload className="w-6 h-6 text-zinc-400 mb-1.5" />
                         )}
                         <span className="text-xs font-bold text-zinc-800">
-                          {isProcessingImage ? "Processing image..." : "Click to upload image or drag and drop"}
+                          {isProcessingImage ? "Processing file..." : "Click to upload document or drag and drop"}
                         </span>
                         <span className="text-[10px] text-zinc-400 mt-0.5">
-                          PNG, JPG, JPEG or WebP (up to 10MB)
+                          PDF, PNG, JPG, JPEG or WebP (up to 10MB)
                         </span>
                       </label>
 
@@ -1200,7 +1256,12 @@ export function StudentClassDetailModal({
                       <input
                         type="url"
                         value={excuseDocUrl}
-                        onChange={(e) => setExcuseDocUrl(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setExcuseDocUrl(val);
+                          setImagePreview(val.trim() ? val.trim() : null);
+                          setSelectedFile(null);
+                        }}
                         placeholder="https://hospital.example.com/certificate.pdf"
                         className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
                       />
