@@ -973,7 +973,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                               <span
-                                className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${
+                                className={`inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${
                                   req.status === "approved"
                                     ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
                                     : req.status === "declined"
@@ -981,7 +981,6 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                                     : "bg-amber-50 text-amber-800 border border-amber-200"
                                 }`}
                               >
-                                <span className="w-1.5 h-1.5 rounded-full bg-current" />
                                 {summary.statusLabel}
                               </span>
                             </div>
@@ -1045,7 +1044,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                               <span
-                                className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${
+                                className={`inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${
                                   exc.status === "approved"
                                     ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
                                     : exc.status === "declined"
@@ -1053,7 +1052,6 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                                     : "bg-amber-50 text-amber-800 border border-amber-200"
                                 }`}
                               >
-                                <span className="w-1.5 h-1.5 rounded-full bg-current" />
                                 {summary.statusLabel}
                               </span>
                             </div>
