@@ -21,6 +21,8 @@ import type {
 import {
   computeStudentPersonalSummary,
   mergeStudentTimetable,
+  formatJoinRequestSummary,
+  formatExcuseRequestSummary,
   type ExternalSubject,
 } from "@/lib/student/student-portal-engine";
 import { formatTime12Hour } from "@/lib/schedule/timetable-engine";
@@ -57,6 +59,9 @@ import {
   Plus,
   ArrowRight,
   ChevronRight,
+  ShieldCheck,
+  FileText,
+  ExternalLink,
 } from "lucide-react";
 
 export type StudentTab = "today" | "classes" | "timetable" | "requests";
@@ -400,7 +405,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
 
       {/* Top Banner */}
       <div
-        className="stagger-block flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl glass-card border-l-4 border-l-[#7C1D26]"
+        className="stagger-block relative z-30 flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl glass-card border-l-4 border-l-[#7C1D26]"
         style={{ "--i": 0 } as React.CSSProperties}
       >
         <div className="min-w-0">
@@ -434,33 +439,40 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
             </button>
 
             {isNotificationOpen && (
-              <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-zinc-200 p-4 z-40 space-y-3 animate-in fade-in">
-                <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
-                  <span className="text-xs font-bold text-zinc-900">Notifications</span>
-                  <span className="text-[10px] text-zinc-400 font-mono whitespace-nowrap">
-                    Real-Time Alerts
-                  </span>
-                </div>
-                {notifications.length === 0 ? (
-                  <p className="py-6 text-center text-[11px] text-zinc-400">
-                    No notifications yet
-                  </p>
-                ) : (
-                  <div className="divide-y divide-zinc-100 max-h-60 overflow-y-auto space-y-2">
-                    {notifications.map((n) => (
-                      <div key={n.id} className="pt-2 text-xs">
-                        <p className="font-bold text-zinc-900 truncate">{n.title}</p>
-                        {n.body && (
-                          <p className="text-zinc-500 text-[11px] mt-0.5">{n.body}</p>
-                        )}
-                        <span className="text-[10px] text-zinc-400 font-mono mt-1 block whitespace-nowrap">
-                          {formatRelativeTime(n.createdAt)}
-                        </span>
-                      </div>
-                    ))}
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setIsNotificationOpen(false)}
+                  aria-hidden="true"
+                />
+                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-zinc-200 p-4 z-50 space-y-3 animate-in fade-in">
+                  <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
+                    <span className="text-xs font-bold text-zinc-900">Notifications</span>
+                    <span className="text-[10px] text-zinc-400 font-mono whitespace-nowrap">
+                      Real-Time Alerts
+                    </span>
                   </div>
-                )}
-              </div>
+                  {notifications.length === 0 ? (
+                    <p className="py-6 text-center text-[11px] text-zinc-400">
+                      No notifications yet
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-zinc-100 max-h-60 overflow-y-auto space-y-2">
+                      {notifications.map((n) => (
+                        <div key={n.id} className="pt-2 text-xs">
+                          <p className="font-bold text-zinc-900 truncate">{n.title}</p>
+                          {n.body && (
+                            <p className="text-zinc-500 text-[11px] mt-0.5">{n.body}</p>
+                          )}
+                          <span className="text-[10px] text-zinc-400 font-mono mt-1 block whitespace-nowrap">
+                            {formatRelativeTime(n.createdAt)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
             )}
           </div>
 
@@ -923,54 +935,160 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
 
           {isLoading ? (
             loadingState
-          ) : joinRequests.length === 0 ? (
+          ) : joinRequests.length === 0 && excuseRequests.length === 0 ? (
             <EmptyState
               icon={<KeyRound className="w-6 h-6" />}
-              title="No join applications yet"
-              description="Applications you send to join a class appear here with their approval status."
+              title="No requests or excuse slips yet"
+              description="Applications you send to join a class and submitted absence excuse slips will appear here with instructor resolutions."
             />
           ) : (
-            <div
-              className="stagger-block space-y-4"
-              style={{ "--i": 3 } as React.CSSProperties}
-            >
-              <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
-                Submitted Class Join Applications
-              </h3>
-              <div className="divide-y divide-zinc-100 bg-white rounded-2xl border border-zinc-200">
-                {joinRequests.map((req) => (
-                  <div key={req.id} className="p-4 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <span className="font-mono font-bold text-xs text-zinc-900 truncate">
-                          Class Application #{req.id}
-                        </span>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase whitespace-nowrap ${
-                            req.status === "approved"
-                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                              : req.status === "declined"
-                              ? "bg-rose-50 text-rose-800 border border-rose-200"
-                              : "bg-amber-50 text-amber-800 border border-amber-200"
-                          }`}
-                        >
-                          {req.status}
-                        </span>
-                      </div>
-                      <span className="text-[11px] font-mono text-zinc-400 whitespace-nowrap">
-                        {formatRelativeTime(req.submittedAt)}
-                      </span>
-                    </div>
-
-                    {req.rejectionReason && (
-                      <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900">
-                        <strong className="block mb-0.5">Instructor Remarks:</strong>
-                        <span>{req.rejectionReason}</span>
-                      </div>
-                    )}
+            <div className="space-y-6">
+              {/* 1. Submitted Class Join Applications */}
+              {joinRequests.length > 0 && (
+                <div
+                  className="stagger-block space-y-3"
+                  style={{ "--i": 3 } as React.CSSProperties}
+                >
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-[#7C1D26]" />
+                    <h3 className="text-xs font-bold text-zinc-900 uppercase tracking-wider">
+                      Class Join Applications ({joinRequests.length})
+                    </h3>
                   </div>
-                ))}
-              </div>
+                  <div className="divide-y divide-zinc-100 bg-white rounded-2xl border border-zinc-200 shadow-xs overflow-hidden">
+                    {joinRequests.map((req) => {
+                      const targetClass = enrolledClasses.find((c) => c.id === req.classId);
+                      const summary = formatJoinRequestSummary(req, targetClass);
+
+                      return (
+                        <div key={req.id} className="p-4 sm:p-5 space-y-3 hover:bg-zinc-50/50 transition">
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                            <div className="space-y-1 min-w-0">
+                              <h4 className="font-bold text-sm text-zinc-950 tracking-tight">
+                                {summary.title}
+                              </h4>
+                              <p className="text-xs text-zinc-500 font-medium">
+                                {summary.subtitle}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span
+                                className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${
+                                  req.status === "approved"
+                                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                    : req.status === "declined"
+                                    ? "bg-rose-50 text-rose-800 border border-rose-200"
+                                    : "bg-amber-50 text-amber-800 border border-amber-200"
+                                }`}
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                                {summary.statusLabel}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-100 text-xs text-zinc-400">
+                            <span>Submitted {formatRelativeTime(req.submittedAt)}</span>
+                            {req.status === "approved" && (
+                              <span className="text-emerald-700 font-medium flex items-center gap-1">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Enrolled
+                              </span>
+                            )}
+                          </div>
+
+                          {req.rejectionReason && (
+                            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1">
+                              <span className="font-bold uppercase tracking-wider text-[10px] text-rose-700 block">
+                                Instructor Remarks
+                              </span>
+                              <p className="leading-relaxed">{req.rejectionReason}</p>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 2. Absence Excuse Slip Resolutions */}
+              {excuseRequests.length > 0 && (
+                <div
+                  className="stagger-block space-y-3"
+                  style={{ "--i": 4 } as React.CSSProperties}
+                >
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#7C1D26]" />
+                    <h3 className="text-xs font-bold text-zinc-900 uppercase tracking-wider">
+                      Absence Excuse Slip Resolutions ({excuseRequests.length})
+                    </h3>
+                  </div>
+                  <div className="divide-y divide-zinc-100 bg-white rounded-2xl border border-zinc-200 shadow-xs overflow-hidden">
+                    {excuseRequests.map((exc) => {
+                      const targetClass = enrolledClasses.find((c) => c.id === exc.classId);
+                      const summary = formatExcuseRequestSummary(exc, targetClass);
+
+                      return (
+                        <div key={exc.id} className="p-4 sm:p-5 space-y-3 hover:bg-zinc-50/50 transition">
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                            <div className="space-y-1 min-w-0">
+                              <h4 className="font-bold text-sm text-zinc-950 tracking-tight">
+                                {summary.title}
+                              </h4>
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600">
+                                <span className="font-semibold text-zinc-900 px-2 py-0.5 rounded bg-zinc-100 border border-zinc-200">
+                                  {summary.sessionDateLabel}
+                                </span>
+                                <span className="truncate">Reason: {exc.reason}</span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span
+                                className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${
+                                  exc.status === "approved"
+                                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                    : exc.status === "declined"
+                                    ? "bg-rose-50 text-rose-800 border border-rose-200"
+                                    : "bg-amber-50 text-amber-800 border border-amber-200"
+                                }`}
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                                {summary.statusLabel}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-100 text-xs text-zinc-400">
+                            <span>Submitted {formatRelativeTime(exc.submittedAt)}</span>
+                            {exc.documentUrl && (
+                              <a
+                                href={exc.documentUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-[#7C1D26] hover:underline"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                                View Attached Documentation
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                          </div>
+
+                          {exc.rejectionReason && (
+                            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1">
+                              <span className="font-bold uppercase tracking-wider text-[10px] text-rose-700 block">
+                                Instructor Remarks
+                              </span>
+                              <p className="leading-relaxed">{exc.rejectionReason}</p>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

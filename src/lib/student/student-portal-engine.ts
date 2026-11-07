@@ -4,6 +4,7 @@ import type {
   AttendanceStatus,
   ExcuseRequest,
   GradeItem,
+  JoinRequest,
   StudentGrade,
 } from "../../types/index.ts";
 import {
@@ -287,4 +288,74 @@ export function mergeStudentTimetable(
     if (dayDiff !== 0) return dayDiff;
     return a.startTime.localeCompare(b.startTime);
   });
+}
+
+export interface FormattedJoinRequestSummary {
+  title: string;
+  subtitle: string;
+  statusLabel: string;
+  statusVariant: "approved" | "declined" | "pending";
+}
+
+export function formatJoinRequestSummary(
+  request: JoinRequest,
+  targetClass?: AcademicClass
+): FormattedJoinRequestSummary {
+  const title = targetClass
+    ? `${targetClass.courseCode} • ${targetClass.courseTitle}`
+    : "Class Enrollment Application";
+
+  const classTypeFormatted = targetClass
+    ? targetClass.classType.charAt(0).toUpperCase() + targetClass.classType.slice(1)
+    : "";
+
+  const subtitle = targetClass
+    ? `Section ${targetClass.section} • ${classTypeFormatted} (${targetClass.units} Units)`
+    : `${request.program || "Academic Course"}${request.academicLevel ? ` • ${request.academicLevel}` : ""}`;
+
+  let statusLabel = "Pending Instructor Approval";
+  if (request.status === "approved") {
+    statusLabel = "Approved — Enrolled in Class Roster";
+  } else if (request.status === "declined") {
+    statusLabel = "Application Declined";
+  }
+
+  return {
+    title,
+    subtitle,
+    statusLabel,
+    statusVariant: request.status,
+  };
+}
+
+export interface FormattedExcuseRequestSummary {
+  title: string;
+  sessionDateLabel: string;
+  statusLabel: string;
+  statusVariant: "approved" | "declined" | "pending";
+}
+
+export function formatExcuseRequestSummary(
+  excuse: ExcuseRequest,
+  targetClass?: AcademicClass
+): FormattedExcuseRequestSummary {
+  const title = targetClass
+    ? `${targetClass.courseCode} • ${targetClass.courseTitle}`
+    : "Class Excuse Slip";
+
+  const sessionDateLabel = `Absence on ${excuse.date}`;
+
+  let statusLabel = "Pending Instructor Review";
+  if (excuse.status === "approved") {
+    statusLabel = "Excuse Approved — Marked as Excused (E)";
+  } else if (excuse.status === "declined") {
+    statusLabel = "Excuse Declined — Unexcused Absence";
+  }
+
+  return {
+    title,
+    sessionDateLabel,
+    statusLabel,
+    statusVariant: excuse.status,
+  };
 }

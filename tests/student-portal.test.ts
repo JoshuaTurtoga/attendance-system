@@ -10,8 +10,11 @@ import {
   computeStudentPersonalSummary,
   validateExcuseSubmission,
   mergeStudentTimetable,
+  formatJoinRequestSummary,
+  formatExcuseRequestSummary,
   type ExternalSubject,
 } from "../src/lib/student/student-portal-engine.ts";
+import type { JoinRequest, ExcuseRequest } from "../src/types/index.ts";
 
 const mockGradeItems: GradeItem[] = [
   { id: "g1", classId: "cls_01", category: "quiz", title: "Quiz 1", maxScore: 20, weightPercentage: 25, date: "2026-10-09" },
@@ -128,4 +131,81 @@ test("Student Portal: mergeStudentTimetable combines enrolled classes with exter
   assert.equal(mondayClasses[0].title, "Science, Technology and Society");
   assert.equal(mondayClasses[1].title, "PE 3 - Physical Fitness");
   assert.equal(mondayClasses[1].isExternal, true);
+});
+
+test("Student Portal: formatJoinRequestSummary formats human-friendly titles and status text", () => {
+  const mockClass: AcademicClass = {
+    id: "cls_101",
+    instructorId: "inst_1",
+    courseCode: "STAS 111",
+    courseTitle: "Science, Technology, and Society",
+    section: "BSIT 2-A",
+    term: "1st Semester 2026-2027",
+    units: 3,
+    classType: "lecture",
+    joinCode: "STAS01",
+    createdAt: "2026-10-01",
+    updatedAt: "2026-10-01",
+    schedule: [],
+  };
+
+  const reqApproved: JoinRequest = {
+    id: "b0195984-f02e-4167-8733-405aec637198",
+    classId: "cls_101",
+    studentNumber: "2024-00123",
+    studentName: "Juan Dela Cruz",
+    program: "BSIT",
+    academicLevel: "2nd Year",
+    photoIdUrl: "https://example.com/id.png",
+    status: "approved",
+    submittedAt: "2026-10-05T08:00:00Z",
+  };
+
+  const summary = formatJoinRequestSummary(reqApproved, mockClass);
+  assert.equal(summary.title, "STAS 111 • Science, Technology, and Society");
+  assert.equal(summary.subtitle, "Section BSIT 2-A • Lecture (3 Units)");
+  assert.equal(summary.statusLabel, "Approved — Enrolled in Class Roster");
+  assert.equal(summary.statusVariant, "approved");
+
+  // Fallback when class is unknown / deleted
+  const fallbackSummary = formatJoinRequestSummary(reqApproved, undefined);
+  assert.equal(fallbackSummary.title, "Class Enrollment Application");
+  assert.equal(fallbackSummary.subtitle, "BSIT • 2nd Year");
+  assert.equal(fallbackSummary.statusLabel, "Approved — Enrolled in Class Roster");
+});
+
+test("Student Portal: formatExcuseRequestSummary formats human-friendly titles and status text", () => {
+  const mockClass: AcademicClass = {
+    id: "cls_101",
+    instructorId: "inst_1",
+    courseCode: "MATH 101",
+    courseTitle: "Calculus I",
+    section: "ENGR 1-A",
+    term: "1st Semester 2026-2027",
+    units: 4,
+    classType: "lecture",
+    joinCode: "MATH01",
+    createdAt: "2026-10-01",
+    updatedAt: "2026-10-01",
+    schedule: [],
+  };
+
+  const excuseDeclined: ExcuseRequest = {
+    id: "exc_99",
+    classId: "cls_101",
+    studentId: "stud_1",
+    studentName: "Maria Santos",
+    studentNumber: "2024-00456",
+    date: "2026-10-14",
+    reason: "Flu with fever",
+    status: "declined",
+    rejectionReason: "Medical slip missing doctor signature",
+    submittedAt: "2026-10-15T09:00:00Z",
+  };
+
+  const summary = formatExcuseRequestSummary(excuseDeclined, mockClass);
+  assert.equal(summary.title, "MATH 101 • Calculus I");
+  assert.equal(summary.sessionDateLabel, "Absence on 2026-10-14");
+  assert.equal(summary.statusLabel, "Excuse Declined — Unexcused Absence");
+  assert.equal(summary.statusVariant, "declined");
 });

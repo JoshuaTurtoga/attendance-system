@@ -18,7 +18,6 @@ import {
   X,
   LogOut,
 } from "lucide-react";
-import type { Role } from "@/types";
 import {
   getSidebarAriaAttributes,
   findActiveTabIndex,
@@ -49,28 +48,6 @@ export interface CurvedSidebarProps {
   sidebarPadRight?: number;
   className?: string;
 }
-
-const getRoleLabel = (role: Role) => {
-  switch (role) {
-    case "admin":
-      return "Admin POV";
-    case "instructor":
-      return "Instructor POV";
-    case "student":
-      return "Student POV";
-  }
-};
-
-const getRoleBadgeStyle = (role: Role) => {
-  switch (role) {
-    case "admin":
-      return "bg-amber-50 text-amber-800 border-amber-200";
-    case "instructor":
-      return "bg-rose-50 text-[#7C1D26] border-[#7C1D26]/20";
-    case "student":
-      return "bg-emerald-50 text-emerald-800 border-emerald-200";
-  }
-};
 
 /**
  * Curved Inverted Tab Sidebar Navigation System
@@ -218,37 +195,20 @@ export function Sidebar({
         {header ? (
           <div className="mb-6 pr-4">{header}</div>
         ) : (
-          <div className="mb-6 pr-4 space-y-4">
+          <div className="mb-6 pr-4">
             {/* Brand Logo & Title */}
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#7C1D26] text-white flex items-center justify-center shadow-sm shadow-[#7C1D26]/25 shrink-0">
                 <GraduationCap className="w-6 h-6 stroke-[2.2]" />
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-zinc-950 tracking-tight text-base truncate">
-                    AcademiaTrack
-                  </span>
-                  <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-200/70 text-zinc-600 border border-zinc-300/60 font-semibold shrink-0">
-                    v1.0
-                  </span>
-                </div>
+                <span className="font-bold text-zinc-950 tracking-tight text-base truncate block">
+                  AcademiaTrack
+                </span>
                 <p className="text-[11px] text-zinc-500 leading-tight truncate">
                   Digital Class Record & Attendance
                 </p>
               </div>
-            </div>
-
-            {/* Role Badge */}
-            <div className="flex items-center">
-              <span
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-semibold ${getRoleBadgeStyle(
-                  activeView
-                )}`}
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                {getRoleLabel(activeView)}
-              </span>
             </div>
           </div>
         )}
@@ -387,9 +347,6 @@ export function Sidebar({
           </div>
           <div>
             <span className="font-bold text-zinc-950 text-sm">AcademiaTrack</span>
-            <span className="ml-1.5 text-[9px] font-mono px-1 py-0.2 rounded bg-zinc-200 text-zinc-600 font-semibold">
-              v1.0
-            </span>
           </div>
         </div>
 
