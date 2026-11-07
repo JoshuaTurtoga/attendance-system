@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import type {
   AcademicClass,
   AttendanceRecord,
@@ -167,6 +167,36 @@ export function StudentClassDetailModal({
     reason?: string;
     documentUrl?: string;
   } | null>(null);
+
+  const calendarContainerRef = useRef<HTMLDivElement>(null);
+
+  // Close floating calendar dropdown on click outside
+  useEffect(() => {
+    if (!isCalendarExpanded) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        calendarContainerRef.current &&
+        !calendarContainerRef.current.contains(e.target as Node)
+      ) {
+        setIsCalendarExpanded(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isCalendarExpanded]);
+
+  // Close floating calendar dropdown on Escape key
+  useEffect(() => {
+    if (!isCalendarExpanded) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setIsCalendarExpanded(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isCalendarExpanded]);
 
   const classAttendance = useMemo(() => {
     return attendanceRecords
@@ -368,6 +398,7 @@ export function StudentClassDetailModal({
     }
 
     setIsFilingExcuse(false);
+    setIsCalendarExpanded(false);
     setEditingExcuseId(null);
     setEditingOldDocUrl(null);
     setTimeout(() => setSuccessToast(null), 4000);
@@ -788,8 +819,8 @@ export function StudentClassDetailModal({
 
         {/* Excuse Slip Submitter Modal Sub-Overlay */}
         {isFilingExcuse && (
-          <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-5">
+          <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
+            <div className="w-full max-w-lg my-auto bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-5 relative">
               <div className="flex items-center justify-between pb-1 border-b border-zinc-100">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-5 h-5 text-[#7C1D26]" />
@@ -801,6 +832,7 @@ export function StudentClassDetailModal({
                   type="button"
                   onClick={() => {
                     setIsFilingExcuse(false);
+                    setIsCalendarExpanded(false);
                     setEditingExcuseId(null);
                     setEditingOldDocUrl(null);
                   }}
@@ -819,7 +851,7 @@ export function StudentClassDetailModal({
 
               <form onSubmit={handleSubmitExcuse} className="space-y-4">
                 {/* 1. Interactive Calendar Date Picker for Absence Session */}
-                <div>
+                <div ref={calendarContainerRef} className="relative">
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="block text-xs font-bold text-zinc-700">
                       Absence Session Date:
@@ -833,6 +865,8 @@ export function StudentClassDetailModal({
                   <button
                     type="button"
                     onClick={() => setIsCalendarExpanded(!isCalendarExpanded)}
+                    aria-expanded={isCalendarExpanded}
+                    aria-haspopup="dialog"
                     className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-zinc-200 bg-zinc-50 hover:bg-white text-xs font-semibold text-zinc-900 transition focus:outline-none focus:ring-2 focus:ring-[#7C1D26] cursor-pointer shadow-xs"
                   >
                     <div className="flex items-center gap-2">
@@ -846,9 +880,9 @@ export function StudentClassDetailModal({
                     />
                   </button>
 
-                  {/* Collapsible Calendar Grid */}
+                  {/* Floating Calendar Dropdown (does not push down form or expand dialogbox) */}
                   {isCalendarExpanded && (
-                    <div className="mt-2.5 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-3.5 space-y-3 animate-in fade-in duration-150">
+                    <div className="absolute top-full left-0 right-0 mt-2 z-50 rounded-2xl border border-zinc-200 bg-white p-3.5 space-y-3 shadow-2xl ring-1 ring-black/10 animate-in fade-in zoom-in-95 duration-150">
                       {/* Month Header & Controls */}
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
@@ -1180,6 +1214,7 @@ export function StudentClassDetailModal({
                     type="button"
                     onClick={() => {
                       setIsFilingExcuse(false);
+                      setIsCalendarExpanded(false);
                       setEditingExcuseId(null);
                       setEditingOldDocUrl(null);
                     }}
