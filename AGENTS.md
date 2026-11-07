@@ -46,7 +46,7 @@ Next.js 15 (App Router) + TypeScript + Tailwind CSS 4 + Supabase (auth, database
 4. **greploop skill**: review panel scores 1-5; fix blocking + major findings, re-review from a
    fresh context until no blocking or major finding is left. Keep diffs small - a big diff
    never converges.
-5. Commit, push, CI green. That is "done". It is not "live".
+5. Commit locally only (never push automatically). Ask the user if they want to push to origin. That is "done". It is not "live".
 
 ## CI and deploy (ship skill)
 - Target: Vercel | Live: https://academiatrack.joshuaturtoga.dev/ | Server path / process: Vercel Next.js edge/serverless
@@ -65,7 +65,7 @@ Next.js 15 (App Router) + TypeScript + Tailwind CSS 4 + Supabase (auth, database
 - Notes folder: C:/Users/joshu/agent-notes (plain Markdown).
 - Search it before any web search when a task touches past work or decisions.
 - On "save progress": a dated note under `10 - Projects/attendance-system/` - what changed,
-  what went wrong, what to remember - then commit and push.
+  what went wrong, what to remember - then commit locally (ask before pushing).
 
 ## House rules
 - Everything in the user's global rules file applies here too.
