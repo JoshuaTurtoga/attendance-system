@@ -88,6 +88,34 @@ test("Student Portal: validateExcuseSubmission validates reasons and prevents ex
   assert.ok(validCheck.request !== undefined);
   assert.equal(validCheck.request?.status, "pending");
   assert.equal(validCheck.request?.studentNumber, "2024-10821");
+
+  // Test 3: Reject dates prior to current date
+  const pastCheck = validateExcuseSubmission({
+    studentId: "stud_01",
+    studentName: "Sofia Aquino",
+    studentNumber: "2024-10821",
+    classId: "cls_01",
+    date: "2026-11-05",
+    currentDate: "2026-11-07",
+    reason: "Was ill with flu",
+    documentUrl: "https://example.com/med.jpg",
+  });
+  assert.equal(pastCheck.valid, false);
+  assert.ok(pastCheck.error?.includes("Cannot file an excuse slip for dates prior to the current date"));
+
+  // Test 4: Reject missing document when requireDocument is true
+  const noDocCheck = validateExcuseSubmission({
+    studentId: "stud_01",
+    studentName: "Sofia Aquino",
+    studentNumber: "2024-10821",
+    classId: "cls_01",
+    date: "2026-11-07",
+    currentDate: "2026-11-07",
+    reason: "Hospital admission",
+    requireDocument: true,
+  });
+  assert.equal(noDocCheck.valid, false);
+  assert.ok(noDocCheck.error?.includes("medical certificate or excuse document image is required"));
 });
 
 test("Student Portal: mergeStudentTimetable combines enrolled classes with external manual subjects", () => {

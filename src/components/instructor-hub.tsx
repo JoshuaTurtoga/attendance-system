@@ -324,52 +324,73 @@ export function InstructorHub({
         classes.length === 0 && !isLoading ? (
           emptyState
         ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {classes.map((cls, idx) => (
+          <div className="space-y-4">
             <div
-              key={cls.id}
-              className="stagger-block flex flex-col justify-between p-5 rounded-2xl bg-white border border-zinc-200/90 shadow-sm hover:shadow-md hover:border-[#7C1D26]/40 transition space-y-4 group"
-              style={{ "--i": 1 + idx } as React.CSSProperties}
+              className="stagger-block flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80"
+              style={{ "--i": 1 } as React.CSSProperties}
             >
-              <button
-                type="button"
-                onClick={() => onOpenClass(cls)}
-                className="text-left w-full cursor-pointer focus:outline-none"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="inline-block text-xs font-mono font-bold text-[#7C1D26] bg-[#7C1D26]/5 px-2 py-0.5 rounded border border-[#7C1D26]/20 whitespace-nowrap">
-                      {cls.courseCode} • {cls.section}
-                    </span>
-                    <h3 className="text-base font-bold text-zinc-900 mt-2 group-hover:text-[#7C1D26] transition">
-                      {cls.courseTitle}
-                    </h3>
-                    <p className="text-xs text-zinc-500 mt-1 truncate">
-                      {cls.units} Units • {cls.term}
-                    </p>
-                  </div>
-                  <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600 border border-zinc-200 whitespace-nowrap shrink-0">
-                    {cls.classType}
-                  </span>
-                </div>
-              </button>
-
-              <div className="pt-3 border-t border-zinc-100 flex items-center justify-between gap-2">
-                <span className="text-xs font-mono font-bold text-zinc-600 truncate">
-                  Join Code: {cls.joinCode}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onOpenClass(cls)}
-                  className="flex items-center gap-0.5 text-[11px] font-bold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  Open
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
+              <div>
+                <h2 className="text-base font-bold text-zinc-900 tracking-tight">
+                  All Assigned Academic Classes
+                </h2>
+                <p className="text-xs text-zinc-500">
+                  Manage rosters, roll-call attendance, grade items, and student join applications
+                </p>
               </div>
+              {todayFormatted && (
+                <div className="inline-flex items-center px-3 py-1 rounded-full bg-[#7C1D26]/5 border border-[#7C1D26]/20 text-[#7C1D26] text-xs font-semibold whitespace-nowrap self-start sm:self-auto shadow-xs">
+                  <span>{todayFormatted}</span>
+                </div>
+              )}
             </div>
-          ))}
-        </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {classes.map((cls, idx) => (
+                <div
+                  key={cls.id}
+                  className="stagger-block flex flex-col justify-between p-5 rounded-2xl bg-white border border-zinc-200/90 shadow-sm hover:shadow-md hover:border-[#7C1D26]/40 transition space-y-4 group"
+                  style={{ "--i": 2 + idx } as React.CSSProperties}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenClass(cls)}
+                    className="text-left w-full cursor-pointer focus:outline-none"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="inline-block text-xs font-mono font-bold text-[#7C1D26] bg-[#7C1D26]/5 px-2 py-0.5 rounded border border-[#7C1D26]/20 whitespace-nowrap">
+                          {cls.courseCode} • {cls.section}
+                        </span>
+                        <h3 className="text-base font-bold text-zinc-900 mt-2 group-hover:text-[#7C1D26] transition">
+                          {cls.courseTitle}
+                        </h3>
+                        <p className="text-xs text-zinc-500 mt-1 truncate">
+                          {cls.units} Units • {cls.term}
+                        </p>
+                      </div>
+                      <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600 border border-zinc-200 whitespace-nowrap shrink-0">
+                        {cls.classType}
+                      </span>
+                    </div>
+                  </button>
+
+                  <div className="pt-3 border-t border-zinc-100 flex items-center justify-between gap-2">
+                    <span className="text-xs font-mono font-bold text-zinc-600 truncate">
+                      Join Code: {cls.joinCode}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenClass(cls)}
+                      className="flex items-center gap-0.5 text-[11px] font-bold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Open
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         )
       )}
 

@@ -26,6 +26,8 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  Pencil,
   Upload,
   Trash2,
   Loader2,
@@ -110,6 +112,11 @@ interface StudentClassDetailModalProps {
   studentGrades: StudentGrade[];
   excuseRequests: ExcuseRequest[];
   onFileExcuseRequest: (request: ExcuseRequest) => void;
+  onUpdateExcuseRequest?: (
+    requestId: string,
+    updated: { date: string; reason: string; documentUrl?: string; oldDocumentUrl?: string }
+  ) => void;
+  onCancelExcuseRequest?: (requestId: string, documentUrl?: string) => void;
 }
 
 const emptySubscribe = () => () => {};
@@ -126,6 +133,8 @@ export function StudentClassDetailModal({
   studentGrades,
   excuseRequests,
   onFileExcuseRequest,
+  onUpdateExcuseRequest,
+  onCancelExcuseRequest,
 }: StudentClassDetailModalProps) {
   const { supabase } = useAuth();
   const isMounted = React.useSyncExternalStore(
@@ -138,6 +147,9 @@ export function StudentClassDetailModal({
 
   const [activeTab, setActiveTab] = useState<"attendance" | "grades">("attendance");
   const [isFilingExcuse, setIsFilingExcuse] = useState(false);
+  const [editingExcuseId, setEditingExcuseId] = useState<string | null>(null);
+  const [editingOldDocUrl, setEditingOldDocUrl] = useState<string | null>(null);
+  const [isCalendarExpanded, setIsCalendarExpanded] = useState(false);
   const [excuseDate, setExcuseDate] = useState("");
   const [excuseReason, setExcuseReason] = useState("");
   const [excuseDocUrl, setExcuseDocUrl] = useState("");
@@ -197,10 +209,9 @@ export function StudentClassDetailModal({
   const exams = classGradeItems.filter((g) => g.category === "exam");
 
   const handleOpenExcuseForm = (targetDate?: string) => {
-    const defaultDate =
-      targetDate ||
-      classAttendance.find((a) => a.status === "A" || a.status === "L")?.date ||
-      "";
+    setEditingExcuseId(null);
+    setEditingOldDocUrl(null);
+    const defaultDate = targetDate || "";
     setExcuseDate(defaultDate);
     setExcuseReason("");
     setExcuseDocUrl("");
@@ -208,6 +219,7 @@ export function StudentClassDetailModal({
     setSelectedFile(null);
     setShowUrlInput(false);
     setFormError(null);
+    setIsCalendarExpanded(false);
 
     if (defaultDate) {
       const parts = defaultDate.split("-").map(Number);
@@ -220,6 +232,37 @@ export function StudentClassDetailModal({
       setCalendarViewDate(new Date());
     }
     setIsFilingExcuse(true);
+  };
+
+  const handleOpenEditExcuse = (exc: ExcuseRequest) => {
+    setEditingExcuseId(exc.id);
+    setEditingOldDocUrl(exc.documentUrl || null);
+    setExcuseDate(exc.date);
+    setExcuseReason(exc.reason);
+    setExcuseDocUrl(exc.documentUrl || "");
+    setImagePreview(exc.documentUrl || null);
+    setSelectedFile(null);
+    setShowUrlInput(false);
+    setFormError(null);
+    setIsCalendarExpanded(false);
+
+    if (exc.date) {
+      const parts = exc.date.split("-").map(Number);
+      if (parts[0] && parts[1]) {
+        setCalendarViewDate(new Date(parts[0], parts[1] - 1, 1));
+      }
+    }
+    setIsFilingExcuse(true);
+  };
+
+  const handleCancelExcuse = (excuseId: string, docUrl?: string) => {
+    if (window.confirm("Cancel this pending excuse slip? This will permanently delete your submitted request.")) {
+      if (onCancelExcuseRequest) {
+        onCancelExcuseRequest(excuseId, docUrl);
+      }
+      setSuccessToast("Excuse slip cancelled.");
+      setTimeout(() => setSuccessToast(null), 3000);
+    }
   };
 
   const handleImageFile = async (file: File) => {
@@ -242,11 +285,15 @@ export function StudentClassDetailModal({
   const handleSubmitExcuse = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!excuseDate) {
-      setFormError("Please select an attendance session date from the calendar.");
+      setFormError("Please select an attendance session date.");
       return;
     }
 
-    const targetRecord = classAttendance.find((a) => a.date === excuseDate);
+    if (todayISO && excuseDate < todayISO) {
+      setFormError("Cannot file an excuse slip for dates prior to the current date.");
+      return;
+    }
+
     let finalDocUrl = excuseDocUrl.trim();
 
     if (selectedFile && imagePreview) {
@@ -275,6 +322,12 @@ export function StudentClassDetailModal({
       }
     }
 
+    if (!finalDocUrl) {
+      setFormError("A medical certificate or excuse document image is required.");
+      return;
+    }
+
+    const targetRecord = classAttendance.find((a) => a.date === excuseDate);
     const result = validateExcuseSubmission({
       studentId,
       studentName,
@@ -282,8 +335,10 @@ export function StudentClassDetailModal({
       classId: academicClass.id,
       date: excuseDate,
       reason: excuseReason,
-      documentUrl: finalDocUrl || undefined,
+      documentUrl: finalDocUrl,
       attendanceStatus: targetRecord?.status,
+      currentDate: todayISO,
+      requireDocument: true,
     });
 
     if (!result.valid || !result.request) {
@@ -291,9 +346,24 @@ export function StudentClassDetailModal({
       return;
     }
 
-    onFileExcuseRequest(result.request);
+    if (editingExcuseId) {
+      if (onUpdateExcuseRequest) {
+        onUpdateExcuseRequest(editingExcuseId, {
+          date: excuseDate,
+          reason: excuseReason,
+          documentUrl: finalDocUrl,
+          oldDocumentUrl: editingOldDocUrl || undefined,
+        });
+      }
+      setSuccessToast(`Excuse slip updated for ${excuseDate}.`);
+    } else {
+      onFileExcuseRequest(result.request);
+      setSuccessToast(`Excuse slip filed for ${excuseDate}. Waiting for instructor approval.`);
+    }
+
     setIsFilingExcuse(false);
-    setSuccessToast(`Excuse slip filed for ${excuseDate}. Waiting for instructor approval.`);
+    setEditingExcuseId(null);
+    setEditingOldDocUrl(null);
     setTimeout(() => setSuccessToast(null), 4000);
   };
 
@@ -469,6 +539,26 @@ export function StudentClassDetailModal({
                           >
                             {exc.status}
                           </span>
+                          {exc.status === "pending" && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditExcuse(exc)}
+                                className="p-1 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 transition cursor-pointer"
+                                title="Edit excuse slip"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleCancelExcuse(exc.id, exc.documentUrl)}
+                                className="p-1 rounded-md text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                                title="Cancel excuse slip"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -697,11 +787,17 @@ export function StudentClassDetailModal({
               <div className="flex items-center justify-between pb-1 border-b border-zinc-100">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-5 h-5 text-[#7C1D26]" />
-                  <h3 className="text-base font-bold text-zinc-950">File Excuse Slip</h3>
+                  <h3 className="text-base font-bold text-zinc-950">
+                    {editingExcuseId ? "Edit Excuse Slip" : "File Excuse Slip"}
+                  </h3>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsFilingExcuse(false)}
+                  onClick={() => {
+                    setIsFilingExcuse(false);
+                    setEditingExcuseId(null);
+                    setEditingOldDocUrl(null);
+                  }}
                   className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -723,202 +819,210 @@ export function StudentClassDetailModal({
                       Absence Session Date:
                     </label>
                     <span className="text-[11px] text-zinc-500 font-medium">
-                      Select from calendar below
+                      {excuseDate ? "Click to change date" : "Click to select date"}
                     </span>
                   </div>
 
-                  <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-3.5 space-y-3">
-                    {/* Month Header & Controls */}
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Calendar className="w-4 h-4 text-[#7C1D26]" />
-                        <span className="text-xs font-bold text-zinc-900">
-                          {calendarViewDate.toLocaleDateString("en-US", {
-                            month: "long",
-                            year: "numeric",
-                          })}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCalendarViewDate(
-                              new Date(
-                                calendarViewDate.getFullYear(),
-                                calendarViewDate.getMonth() - 1,
-                                1
-                              )
-                            )
-                          }
-                          className="p-1 rounded-lg hover:bg-zinc-200 text-zinc-600 transition cursor-pointer"
-                          aria-label="Previous month"
-                        >
-                          <ChevronLeft className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCalendarViewDate(new Date())}
-                          className="px-2 py-0.5 rounded-lg text-[10px] font-semibold text-zinc-600 hover:bg-zinc-200 transition cursor-pointer"
-                        >
-                          Current
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCalendarViewDate(
-                              new Date(
-                                calendarViewDate.getFullYear(),
-                                calendarViewDate.getMonth() + 1,
-                                1
-                              )
-                            )
-                          }
-                          className="p-1 rounded-lg hover:bg-zinc-200 text-zinc-600 transition cursor-pointer"
-                          aria-label="Next month"
-                        >
-                          <ChevronRight className="w-4 h-4" />
-                        </button>
-                      </div>
+                  {/* Trigger Button to Expand/Collapse Calendar */}
+                  <button
+                    type="button"
+                    onClick={() => setIsCalendarExpanded(!isCalendarExpanded)}
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-zinc-200 bg-zinc-50 hover:bg-white text-xs font-semibold text-zinc-900 transition focus:outline-none focus:ring-2 focus:ring-[#7C1D26] cursor-pointer shadow-xs"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-4 h-4 text-[#7C1D26]" />
+                      <span>{excuseDate ? `Selected: ${excuseDate}` : "Select absence session date..."}</span>
                     </div>
+                    <ChevronDown
+                      className={`w-4 h-4 text-zinc-500 transition-transform duration-200 ${
+                        isCalendarExpanded ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
 
-                    {/* Weekday Headers */}
-                    <div className="grid grid-cols-7 gap-1 text-center">
-                      {CALENDAR_WEEKDAYS.map((w) => (
-                        <div
-                          key={w}
-                          className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider py-1"
-                        >
-                          {w}
+                  {/* Collapsible Calendar Grid */}
+                  {isCalendarExpanded && (
+                    <div className="mt-2.5 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-3.5 space-y-3 animate-in fade-in duration-150">
+                      {/* Month Header & Controls */}
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Calendar className="w-4 h-4 text-[#7C1D26]" />
+                          <span className="text-xs font-bold text-zinc-900">
+                            {calendarViewDate.toLocaleDateString("en-US", {
+                              month: "long",
+                              year: "numeric",
+                            })}
+                          </span>
                         </div>
-                      ))}
-                    </div>
-
-                    {/* Day Cells Grid */}
-                    <div className="grid grid-cols-7 gap-1">
-                      {Array.from({ length: firstDayWeekday }).map((_, i) => (
-                        <div key={`empty-${i}`} className="h-9 rounded-xl" />
-                      ))}
-
-                      {daysArray.map((dayNum) => {
-                        const dateStr = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(
-                          dayNum
-                        ).padStart(2, "0")}`;
-                        const dayOfWeekIndex = new Date(calYear, calMonth, dayNum).getDay();
-                        const isToday = dateStr === todayISO;
-                        const isClassDay =
-                          scheduledDaysSet.has(dayOfWeekIndex) || attendanceByDate.has(dateStr);
-                        const attendance = attendanceByDate.get(dateStr);
-                        const isAbsent = attendance?.status === "A";
-                        const isLate = attendance?.status === "L";
-                        const isPresent = attendance?.status === "P";
-                        const isExcused =
-                          attendance?.status === "E" || excusesByDate.has(dateStr);
-                        const isSelected = excuseDate === dateStr;
-
-                        let cellClass =
-                          "border border-zinc-200/80 bg-white text-zinc-700 hover:bg-zinc-100";
-                        if (isSelected) {
-                          cellClass =
-                            "bg-[#7C1D26] text-white font-bold ring-2 ring-[#7C1D26] ring-offset-1 border-[#7C1D26] shadow-xs";
-                        } else if (isAbsent) {
-                          cellClass =
-                            "bg-rose-100 text-rose-900 border-rose-300 font-bold hover:bg-rose-200";
-                        } else if (isLate) {
-                          cellClass =
-                            "bg-amber-100 text-amber-900 border-amber-300 font-bold hover:bg-amber-200";
-                        } else if (isExcused) {
-                          cellClass =
-                            "bg-emerald-50 text-emerald-900 border-emerald-300 font-semibold hover:bg-emerald-100";
-                        } else if (isClassDay) {
-                          cellClass =
-                            "bg-[#7C1D26]/10 text-[#7C1D26] border-[#7C1D26]/20 font-semibold hover:bg-[#7C1D26]/20";
-                        }
-
-                        return (
+                        <div className="flex items-center gap-1">
                           <button
-                            key={dateStr}
                             type="button"
-                            onClick={() => {
-                              setExcuseDate(dateStr);
-                              setFormError(null);
-                            }}
-                            className={`h-9 rounded-xl flex flex-col items-center justify-center relative text-xs transition cursor-pointer ${cellClass}`}
-                            title={`${dateStr}${
-                              isAbsent
-                                ? " (Marked Absent)"
-                                : isLate
-                                ? " (Marked Late)"
-                                : isPresent
-                                ? " (Marked Present)"
-                                : isExcused
-                                ? " (Excused)"
-                                : isClassDay
-                                ? " (Class Schedule)"
-                                : ""
-                            }`}
+                            onClick={() =>
+                              setCalendarViewDate(
+                                new Date(
+                                  calendarViewDate.getFullYear(),
+                                  calendarViewDate.getMonth() - 1,
+                                  1
+                                )
+                              )
+                            }
+                            className="p-1 rounded-lg hover:bg-zinc-200 text-zinc-600 transition cursor-pointer"
+                            aria-label="Previous month"
                           >
-                            <span className="leading-none">{dayNum}</span>
-
-                            {/* Today Dot Indicator */}
-                            {isToday && (
-                              <span
-                                className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${
-                                  isSelected ? "bg-white" : "bg-sky-500"
-                                }`}
-                              />
-                            )}
-
-                            {/* Dot indicators for session attributes */}
-                            {isAbsent && !isSelected && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-rose-600 mt-0.5" />
-                            )}
-                            {isLate && !isSelected && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-600 mt-0.5" />
-                            )}
-                            {isExcused && !isAbsent && !isLate && !isSelected && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-0.5" />
-                            )}
-                            {isClassDay &&
-                              !isAbsent &&
-                              !isLate &&
-                              !isExcused &&
-                              !isSelected && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#7C1D26]/60 mt-0.5" />
-                              )}
+                            <ChevronLeft className="w-4 h-4" />
                           </button>
-                        );
-                      })}
-                    </div>
+                          <button
+                            type="button"
+                            onClick={() => setCalendarViewDate(new Date())}
+                            className="px-2 py-0.5 rounded-lg text-[10px] font-semibold text-zinc-600 hover:bg-zinc-200 transition cursor-pointer"
+                          >
+                            Current
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCalendarViewDate(
+                                new Date(
+                                  calendarViewDate.getFullYear(),
+                                  calendarViewDate.getMonth() + 1,
+                                  1
+                                )
+                              )
+                            }
+                            className="p-1 rounded-lg hover:bg-zinc-200 text-zinc-600 transition cursor-pointer"
+                            aria-label="Next month"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
 
-                    {/* Color Legends */}
-                    <div className="pt-2.5 border-t border-zinc-200/80 grid grid-cols-3 sm:grid-cols-6 gap-2 text-[10px] text-zinc-600">
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
-                        <span className="truncate">Today</span>
+                      {/* Weekday Headers */}
+                      <div className="grid grid-cols-7 gap-1 text-center">
+                        {CALENDAR_WEEKDAYS.map((w) => (
+                          <div
+                            key={w}
+                            className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider py-1"
+                          >
+                            {w}
+                          </div>
+                        ))}
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded bg-[#7C1D26]/20 border border-[#7C1D26]/40 shrink-0" />
-                        <span className="truncate">Class Day</span>
+
+                      {/* Day Cells Grid */}
+                      <div className="grid grid-cols-7 gap-1">
+                        {Array.from({ length: firstDayWeekday }).map((_, i) => (
+                          <div key={`empty-${i}`} className="h-9 rounded-xl" />
+                        ))}
+
+                        {daysArray.map((dayNum) => {
+                          const dateStr = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(
+                            dayNum
+                          ).padStart(2, "0")}`;
+                          const dayOfWeekIndex = new Date(calYear, calMonth, dayNum).getDay();
+                          const isToday = dateStr === todayISO;
+                          const isPastDate = Boolean(isMounted && todayISO && dateStr < todayISO);
+                          const isClassDay =
+                            scheduledDaysSet.has(dayOfWeekIndex) || attendanceByDate.has(dateStr);
+                          const attendance = attendanceByDate.get(dateStr);
+                          const isAbsent = attendance?.status === "A";
+                          const isLate = attendance?.status === "L";
+                          const isPresent = attendance?.status === "P";
+                          const isExcused =
+                            attendance?.status === "E" || excusesByDate.has(dateStr);
+                          const isSelected = excuseDate === dateStr;
+
+                          let cellClass =
+                            "border border-zinc-200/80 bg-white text-zinc-700 hover:bg-zinc-100";
+                          if (isSelected) {
+                            cellClass =
+                              "bg-[#7C1D26] text-white font-bold ring-2 ring-[#7C1D26] ring-offset-1 border-[#7C1D26] shadow-xs";
+                          } else if (isPastDate) {
+                            cellClass =
+                              "opacity-35 bg-zinc-100 text-zinc-400 border border-zinc-200/60 cursor-not-allowed";
+                          } else if (isAbsent) {
+                            cellClass =
+                              "bg-rose-100 text-rose-900 border-rose-300 font-bold hover:bg-rose-200";
+                          } else if (isLate) {
+                            cellClass =
+                              "bg-amber-100 text-amber-900 border-amber-300 font-bold hover:bg-amber-200";
+                          } else if (isExcused) {
+                            cellClass =
+                              "bg-emerald-50 text-emerald-900 border-emerald-300 font-semibold hover:bg-emerald-100";
+                          } else if (isClassDay) {
+                            cellClass =
+                              "bg-[#7C1D26]/10 text-[#7C1D26] border-[#7C1D26]/20 font-semibold hover:bg-[#7C1D26]/20";
+                          }
+
+                          if (isToday && !isSelected && !isPastDate) {
+                            cellClass += " ring-2 ring-sky-500 font-bold";
+                          }
+
+                          return (
+                            <button
+                              key={dateStr}
+                              type="button"
+                              disabled={isPastDate}
+                              onClick={() => {
+                                if (isPastDate) return;
+                                setExcuseDate(dateStr);
+                                setFormError(null);
+                                setIsCalendarExpanded(false);
+                              }}
+                              className={`h-9 rounded-xl flex items-center justify-center text-xs transition cursor-pointer ${cellClass}`}
+                              title={
+                                isPastDate
+                                  ? `${dateStr} (Past date — cannot be excused)`
+                                  : `${dateStr}${
+                                      isAbsent
+                                        ? " (Marked Absent)"
+                                        : isLate
+                                        ? " (Marked Late)"
+                                        : isPresent
+                                        ? " (Marked Present)"
+                                        : isExcused
+                                        ? " (Excused)"
+                                        : isClassDay
+                                        ? " (Class Schedule)"
+                                        : ""
+                                    }`
+                              }
+                            >
+                              <span className="leading-none">{dayNum}</span>
+                            </button>
+                          );
+                        })}
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded bg-rose-500 shrink-0" />
-                        <span className="truncate">Absent</span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded bg-amber-500 shrink-0" />
-                        <span className="truncate">Late</span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded bg-emerald-500 shrink-0" />
-                        <span className="truncate">Excused</span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded bg-[#7C1D26] shrink-0" />
-                        <span className="truncate">Selected</span>
+
+                      {/* Color Legends (clean color blocks, no bullet dots) */}
+                      <div className="pt-2.5 border-t border-zinc-200/80 grid grid-cols-3 sm:grid-cols-6 gap-2 text-[10px] text-zinc-600">
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded ring-2 ring-sky-500 bg-white shrink-0" />
+                          <span className="truncate">Today</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded bg-[#7C1D26]/20 border border-[#7C1D26]/40 shrink-0" />
+                          <span className="truncate">Class Day</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded bg-rose-500 shrink-0" />
+                          <span className="truncate">Absent</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded bg-amber-500 shrink-0" />
+                          <span className="truncate">Late</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded bg-emerald-500 shrink-0" />
+                          <span className="truncate">Excused</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded bg-[#7C1D26] shrink-0" />
+                          <span className="truncate">Selected</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Selected Date Status Pill */}
                   {excuseDate && (
@@ -974,7 +1078,7 @@ export function StudentClassDetailModal({
                 {/* 3. Image Upload for Supporting Document */}
                 <div>
                   <label className="block text-xs font-bold text-zinc-700 mb-1.5">
-                    Medical Certificate / Excuse Slip Image:
+                    Medical Certificate / Excuse Slip Image <span className="text-rose-600 font-bold">* (Required)</span>:
                   </label>
 
                   {imagePreview ? (
@@ -1068,7 +1172,11 @@ export function StudentClassDetailModal({
                 <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
                   <button
                     type="button"
-                    onClick={() => setIsFilingExcuse(false)}
+                    onClick={() => {
+                      setIsFilingExcuse(false);
+                      setEditingExcuseId(null);
+                      setEditingOldDocUrl(null);
+                    }}
                     className="px-4 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-600 hover:bg-zinc-50 transition cursor-pointer"
                   >
                     Cancel
@@ -1083,7 +1191,7 @@ export function StudentClassDetailModal({
                     ) : (
                       <Check className="w-3.5 h-3.5" />
                     )}
-                    <span>Submit to Instructor</span>
+                    <span>{editingExcuseId ? "Save Changes" : "Submit to Instructor"}</span>
                   </button>
                 </div>
               </form>

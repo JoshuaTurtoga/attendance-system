@@ -51,9 +51,8 @@ export function ClassScheduleCalendar({
           </p>
         </div>
         {todayFormatted && (
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#7C1D26]/5 border border-[#7C1D26]/20 text-[#7C1D26] text-xs font-semibold self-start sm:self-auto shrink-0 shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-[#7C1D26] animate-pulse" />
-            <span>Today: {todayFormatted}</span>
+          <div className="inline-flex items-center px-3 py-1 rounded-full bg-[#7C1D26]/5 border border-[#7C1D26]/20 text-[#7C1D26] text-xs font-semibold self-start sm:self-auto shrink-0 shadow-xs">
+            <span>{todayFormatted}</span>
           </div>
         )}
       </div>
@@ -88,11 +87,6 @@ export function ClassScheduleCalendar({
                     >
                       {day}
                     </span>
-                    {isToday && (
-                      <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#7C1D26] text-white tracking-wider">
-                        Today
-                      </span>
-                    )}
                   </div>
                   <span
                     className={`text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-full ${

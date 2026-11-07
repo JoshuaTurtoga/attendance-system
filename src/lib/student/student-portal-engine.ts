@@ -146,6 +146,8 @@ export interface ValidateExcuseParams {
   reason: string;
   documentUrl?: string;
   attendanceStatus?: AttendanceStatus;
+  currentDate?: string;
+  requireDocument?: boolean;
 }
 
 export interface ValidateExcuseResult {
@@ -170,7 +172,16 @@ export function validateExcuseSubmission(
     reason,
     documentUrl,
     attendanceStatus,
+    currentDate,
+    requireDocument,
   } = params;
+
+  if (currentDate && date < currentDate) {
+    return {
+      valid: false,
+      error: "Cannot file an excuse slip for dates prior to the current date.",
+    };
+  }
 
   if (attendanceStatus === "P") {
     return {
@@ -184,6 +195,13 @@ export function validateExcuseSubmission(
     return {
       valid: false,
       error: "Reason must be at least 5 characters describing the absence.",
+    };
+  }
+
+  if (requireDocument && !documentUrl?.trim()) {
+    return {
+      valid: false,
+      error: "A medical certificate or excuse document image is required.",
     };
   }
 

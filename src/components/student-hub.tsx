@@ -32,6 +32,8 @@ import {
   listAttendanceForClasses,
   listExcusesForClasses,
   submitExcuse,
+  updateExcuse,
+  cancelExcuse,
 } from "@/lib/data/attendance";
 import {
   listGradeItemsForClasses,
@@ -345,6 +347,44 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
     }).catch(() => {
       // A reload reconciles any server-side rejection.
     });
+  };
+
+  const handleUpdateExcuseRequest = (
+    requestId: string,
+    updated: { date: string; reason: string; documentUrl?: string; oldDocumentUrl?: string }
+  ) => {
+    if (currentUser) appCache.invalidateTag(`student-${currentUser.id}`);
+    setExcuseRequests((prev) =>
+      prev.map((e) =>
+        e.id === requestId
+          ? {
+              ...e,
+              date: updated.date,
+              reason: updated.reason,
+              documentUrl: updated.documentUrl,
+            }
+          : e
+      )
+    );
+    if (!supabase) return;
+    const target = excuseRequests.find((e) => e.id === requestId);
+    if (!target) return;
+    void updateExcuse(supabase, {
+      requestId,
+      classId: target.classId,
+      date: updated.date,
+      reason: updated.reason,
+      documentUrl: updated.documentUrl,
+      oldDocumentUrl: updated.oldDocumentUrl,
+    }).catch(() => {});
+  };
+
+  const handleCancelExcuseRequest = (requestId: string, documentUrl?: string) => {
+    if (currentUser) appCache.invalidateTag(`student-${currentUser.id}`);
+    const target = excuseRequests.find((e) => e.id === requestId);
+    setExcuseRequests((prev) => prev.filter((e) => e.id !== requestId));
+    if (!supabase || !target) return;
+    void cancelExcuse(supabase, requestId, target.classId, documentUrl).catch(() => {});
   };
 
   const joinClassEmptyState = (
@@ -814,9 +854,8 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                   Unified Schedule
                 </span>
                 {todayLabel && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#7C1D26]/5 border border-[#7C1D26]/20 text-[#7C1D26] text-[11px] font-semibold whitespace-nowrap">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#7C1D26] animate-pulse" />
-                    <span>Today: {todayLabel}</span>
+                  <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#7C1D26]/5 border border-[#7C1D26]/20 text-[#7C1D26] text-xs font-semibold whitespace-nowrap">
+                    <span>{todayLabel}</span>
                   </span>
                 )}
               </div>
@@ -889,11 +928,6 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                           >
                             {day}
                           </span>
-                          {isToday && (
-                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#7C1D26] text-white tracking-wider">
-                              Today
-                            </span>
-                          )}
                         </div>
                         <span
                           className={`text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-full ${
@@ -1143,6 +1177,19 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                               >
                                 {summary.statusLabel}
                               </span>
+                              {exc.status === "pending" && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (window.confirm("Cancel this pending excuse slip? This will permanently remove your request.")) {
+                                      handleCancelExcuseRequest(exc.id, exc.documentUrl);
+                                    }
+                                  }}
+                                  className="px-2.5 py-1 rounded-full text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              )}
                             </div>
                           </div>
 
@@ -1195,6 +1242,8 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
           studentGrades={studentGrades}
           excuseRequests={excuseRequests}
           onFileExcuseRequest={handleFileExcuseRequest}
+          onUpdateExcuseRequest={handleUpdateExcuseRequest}
+          onCancelExcuseRequest={handleCancelExcuseRequest}
         />
       )}
 

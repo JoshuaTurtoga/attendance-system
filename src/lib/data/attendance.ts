@@ -289,6 +289,96 @@ export async function declineExcuse(
   appCache.invalidateTag("attendance");
 }
 
+export function extractStoragePath(
+  urlOrPath: string,
+  bucketName: string = "excuse-documents"
+): string | null {
+  if (!urlOrPath) return null;
+  if (urlOrPath.startsWith("data:")) return null;
+  const marker = `/${bucketName}/`;
+  const idx = urlOrPath.indexOf(marker);
+  if (idx !== -1) {
+    const rawPath = urlOrPath.substring(idx + marker.length);
+    return rawPath.split("?")[0];
+  }
+  if (!urlOrPath.startsWith("http://") && !urlOrPath.startsWith("https://")) {
+    return urlOrPath;
+  }
+  return null;
+}
+
+export async function deleteStorageFile(
+  client: SupabaseClient,
+  bucketName: string,
+  urlOrPath: string
+): Promise<void> {
+  const path = extractStoragePath(urlOrPath, bucketName);
+  if (!path) return;
+  try {
+    await client.storage.from(bucketName).remove([path]);
+  } catch (err) {
+    console.warn("Storage deletion warning:", err);
+  }
+}
+
+export interface UpdateExcuseInput {
+  requestId: string;
+  classId: string;
+  date: string;
+  reason: string;
+  documentUrl?: string;
+  oldDocumentUrl?: string;
+}
+
+export async function updateExcuse(
+  client: SupabaseClient,
+  input: UpdateExcuseInput
+): Promise<void> {
+  const { error } = await client
+    .from("excuse_requests")
+    .update({
+      date: input.date,
+      reason: input.reason,
+      document_url: input.documentUrl ?? null,
+    })
+    .eq("id", input.requestId)
+    .eq("status", "pending");
+
+  if (error) throw error;
+
+  if (
+    input.oldDocumentUrl &&
+    input.oldDocumentUrl !== input.documentUrl
+  ) {
+    await deleteStorageFile(client, "excuse-documents", input.oldDocumentUrl);
+  }
+
+  appCache.invalidateTag(`class-${input.classId}`);
+  appCache.invalidateTag("attendance");
+}
+
+export async function cancelExcuse(
+  client: SupabaseClient,
+  requestId: string,
+  classId: string,
+  documentUrl?: string
+): Promise<void> {
+  const { error } = await client
+    .from("excuse_requests")
+    .delete()
+    .eq("id", requestId)
+    .eq("status", "pending");
+
+  if (error) throw error;
+
+  if (documentUrl) {
+    await deleteStorageFile(client, "excuse-documents", documentUrl);
+  }
+
+  appCache.invalidateTag(`class-${classId}`);
+  appCache.invalidateTag("attendance");
+}
+
 export async function deleteSession(
   client: SupabaseClient,
   classId: string,
