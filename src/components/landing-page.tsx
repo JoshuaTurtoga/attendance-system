@@ -2,18 +2,8 @@
 
 import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
-import {
-  GraduationCap,
-  ArrowRight,
-  CalendarCheck,
-  TrendingUp,
-  ShieldCheck,
-  Users,
-  Clock,
-  Sparkles,
-  BarChart3,
-  Lock,
-} from "lucide-react";
+import { GraduationCap, ArrowRight } from "lucide-react";
+import { LandingCameraRail } from "./landing-camera-rail";
 
 function subscribeToReducedMotion(callback: () => void) {
   if (typeof window === "undefined") return () => {};
@@ -30,63 +20,6 @@ function getReducedMotionSnapshot() {
 function getReducedMotionServerSnapshot() {
   return false;
 }
-
-const FEATURES = [
-  {
-    icon: CalendarCheck,
-    title: "Rapid Roll-Call",
-    body: "Single-key attendance capture with P / L / E / A statuses and an automated session engine.",
-  },
-  {
-    icon: TrendingUp,
-    title: "Categorized Gradebook",
-    body: "Quizzes, performance tasks, and exams with strict blank-vs-zero score handling.",
-  },
-  {
-    icon: BarChart3,
-    title: "Real-Time Standing",
-    body: "Live attendance rate, effective absences, and institutional marks for every student.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Academic Privacy Lock",
-    body: "Administrators manage accounts and policies but can never mutate grades or attendance.",
-  },
-  {
-    icon: Clock,
-    title: "Configurable FDA Rules",
-    body: "Per-class tardy-to-absent ratios and failure-due-to-absence thresholds.",
-  },
-  {
-    icon: Users,
-    title: "Smart Roster Sync",
-    body: "Join requests matched to the master roster, with cross-module conflict detection.",
-  },
-];
-
-const ROLES = [
-  {
-    name: "For Instructors",
-    points: [
-      "Own the roll-call and gradebook for assigned classes",
-      "Launch rapid roll-call and grading in seconds",
-    ],
-  },
-  {
-    name: "For Students",
-    points: [
-      "Track attendance standing and assessment results",
-      "Join classes with a code and file excuse slips",
-    ],
-  },
-  {
-    name: "For Administrators",
-    points: [
-      "Provision faculty accounts and manage departments",
-      "Oversee classes with read-only academic visibility",
-    ],
-  },
-];
 
 export function LandingPage() {
   const isReducedMotion = useSyncExternalStore(
@@ -124,7 +57,6 @@ export function LandingPage() {
       window.removeEventListener("resize", measureHeight);
     };
   }, []);
-
 
   useEffect(() => {
     if (!headerSentinelRef.current) return;
@@ -215,7 +147,7 @@ export function LandingPage() {
                 <GraduationCap className="w-5 h-5 stroke-[2.2]" />
               </div>
               <div className="min-w-0">
-                <span className="font-bold text-zinc-950 tracking-tight text-base truncate block leading-none">
+                <span className="font-bold text-zinc-950 tracking-tight text-base truncate block leading-none font-righteous">
                   AcademiaTrack
                 </span>
                 <span className="hidden sm:block text-[11px] text-zinc-500 truncate">
@@ -241,145 +173,10 @@ export function LandingPage() {
           </div>
         </header>
 
-        {/* Hero */}
-        <section className="w-full max-w-6xl mx-auto px-4 md:px-8 pt-14 pb-16 md:pt-20 md:pb-24">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-14 items-center">
-            <div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C1D26]/5 border border-[#7C1D26]/15 text-[11px] font-bold uppercase tracking-wider text-[#7C1D26] whitespace-nowrap">
-                <Sparkles className="w-3.5 h-3.5" />
-                Multi-Role Academic Platform
-              </span>
-              <h1 className="text-3xl md:text-5xl font-black text-zinc-950 tracking-tight mt-5 leading-[1.1]">
-                Digitize your class records and daily attendance.
-              </h1>
-              <p className="text-sm md:text-base text-zinc-600 mt-5 leading-relaxed max-w-xl">
-                AcademiaTrack unifies roll-call, categorized grading, and
-                real-time academic standing for instructors, students, and
-                administrators — with strict academic data isolation built in.
-              </p>
-
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mt-8">
-                <Link
-                  href="/login"
-                  className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-sm font-bold shadow-md shadow-[#7C1D26]/20 transition whitespace-nowrap cursor-pointer"
-                >
-                  Enter the Portal
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-                <Link
-                  href="/register"
-                  className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-white border border-zinc-200 hover:border-[#7C1D26]/40 hover:bg-zinc-50 text-zinc-800 text-sm font-bold shadow-xs transition whitespace-nowrap cursor-pointer"
-                >
-                  Student Registration
-                </Link>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-8 text-xs text-zinc-500">
-                <span className="flex items-center gap-1.5 whitespace-nowrap">
-                  <Lock className="w-3.5 h-3.5 text-[#7C1D26]" />
-                  Role-based access
-                </span>
-                <span className="flex items-center gap-1.5 whitespace-nowrap">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#7C1D26]" />
-                  Academic data isolation
-                </span>
-                <span className="flex items-center gap-1.5 whitespace-nowrap">
-                  <Clock className="w-3.5 h-3.5 text-[#7C1D26]" />
-                  Real-time sync
-                </span>
-              </div>
-            </div>
-
-            {/* Quick Preview Card */}
-            <div className="p-6 md:p-8 rounded-3xl bg-white border border-zinc-200/80 shadow-md space-y-6">
-              <div className="flex items-center justify-between border-b border-zinc-100 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-[#7C1D26]/10 text-[#7C1D26] flex items-center justify-center font-bold font-mono">
-                    CS
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-zinc-950">
-                      CS-301 • Algorithms
-                    </h3>
-                    <p className="text-xs text-zinc-500">Section 3A • MWF 9:00 - 10:30</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-bold uppercase tracking-wider">
-                  Active
-                </span>
-              </div>
-
-              <div className="space-y-3 text-xs">
-                <div className="flex justify-between items-center py-2 px-3 rounded-xl bg-zinc-50">
-                  <span className="text-zinc-600 font-medium">Session Attendance</span>
-                  <span className="font-bold text-zinc-900 font-mono">94.8% Present</span>
-                </div>
-                <div className="flex justify-between items-center py-2 px-3 rounded-xl bg-zinc-50">
-                  <span className="text-zinc-600 font-medium">FDA Warning Threshold</span>
-                  <span className="font-bold text-[#7C1D26] font-mono">3 Absences Max</span>
-                </div>
-                <div className="flex justify-between items-center py-2 px-3 rounded-xl bg-zinc-50">
-                  <span className="text-zinc-600 font-medium">Categorized Gradebook</span>
-                  <span className="font-bold text-zinc-900 font-mono">Quiz / PT / Exam</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Feature Highlights */}
-        <section className="w-full bg-white border-y border-zinc-200/80 py-16 md:py-20">
-          <div className="w-full max-w-6xl mx-auto px-4 md:px-8">
-            <div className="max-w-2xl mb-12">
-              <span className="text-xs font-bold uppercase tracking-widest text-[#7C1D26] block mb-2">
-                Core Capabilities
-              </span>
-              <h2 className="text-2xl md:text-3xl font-black text-zinc-950 tracking-tight">
-                Built specifically for university academic operations.
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {FEATURES.map((f) => {
-                const Icon = f.icon;
-                return (
-                  <div
-                    key={f.title}
-                    className="p-6 rounded-3xl bg-zinc-50/70 border border-zinc-200/70 space-y-3 hover:border-zinc-300 transition"
-                  >
-                    <div className="w-9 h-9 rounded-xl bg-[#7C1D26]/10 text-[#7C1D26] flex items-center justify-center">
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <h3 className="text-sm font-bold text-zinc-950">{f.title}</h3>
-                    <p className="text-xs text-zinc-600 leading-relaxed">{f.body}</p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* Roles */}
-        <section className="w-full max-w-6xl mx-auto px-4 md:px-8 py-16 md:py-20">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {ROLES.map((r) => (
-              <div
-                key={r.name}
-                className="p-6 rounded-3xl bg-white border border-zinc-200/80 shadow-xs space-y-4"
-              >
-                <h3 className="text-sm font-bold text-zinc-950">{r.name}</h3>
-                <ul className="space-y-2">
-                  {r.points.map((p) => (
-                    <li key={p} className="flex items-start gap-2 text-xs text-zinc-600">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#7C1D26] shrink-0 mt-1.5" />
-                      <span className="leading-relaxed">{p}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </section>
+        {/* ========================================================
+            3D CAMERA-ON-A-RAIL INTERACTIVE FEATURE SCENE
+            ======================================================== */}
+        <LandingCameraRail />
       </main>
 
       {/* ========================================================
@@ -428,7 +225,7 @@ export function LandingPage() {
                   <GraduationCap className="w-6 h-6 stroke-[2.2]" />
                 </div>
                 <div>
-                  <span className="font-bold text-white tracking-tight text-xl block leading-none">
+                  <span className="font-bold text-white tracking-tight text-xl block leading-none font-righteous">
                     AcademiaTrack
                   </span>
                   <span className="text-[10px] text-white/70 tracking-widest uppercase font-semibold">
@@ -445,7 +242,7 @@ export function LandingPage() {
             {/* Right side: Ready to start CTA + Big Get Started Button (6 Cols) */}
             <div className="lg:col-span-6 flex flex-col justify-center space-y-4 lg:pl-4">
               <div>
-                <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-[1.08]">
+                <h2 className="text-3xl sm:text-4xl md:text-5xl font-black font-righteous text-white tracking-tight leading-[1.08]">
                   Ready to start your
                   <br />
                   academic term?

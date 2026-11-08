@@ -1,0 +1,59 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+describe("Landing Camera Rail Specification", () => {
+  it("Landing camera rail component source exists and avoids em dashes", () => {
+    const railFilePath = path.join(process.cwd(), "src/components/landing-camera-rail.tsx");
+    assert.ok(fs.existsSync(railFilePath), "landing-camera-rail.tsx must exist");
+
+    const content = fs.readFileSync(railFilePath, "utf8");
+    assert.strictEqual(content.includes("\u2014"), false, "Must not contain em dash (\\u2014)");
+    assert.strictEqual(content.includes("\u2013"), false, "Must not contain en dash (\\u2013)");
+  });
+
+  it("Landing page component source exists and avoids em dashes", () => {
+    const pageFilePath = path.join(process.cwd(), "src/components/landing-page.tsx");
+    assert.ok(fs.existsSync(pageFilePath), "landing-page.tsx must exist");
+
+    const content = fs.readFileSync(pageFilePath, "utf8");
+    assert.strictEqual(content.includes("\u2014"), false, "Must not contain em dash (\\u2014)");
+    assert.strictEqual(content.includes("\u2013"), false, "Must not contain en dash (\\u2013)");
+  });
+
+  it("Landing page imports and mounts LandingCameraRail inside main", () => {
+    const pageContent = fs.readFileSync(
+      path.join(process.cwd(), "src/components/landing-page.tsx"),
+      "utf8"
+    );
+    assert.ok(pageContent.includes("LandingCameraRail"), "Must import and include LandingCameraRail");
+    assert.ok(pageContent.includes("<LandingCameraRail />"), "Must render <LandingCameraRail />");
+  });
+
+  it("Font configuration includes Righteous font", () => {
+    const layoutContent = fs.readFileSync(
+      path.join(process.cwd(), "src/app/layout.tsx"),
+      "utf8"
+    );
+    assert.ok(layoutContent.includes("Righteous"), "layout.tsx must import Righteous font");
+    assert.ok(layoutContent.includes("--font-righteous"), "layout.tsx must define --font-righteous variable");
+
+    const cssContent = fs.readFileSync(
+      path.join(process.cwd(), "src/app/globals.css"),
+      "utf8"
+    );
+    assert.ok(cssContent.includes(".font-righteous"), "globals.css must define .font-righteous");
+  });
+
+  it("Morph header capsule has reduced length styles for compact appearance", () => {
+    const cssContent = fs.readFileSync(
+      path.join(process.cwd(), "src/app/globals.css"),
+      "utf8"
+    );
+    assert.ok(
+      cssContent.includes("clip-path: inset(0 18% 0 18% round 999px);"),
+      "globals.css must apply compact 18% inset for smaller capsule length"
+    );
+  });
+});

@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Righteous&display=swap');
 @import "tailwindcss";
 
 :root {
@@ -69,7 +70,7 @@ body {
 }
 
 .morph-header.is-scrolled .morph-header-bg {
-  clip-path: inset(0 12% 0 12% round 999px);
+  clip-path: inset(0 18% 0 18% round 999px);
   background-color: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(228, 228, 231, 0.9);
   backdrop-filter: blur(16px);
@@ -77,22 +78,34 @@ body {
 }
 
 .morph-header.is-scrolled .morph-header-logo {
-  transform: translateX(26px);
+  transform: translateX(38px);
 }
 
 .morph-header.is-scrolled .morph-header-cta {
-  transform: translateX(-26px);
+  transform: translateX(-38px);
+}
+
+@media (max-width: 1024px) {
+  .morph-header.is-scrolled .morph-header-bg {
+    clip-path: inset(0 8% 0 8% round 999px);
+  }
+  .morph-header.is-scrolled .morph-header-logo {
+    transform: translateX(18px);
+  }
+  .morph-header.is-scrolled .morph-header-cta {
+    transform: translateX(-18px);
+  }
 }
 
 @media (max-width: 640px) {
   .morph-header.is-scrolled .morph-header-bg {
-    clip-path: inset(0 3% 0 3% round 999px);
+    clip-path: inset(0 2% 0 2% round 999px);
   }
   .morph-header.is-scrolled .morph-header-logo {
-    transform: translateX(12px);
+    transform: translateX(8px);
   }
   .morph-header.is-scrolled .morph-header-cta {
-    transform: translateX(-12px);
+    transform: translateX(-8px);
   }
 }
 
@@ -107,6 +120,10 @@ body {
 
 .font-poppins {
   font-family: var(--font-poppins), "Poppins", sans-serif;
+}
+
+.font-righteous {
+  font-family: var(--font-righteous), "Righteous", cursive, sans-serif;
 }
 
 /* Glassmorphism Surface Tokens */
