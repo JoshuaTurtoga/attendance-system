@@ -47,6 +47,7 @@ import {
   X,
 } from "lucide-react";
 import { DeleteClassModal } from "./delete-class-modal";
+import { DeleteClassNoteModal } from "./delete-class-note-modal";
 
 export type WorkspaceTab = "roster" | "attendance" | "grades" | "notes";
 
@@ -108,6 +109,7 @@ export function ClassWorkspace({
   const [noteContent, setNoteContent] = useState("");
   const [noteIsPinned, setNoteIsPinned] = useState(false);
   const [noteSaving, setNoteSaving] = useState(false);
+  const [notePendingDelete, setNotePendingDelete] = useState<ClassNote | null>(null);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -182,12 +184,12 @@ export function ClassWorkspace({
     }
   };
 
-  const handleDeleteNote = async (noteId: string) => {
-    if (!supabase) return;
-    if (!confirm("Are you sure you want to delete this class note?")) return;
+  const handleConfirmDeleteNote = async () => {
+    if (!supabase || !notePendingDelete) return;
     try {
-      await deleteClassNote(supabase, noteId, academicClass.id);
+      await deleteClassNote(supabase, notePendingDelete.id, academicClass.id);
       showToast("Class note removed.");
+      setNotePendingDelete(null);
       await loadNotes();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to delete note.");
@@ -688,7 +690,7 @@ export function ClassWorkspace({
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteNote(note.id)}
+                            onClick={() => setNotePendingDelete(note)}
                             className="p-2 rounded-xl hover:bg-rose-50 text-zinc-400 hover:text-rose-600 transition cursor-pointer"
                             title="Delete note"
                           >
@@ -816,6 +818,14 @@ export function ClassWorkspace({
           }
           setIsDeleteModalOpen(false);
         }}
+      />
+
+      {/* Delete Class Note Confirmation Modal */}
+      <DeleteClassNoteModal
+        isOpen={Boolean(notePendingDelete)}
+        onClose={() => setNotePendingDelete(null)}
+        note={notePendingDelete}
+        onConfirm={handleConfirmDeleteNote}
       />
     </div>
   );
