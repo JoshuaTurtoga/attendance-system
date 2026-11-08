@@ -337,5 +337,100 @@ body {
   }
 }
 
+/* ============================================================
+   Split-Screen Auth Brand Panel & Form Animations
+   ============================================================ */
 
+@keyframes authCardFloatA {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
 
+@keyframes authCardFloatB {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes authCardFloatC {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+@keyframes barBreathe {
+  0%, 100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.68);
+  }
+}
+
+@keyframes fieldShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20%, 60% {
+    transform: translateX(-4px);
+  }
+  40%, 80% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes buttonSheen {
+  0% {
+    transform: translateX(-100%) skewX(-15deg);
+  }
+  100% {
+    transform: translateX(250%) skewX(-15deg);
+  }
+}
+
+.animate-auth-float-1 {
+  animation: authCardFloatA 7s ease-in-out infinite;
+}
+
+.animate-auth-float-2 {
+  animation: authCardFloatB 7s ease-in-out infinite -2.3s;
+}
+
+.animate-auth-float-3 {
+  animation: authCardFloatC 7s ease-in-out infinite -4.6s;
+}
+
+.animate-bar-breathe {
+  transform-origin: bottom;
+  animation: barBreathe 3.5s ease-in-out infinite;
+}
+
+.animate-field-shake {
+  animation: fieldShake 380ms ease-in-out;
+}
+
+.animate-button-sheen {
+  animation: buttonSheen 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-auth-float-1,
+  .animate-auth-float-2,
+  .animate-auth-float-3,
+  .animate-bar-breathe,
+  .animate-field-shake,
+  .animate-button-sheen {
+    animation: none !important;
+    transform: none !important;
+  }
+}

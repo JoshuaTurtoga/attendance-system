@@ -22,6 +22,8 @@ import {
   ArrowLeft,
   AlertCircle,
   CheckCircle2,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 
 export function AuthRegisterScreen() {
@@ -36,12 +38,21 @@ export function AuthRegisterScreen() {
   const [department, setDepartment] = useState<string>(DEPARTMENTS[0]);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
   const [emailConflict, setEmailConflict] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [registrationSuccess, setRegistrationSuccess] = useState(false);
+  const [shakingField, setShakingField] = useState<string | null>(null);
 
-  // Debounced email availability check (only triggers if valid university domain to minimize DB load)
+  const triggerShake = (field: string) => {
+    setShakingField(field);
+    setTimeout(() => setShakingField(null), 400);
+  };
+
+  // Debounced email availability check
   useEffect(() => {
     const clean = email.trim().toLowerCase();
     if (!clean || !isUniversityEmail(clean)) {
@@ -72,22 +83,42 @@ export function AuthRegisterScreen() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
 
+    if (!firstName.trim()) {
+      setError("Please enter your first name.");
+      triggerShake("firstName");
+      return;
+    }
+    if (!lastName.trim()) {
+      setError("Please enter your last name.");
+      triggerShake("lastName");
+      return;
+    }
     if (!validateStudentNumber(studentNumber)) {
       setError("Please enter your student number.");
+      triggerShake("studentNumber");
       return;
     }
     if (!isUniversityEmail(email)) {
       setError(universityEmailErrorMessage());
+      triggerShake("email");
+      return;
+    }
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters long.");
+      triggerShake("password");
       return;
     }
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
+      triggerShake("confirmPassword");
       return;
     }
 
     if (emailConflict) {
       setError("This university email is already registered. Please sign in or reset your password.");
+      triggerShake("email");
       return;
     }
 
@@ -95,21 +126,21 @@ export function AuthRegisterScreen() {
     setError(null);
 
     try {
-      // Fast final availability check before submitting
       const isAvailable = await checkEmailAvailability(email.trim());
       if (!isAvailable) {
         setEmailConflict(true);
         setError("This university email is already registered. Please sign in or reset your password.");
         setIsSubmitting(false);
+        triggerShake("email");
         return;
       }
 
       const result = await registerStudent({
-        firstName,
-        middleName,
-        lastName,
-        studentNumber,
-        email,
+        firstName: firstName.trim(),
+        middleName: middleName.trim() || undefined,
+        lastName: lastName.trim(),
+        studentNumber: studentNumber.trim(),
+        email: email.trim(),
         password,
         department,
       });
@@ -121,17 +152,16 @@ export function AuthRegisterScreen() {
           result.error?.toLowerCase().includes("already registered")
         ) {
           setEmailConflict(true);
+          triggerShake("email");
         }
         setIsSubmitting(false);
         return;
       }
 
-      // Registration successful!
       if (result.requiresEmailConfirmation) {
         setRegistrationSuccess(true);
         setIsSubmitting(false);
       } else {
-        // Active session established - navigate to student hub immediately
         router.push("/student");
       }
     } catch (err: unknown) {
@@ -147,8 +177,9 @@ export function AuthRegisterScreen() {
     return (
       <AuthShell
         eyebrow="Registration Complete"
-        title="Check your email"
+        title="Check your inbox"
         subtitle="Your student account has been created."
+        formWidth="md"
         footer={
           <span>
             Ready to sign in?{" "}
@@ -162,24 +193,24 @@ export function AuthRegisterScreen() {
           </span>
         }
       >
-        <div className="space-y-6 text-center py-2">
-          <div className="w-16 h-16 mx-auto rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-xs">
+        <div className="space-y-6 text-center py-2 animate-in fade-in duration-200">
+          <div className="w-16 h-16 mx-auto rounded-3xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-xs">
             <CheckCircle2 className="w-8 h-8" />
           </div>
 
-          <div className="space-y-2">
-            <h3 className="text-lg font-bold text-zinc-900">
+          <div className="space-y-1.5">
+            <h3 className="text-lg font-black text-zinc-950">
               Account Created Successfully!
             </h3>
             <p className="text-xs text-zinc-600 max-w-sm mx-auto leading-relaxed">
-              We have sent a verification link to{" "}
+              We sent a verification link to{" "}
               <span className="font-semibold text-zinc-900">{email.trim()}</span>.
-              Please verify your university email before signing in.
+              Please confirm your email before signing in.
             </p>
           </div>
 
           <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600 text-left space-y-2">
-            <div className="flex items-center gap-1.5 font-semibold text-zinc-800">
+            <div className="flex items-center gap-1.5 font-bold text-zinc-900">
               <Mail className="w-4 h-4 text-[#7C1D26]" />
               <span>Next Steps:</span>
             </div>
@@ -193,7 +224,7 @@ export function AuthRegisterScreen() {
           <button
             type="button"
             onClick={() => goToScreen("login")}
-            className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-sm font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
+            className="w-full flex items-center justify-center gap-2 h-11 px-5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
           >
             <span>Proceed to Sign In</span>
             <ArrowRight className="w-4 h-4" />
@@ -206,8 +237,9 @@ export function AuthRegisterScreen() {
   return (
     <AuthShell
       eyebrow="Student Registration"
-      title="Create your student account"
-      subtitle="Register with your university details. Faculty accounts are provisioned by the administration."
+      title="Create your account"
+      subtitle="Register with your university details. Faculty accounts are provisioned by administration."
+      formWidth="md"
       footer={
         <span>
           Already registered?{" "}
@@ -221,47 +253,58 @@ export function AuthRegisterScreen() {
         </span>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
         <AuthErrorBanner message={error} />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Name Fields (Two-Column on sm+) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <AuthField
-            label="First Name"
+            label="First Name *"
             placeholder="Sofia"
             icon={<User className="w-4 h-4" />}
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
+            isShaking={shakingField === "firstName"}
             required
           />
           <AuthField
-            label="Last Name"
+            label="Last Name *"
             placeholder="Aquino"
             icon={<User className="w-4 h-4" />}
             value={lastName}
             onChange={(e) => setLastName(e.target.value)}
+            isShaking={shakingField === "lastName"}
             required
           />
         </div>
 
-        <AuthField
-          label="Middle Name (optional)"
-          placeholder="B."
-          value={middleName}
-          onChange={(e) => setMiddleName(e.target.value)}
-        />
+        {/* Middle Name & Student Number */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <AuthField
+              label="Middle Name"
+              placeholder="B."
+              value={middleName}
+              onChange={(e) => setMiddleName(e.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <AuthField
+              label="Student Number *"
+              placeholder="e.g. 2024-10492"
+              icon={<Hash className="w-4 h-4" />}
+              value={studentNumber}
+              onChange={(e) => setStudentNumber(e.target.value)}
+              isShaking={shakingField === "studentNumber"}
+              required
+            />
+          </div>
+        </div>
 
-        <AuthField
-          label="Student Number"
-          placeholder="e.g. 2024-10492 or 2410492"
-          icon={<Hash className="w-4 h-4" />}
-          value={studentNumber}
-          onChange={(e) => setStudentNumber(e.target.value)}
-          required
-        />
-
+        {/* University Email */}
         <div className="space-y-2">
           <AuthField
-            label="University Email"
+            label="University Email *"
             type="email"
             autoComplete="email"
             placeholder={`you@${UNIVERSITY_EMAIL_DOMAIN}`}
@@ -273,18 +316,19 @@ export function AuthRegisterScreen() {
               if (emailConflict) setEmailConflict(false);
             }}
             onBlur={handleEmailBlur}
+            isShaking={shakingField === "email"}
             className={emailConflict ? "!border-amber-400 !focus:ring-amber-500 bg-amber-50/20" : ""}
             required
           />
 
           {emailConflict && (
-            <div className="flex items-start justify-between gap-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs animate-in fade-in">
+            <div className="flex items-start justify-between gap-3 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs animate-in fade-in">
               <div className="flex items-start gap-2 min-w-0">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="font-bold">Email already registered</p>
                   <p className="text-[11px] text-amber-800 leading-relaxed mt-0.5">
-                    An account with this university email already exists in the system. You can sign in directly or recover your account password.
+                    An account with this email already exists. You can sign in directly.
                   </p>
                 </div>
               </div>
@@ -299,10 +343,11 @@ export function AuthRegisterScreen() {
           )}
         </div>
 
-        <label className="block">
-          <span className="block text-xs font-semibold text-zinc-700 mb-1.5 whitespace-nowrap">
-            Academic Department
-          </span>
+        {/* Academic Department */}
+        <div className="space-y-1.5">
+          <label className="block text-xs font-bold text-zinc-800">
+            Academic Department *
+          </label>
           <div className="relative">
             <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none">
               <Building2 className="w-4 h-4" />
@@ -310,7 +355,7 @@ export function AuthRegisterScreen() {
             <select
               value={department}
               onChange={(e) => setDepartment(e.target.value)}
-              className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-zinc-200 bg-white text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-[#7C1D26] focus:border-transparent transition cursor-pointer"
+              className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:border-[#7C1D26] focus:ring-[1.5px] focus:ring-[#7C1D26] focus:shadow-[0_0_0_4px_rgba(124,29,38,0.12)] transition-all cursor-pointer"
             >
               {UNIVERSITY_DEPARTMENTS.map((d) => (
                 <option key={d.code} value={`${d.name}: ${d.code}`}>
@@ -319,47 +364,96 @@ export function AuthRegisterScreen() {
               ))}
             </select>
           </div>
-        </label>
+        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Passwords */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <AuthField
-            label="Password"
-            type="password"
+            label="Password *"
+            type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             placeholder="Min. 8 characters"
             icon={<Lock className="w-4 h-4" />}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            isShaking={shakingField === "password"}
+            rightElement={
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="p-1 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            }
             required
           />
           <AuthField
-            label="Confirm Password"
-            type="password"
+            label="Confirm Password *"
+            type={showConfirmPassword ? "text" : "password"}
             autoComplete="new-password"
             placeholder="Re-enter password"
             icon={<Lock className="w-4 h-4" />}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
+            isShaking={shakingField === "confirmPassword"}
+            rightElement={
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((v) => !v)}
+                className="p-1 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+                aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                aria-pressed={showConfirmPassword}
+              >
+                {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            }
             required
           />
         </div>
 
+        {/* Submit Button with Vertical Slide + Sheen */}
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-sm font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+          className={`relative w-full overflow-hidden flex items-center justify-center h-11 px-5 mt-2 rounded-2xl text-xs font-bold shadow-md transition-all cursor-pointer select-none ${
+            isSubmitting
+              ? "bg-[#7C1D26] text-white opacity-95 cursor-wait"
+              : "bg-[#7C1D26] hover:bg-[#5E141B] text-white shadow-[#7C1D26]/20 active:scale-[0.99]"
+          }`}
         >
-          {isSubmitting ? "Creating Account..." : "Create Account"}
-          <ArrowRight className="w-4 h-4" />
+          {isSubmitting && (
+            <span
+              className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none animate-button-sheen"
+              aria-hidden="true"
+            />
+          )}
+
+          <div className="relative h-4 overflow-hidden w-full flex items-center justify-center">
+            {isSubmitting ? (
+              <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
+                <div className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
+                <span>Creating Account...</span>
+              </span>
+            ) : (
+              <span className="flex items-center gap-1.5 transition-transform duration-200">
+                <span>Create Account</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            )}
+          </div>
         </button>
 
+        {/* Secondary Back to Home */}
         <button
           type="button"
           onClick={() => goToScreen("landing")}
-          className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-800 transition cursor-pointer whitespace-nowrap"
+          className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-700 transition cursor-pointer pt-1"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          Back to home
+          <span>Back to home</span>
         </button>
       </form>
     </AuthShell>

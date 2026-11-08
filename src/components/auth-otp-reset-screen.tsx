@@ -12,6 +12,9 @@ import {
   ArrowRight,
   ArrowLeft,
   CheckCircle2,
+  Eye,
+  EyeOff,
+  Check,
 } from "lucide-react";
 
 type Step = "email" | "otp" | "password";
@@ -29,35 +32,68 @@ export function AuthOtpResetScreen() {
   const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
+  const [shakingField, setShakingField] = useState<string | null>(null);
+
+  const triggerShake = (field: string) => {
+    setShakingField(field);
+    setTimeout(() => setShakingField(null), 400);
+  };
 
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
-    const result = await requestPasswordReset(email);
-    setIsSubmitting(false);
-    if (!result.ok) {
-      setError(result.error ?? "Unable to send a verification code.");
+    setError(null);
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError("Please enter your university email address.");
+      triggerShake("email");
       return;
     }
+
+    setIsSubmitting(true);
+    const result = await requestPasswordReset(cleanEmail);
+    setIsSubmitting(false);
+
+    if (!result.ok) {
+      setError(result.error ?? "Unable to send a verification code.");
+      triggerShake("email");
+      return;
+    }
+
     setError(null);
     setNotice(
-      `A ${OTP_LENGTH}-digit verification code was sent to ${maskEmail(email)}.`
+      `A ${OTP_LENGTH}-digit verification code was sent to ${maskEmail(cleanEmail)}.`
     );
     setStep("otp");
   };
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
-    const result = await verifyPasswordResetOtp(email, otp);
-    setIsSubmitting(false);
-    if (!result.ok) {
-      setError(result.error ?? "Unable to verify the code.");
+    setError(null);
+
+    if (otp.length < OTP_LENGTH) {
+      setError(`Please enter the complete ${OTP_LENGTH}-digit verification code.`);
+      triggerShake("otp");
       return;
     }
+
+    setIsSubmitting(true);
+    const result = await verifyPasswordResetOtp(email.trim(), otp.trim());
+    setIsSubmitting(false);
+
+    if (!result.ok) {
+      setError(result.error ?? "Unable to verify the code.");
+      triggerShake("otp");
+      return;
+    }
+
     setError(null);
     setNotice(null);
     setStep("password");
@@ -65,15 +101,32 @@ export function AuthOtpResetScreen() {
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+    setError(null);
+
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters long.");
+      triggerShake("password");
       return;
     }
+
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      triggerShake("confirmPassword");
+      return;
+    }
+
     setIsSubmitting(true);
-    const result = await resetPassword(email, otp, password);
-    setIsSubmitting(false);
+    const result = await resetPassword(email.trim(), otp.trim(), password);
+
     if (!result.ok) {
       setError(result.error ?? "Unable to reset your password.");
+      setIsSubmitting(false);
+      triggerShake("password");
+    } else {
+      setIsSuccess(true);
+      setTimeout(() => {
+        goToScreen("login");
+      }, 800);
     }
   };
 
@@ -82,6 +135,7 @@ export function AuthOtpResetScreen() {
       eyebrow="Account Recovery"
       title="Reset your password"
       subtitle="Verify your identity with a one-time code, then set a new password."
+      formWidth="sm"
       footer={
         <button
           type="button"
@@ -126,14 +180,15 @@ export function AuthOtpResetScreen() {
       <AuthErrorBanner message={error} />
 
       {notice && (
-        <div className="mb-4 flex items-start gap-2 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium">
+        <div className="mb-4 flex items-start gap-2 p-3 rounded-2xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium animate-in fade-in">
           <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{notice}</span>
         </div>
       )}
 
+      {/* STEP 1: Enter University Email */}
       {step === "email" && (
-        <form onSubmit={handleRequestOtp} className="space-y-4">
+        <form onSubmit={handleRequestOtp} noValidate className="space-y-4">
           <AuthField
             label="University Email"
             type="email"
@@ -142,21 +197,46 @@ export function AuthOtpResetScreen() {
             icon={<Mail className="w-4 h-4" />}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            isShaking={shakingField === "email"}
             required
           />
+
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-sm font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+            className={`relative w-full overflow-hidden flex items-center justify-center h-11 px-5 rounded-2xl text-xs font-bold shadow-md transition-all cursor-pointer select-none ${
+              isSubmitting
+                ? "bg-[#7C1D26] text-white opacity-95 cursor-wait"
+                : "bg-[#7C1D26] hover:bg-[#5E141B] text-white shadow-[#7C1D26]/20 active:scale-[0.99]"
+            }`}
           >
-            {isSubmitting ? "Sending..." : "Send Verification Code"}
-            <ArrowRight className="w-4 h-4" />
+            {isSubmitting && (
+              <span
+                className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none animate-button-sheen"
+                aria-hidden="true"
+              />
+            )}
+
+            <div className="relative h-4 overflow-hidden w-full flex items-center justify-center">
+              {isSubmitting ? (
+                <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
+                  <div className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
+                  <span>Sending Code...</span>
+                </span>
+              ) : (
+                <span className="flex items-center gap-1.5 transition-transform duration-200">
+                  <span>Send Verification Code</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              )}
+            </div>
           </button>
         </form>
       )}
 
+      {/* STEP 2: Verify OTP Code */}
       {step === "otp" && (
-        <form onSubmit={handleVerifyOtp} className="space-y-4">
+        <form onSubmit={handleVerifyOtp} noValidate className="space-y-4">
           <AuthField
             label="Verification Code"
             inputMode="numeric"
@@ -165,16 +245,41 @@ export function AuthOtpResetScreen() {
             icon={<KeyRound className="w-4 h-4" />}
             value={otp}
             onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+            isShaking={shakingField === "otp"}
             required
           />
+
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-sm font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+            className={`relative w-full overflow-hidden flex items-center justify-center h-11 px-5 rounded-2xl text-xs font-bold shadow-md transition-all cursor-pointer select-none ${
+              isSubmitting
+                ? "bg-[#7C1D26] text-white opacity-95 cursor-wait"
+                : "bg-[#7C1D26] hover:bg-[#5E141B] text-white shadow-[#7C1D26]/20 active:scale-[0.99]"
+            }`}
           >
-            {isSubmitting ? "Verifying..." : "Verify Code"}
-            <ArrowRight className="w-4 h-4" />
+            {isSubmitting && (
+              <span
+                className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none animate-button-sheen"
+                aria-hidden="true"
+              />
+            )}
+
+            <div className="relative h-4 overflow-hidden w-full flex items-center justify-center">
+              {isSubmitting ? (
+                <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
+                  <div className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
+                  <span>Verifying Code...</span>
+                </span>
+              ) : (
+                <span className="flex items-center gap-1.5 transition-transform duration-200">
+                  <span>Verify Code</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              )}
+            </div>
           </button>
+
           <button
             type="button"
             onClick={() => {
@@ -183,43 +288,99 @@ export function AuthOtpResetScreen() {
               setNotice(null);
               setError(null);
             }}
-            className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-800 transition cursor-pointer whitespace-nowrap"
+            className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-700 transition cursor-pointer pt-1"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Use a different email
+            <span>Use a different email</span>
           </button>
         </form>
       )}
 
+      {/* STEP 3: Set New Password */}
       {step === "password" && (
-        <form onSubmit={handleResetPassword} className="space-y-4">
+        <form onSubmit={handleResetPassword} noValidate className="space-y-4">
           <AuthField
             label="New Password"
-            type="password"
+            type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             placeholder="Min. 8 characters"
             icon={<Lock className="w-4 h-4" />}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            isShaking={shakingField === "password"}
+            rightElement={
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="p-1 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            }
             required
           />
+
           <AuthField
             label="Confirm New Password"
-            type="password"
+            type={showConfirmPassword ? "text" : "password"}
             autoComplete="new-password"
             placeholder="Re-enter new password"
             icon={<Lock className="w-4 h-4" />}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
+            isShaking={shakingField === "confirmPassword"}
+            rightElement={
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((v) => !v)}
+                className="p-1 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+                aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                aria-pressed={showConfirmPassword}
+              >
+                {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            }
             required
           />
+
           <button
             type="submit"
-            disabled={isSubmitting}
-            className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-sm font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+            disabled={isSubmitting || isSuccess}
+            className={`relative w-full overflow-hidden flex items-center justify-center h-11 px-5 rounded-2xl text-xs font-bold shadow-md transition-all cursor-pointer select-none ${
+              isSuccess
+                ? "bg-emerald-600 text-white shadow-emerald-600/20"
+                : isSubmitting
+                ? "bg-[#7C1D26] text-white opacity-95 cursor-wait"
+                : "bg-[#7C1D26] hover:bg-[#5E141B] text-white shadow-[#7C1D26]/20 active:scale-[0.99]"
+            }`}
           >
-            {isSubmitting ? "Updating..." : "Set New Password"}
-            <ArrowRight className="w-4 h-4" />
+            {isSubmitting && !isSuccess && (
+              <span
+                className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none animate-button-sheen"
+                aria-hidden="true"
+              />
+            )}
+
+            <div className="relative h-4 overflow-hidden w-full flex items-center justify-center">
+              {isSuccess ? (
+                <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
+                  <Check className="w-4 h-4 stroke-[2.5]" />
+                  <span>Password Updated</span>
+                </span>
+              ) : isSubmitting ? (
+                <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
+                  <div className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
+                  <span>Updating Password...</span>
+                </span>
+              ) : (
+                <span className="flex items-center gap-1.5 transition-transform duration-200">
+                  <span>Set New Password</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              )}
+            </div>
           </button>
         </form>
       )}

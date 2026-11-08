@@ -5,7 +5,16 @@ import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/features/auth/auth-context";
 import { AuthShell, AuthField, AuthErrorBanner } from "./auth-shell";
 import { UNIVERSITY_EMAIL_DOMAIN } from "@/lib/auth/auth-engine";
-import { Mail, Lock, Eye, EyeOff, ArrowRight, ArrowLeft, ShieldCheck } from "lucide-react";
+import {
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  ArrowLeft,
+  ShieldCheck,
+  Check,
+} from "lucide-react";
 import { resolvePostLoginRedirect } from "@/lib/routing/routes";
 
 export function AuthLoginScreen() {
@@ -15,33 +24,107 @@ export function AuthLoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [keepSignedIn, setKeepSignedIn] = useState(true);
+
+  // Field validation and error states
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [shakingField, setShakingField] = useState<"email" | "password" | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
+
+  const triggerShake = (field: "email" | "password") => {
+    setShakingField(field);
+    setTimeout(() => {
+      setShakingField(null);
+    }, 400);
+  };
+
+  const handleEmailBlur = () => {
+    const val = email.trim();
+    if (!val) {
+      setEmailError("Email address is required.");
+      return;
+    }
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(val)) {
+      setEmailError("Please enter a valid email address.");
+      return;
+    }
+    setEmailError(null);
+  };
+
+  const handlePasswordBlur = () => {
+    if (!password) {
+      setPasswordError("Password is required.");
+      return;
+    }
+    setPasswordError(null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
-    setError(null);
+    setFormError(null);
     clearNotice();
-    const result = await signIn(email, password);
-    if (!result.ok) {
-      setError(result.error ?? "Unable to sign in.");
-      setIsSubmitting(false);
+
+    // 1. Validation checks
+    let hasError = false;
+    const cleanEmail = email.trim();
+
+    if (!cleanEmail) {
+      setEmailError("Email address is required.");
+      triggerShake("email");
+      hasError = true;
     } else {
-      const redirectTo = searchParams ? searchParams.get("redirectTo") : null;
-      const destination = resolvePostLoginRedirect(redirectTo, activeView);
-      window.location.href = destination;
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(cleanEmail)) {
+        setEmailError("Please enter a valid email address.");
+        triggerShake("email");
+        hasError = true;
+      } else {
+        setEmailError(null);
+      }
+    }
+
+    if (!password) {
+      setPasswordError("Password is required.");
+      if (!hasError) triggerShake("password");
+      hasError = true;
+    } else {
+      setPasswordError(null);
+    }
+
+    if (hasError) return;
+
+    // 2. Submit with vertical slide & sheen
+    setIsSubmitting(true);
+    const result = await signIn(cleanEmail, password);
+
+    if (!result.ok) {
+      setFormError(result.error ?? "Unable to sign in. Please verify your credentials.");
+      setIsSubmitting(false);
+      triggerShake("password");
+    } else {
+      setIsSuccess(true);
+      setTimeout(() => {
+        const redirectTo = searchParams ? searchParams.get("redirectTo") : null;
+        const destination = resolvePostLoginRedirect(redirectTo, activeView);
+        window.location.href = destination;
+      }, 700);
     }
   };
 
   return (
     <AuthShell
-      eyebrow="Secure Access"
-      title="Sign in to your portal"
-      subtitle="Use your university email to reach the instructor, student, or administrator workspace."
+      eyebrow="Secure Portal"
+      title="Welcome back"
+      subtitle="Sign in with your university account to access your classes and records."
+      formWidth="sm"
       footer={
         <span>
-          New student?{" "}
+          New to us?{" "}
           <button
             type="button"
             onClick={() => goToScreen("register")}
@@ -52,16 +135,17 @@ export function AuthLoginScreen() {
         </span>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <AuthErrorBanner message={error} />
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <AuthErrorBanner message={formError} />
 
         {authNotice && (
-          <div className="flex items-start gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+          <div className="flex items-start gap-2 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
             <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{authNotice}</span>
           </div>
         )}
 
+        {/* Email Field */}
         <AuthField
           label="University Email"
           type="email"
@@ -69,61 +153,120 @@ export function AuthLoginScreen() {
           placeholder={`you@${UNIVERSITY_EMAIL_DOMAIN}`}
           icon={<Mail className="w-4 h-4" />}
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (emailError) setEmailError(null);
+          }}
+          onBlur={handleEmailBlur}
+          error={emailError}
+          isShaking={shakingField === "email"}
           required
         />
 
-        <div className="relative">
-          <AuthField
-            label="Password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            placeholder="Enter your password"
-            icon={<Lock className="w-4 h-4" />}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword((v) => !v)}
-            className="absolute right-3 top-[34px] p-1 text-zinc-400 hover:text-zinc-700 cursor-pointer"
-            aria-label={showPassword ? "Hide password" : "Show password"}
-          >
-            {showPassword ? (
-              <EyeOff className="w-4 h-4" />
-            ) : (
-              <Eye className="w-4 h-4" />
-            )}
-          </button>
+        {/* Password Field with Inline Forgot Password Link */}
+        <AuthField
+          label="Password"
+          type={showPassword ? "text" : "password"}
+          autoComplete="current-password"
+          placeholder="Enter your password"
+          icon={<Lock className="w-4 h-4" />}
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (passwordError) setPasswordError(null);
+          }}
+          onBlur={handlePasswordBlur}
+          error={passwordError}
+          isShaking={shakingField === "password"}
+          labelRight={
+            <button
+              type="button"
+              onClick={() => goToScreen("forgot")}
+              className="text-xs font-semibold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap"
+            >
+              Forgot password?
+            </button>
+          }
+          rightElement={
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              className="p-1 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+            >
+              {showPassword ? (
+                <EyeOff className="w-4 h-4" />
+              ) : (
+                <Eye className="w-4 h-4" />
+              )}
+            </button>
+          }
+          required
+        />
+
+        {/* Keep Me Signed In Checkbox */}
+        <div className="flex items-center justify-between pt-1">
+          <label className="flex items-center gap-2 text-xs font-semibold text-zinc-600 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={keepSignedIn}
+              onChange={(e) => setKeepSignedIn(e.target.checked)}
+              className="rounded border-zinc-300 text-[#7C1D26] focus:ring-[#7C1D26]/40 cursor-pointer"
+            />
+            <span>Keep me signed in</span>
+          </label>
         </div>
 
-        <div className="flex items-center justify-end">
-          <button
-            type="button"
-            onClick={() => goToScreen("forgot")}
-            className="text-xs font-semibold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap"
-          >
-            Forgot password?
-          </button>
-        </div>
-
+        {/* Primary Action Button with Vertical Slide + Sheen + Success State */}
         <button
           type="submit"
-          disabled={isSubmitting}
-          className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-sm font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+          disabled={isSubmitting || isSuccess}
+          className={`relative w-full overflow-hidden flex items-center justify-center h-11 px-5 rounded-2xl text-xs font-bold shadow-md transition-all cursor-pointer select-none ${
+            isSuccess
+              ? "bg-emerald-600 text-white shadow-emerald-600/20"
+              : isSubmitting
+              ? "bg-[#7C1D26] text-white opacity-95 cursor-wait"
+              : "bg-[#7C1D26] hover:bg-[#5E141B] text-white shadow-[#7C1D26]/20 active:scale-[0.99]"
+          }`}
         >
-          {isSubmitting ? "Signing In..." : "Sign In"}
-          <ArrowRight className="w-4 h-4" />
+          {/* Light sheen sweeping across during submit */}
+          {isSubmitting && !isSuccess && (
+            <span
+              className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none animate-button-sheen"
+              aria-hidden="true"
+            />
+          )}
+
+          {/* Vertical Slide Label Swap */}
+          <div className="relative h-4 overflow-hidden w-full flex items-center justify-center">
+            {isSuccess ? (
+              <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
+                <Check className="w-4 h-4 stroke-[2.5]" />
+                <span>Signed In</span>
+              </span>
+            ) : isSubmitting ? (
+              <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
+                <div className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
+                <span>Signing In...</span>
+              </span>
+            ) : (
+              <span className="flex items-center gap-1.5 transition-transform duration-200">
+                <span>Sign In</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            )}
+          </div>
         </button>
 
+        {/* Secondary Back to Home */}
         <button
           type="button"
           onClick={() => goToScreen("landing")}
-          className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-800 transition cursor-pointer whitespace-nowrap"
+          className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-700 transition cursor-pointer pt-1"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          Back to home
+          <span>Back to home</span>
         </button>
       </form>
     </AuthShell>
