@@ -99,6 +99,8 @@ export function LandingPage() {
   const [isRevealed, setIsRevealed] = useState<boolean>(false);
   const [parallaxY, setParallaxY] = useState<number>(22);
   const footerRef = useRef<HTMLElement | null>(null);
+  const [isHeaderScrolled, setIsHeaderScrolled] = useState<boolean>(false);
+  const headerSentinelRef = useRef<HTMLDivElement | null>(null);
 
   const effectiveIsRevealed = isReducedMotion || isRevealed;
   const effectiveParallaxY = isReducedMotion ? 0 : parallaxY;
@@ -121,6 +123,21 @@ export function LandingPage() {
       observer.disconnect();
       window.removeEventListener("resize", measureHeight);
     };
+  }, []);
+
+
+  useEffect(() => {
+    if (!headerSentinelRef.current) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsHeaderScrolled(!entry.isIntersecting);
+      },
+      { threshold: 0 }
+    );
+
+    observer.observe(headerSentinelRef.current);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -173,10 +190,27 @@ export function LandingPage() {
           marginBottom: isReducedMotion ? 0 : `${footerHeight}px`,
         }}
       >
-        {/* Public Top Bar */}
-        <header className="sticky top-0 z-40 w-full bg-white/85 backdrop-blur-md border-b border-zinc-200/80">
+        {/* 1px Sentinel at 16px from top */}
+        <div
+          ref={headerSentinelRef}
+          className="absolute top-[16px] left-0 right-0 h-[1px] pointer-events-none -z-10"
+          aria-hidden="true"
+        />
+
+        {/* Public Top Bar: Morphing Header */}
+        <header
+          className={`sticky top-0 z-40 w-full morph-header ${
+            isHeaderScrolled ? "is-scrolled" : ""
+          }`}
+        >
+          {/* Background on its own layer inside header */}
+          <div
+            className="morph-header-bg absolute inset-0 -z-10 bg-white/85 backdrop-blur-md border-b border-zinc-200/80"
+            aria-hidden="true"
+          />
+
           <div className="w-full max-w-6xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="morph-header-logo flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-[#7C1D26] text-white flex items-center justify-center shadow-sm shrink-0">
                 <GraduationCap className="w-5 h-5 stroke-[2.2]" />
               </div>
@@ -185,12 +219,12 @@ export function LandingPage() {
                   AcademiaTrack
                 </span>
                 <span className="hidden sm:block text-[11px] text-zinc-500 truncate">
-                  Digital Class Record & Attendance
+                  Digital Class Record &amp; Attendance
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="morph-header-cta flex items-center gap-2">
               <Link
                 href="/login"
                 className="px-3.5 py-2 rounded-xl text-xs font-semibold text-zinc-700 hover:bg-zinc-100 transition whitespace-nowrap cursor-pointer"
@@ -403,29 +437,20 @@ export function LandingPage() {
                 </div>
               </div>
 
-              <p className="text-xs md:text-sm text-white/80 leading-relaxed max-w-md">
-                University Academic Suite engineered to eliminate manual roll-call
-                discrepancies, automate institutional FDA compliance, and provide
-                students and faculty complete real-time transparency.
+              <p className="text-xs md:text-sm text-white/85 leading-relaxed max-w-md italic">
+                &ldquo;We engineered AcademiaTrack to eliminate manual roll-call discrepancies, automate institutional FDA compliance, and provide students and faculty complete real-time transparency over their academic records.&rdquo;
               </p>
-
-              {/* Minimal Poppins All-Caps Features (No container) */}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-[10px] md:text-[11px] font-poppins font-medium uppercase tracking-widest text-white/80">
-                <span>RAPID ROLL-CALL (P/L/E/A)</span>
-                <span className="text-white/30" aria-hidden="true">•</span>
-                <span>CATEGORIZED GRADEBOOK</span>
-                <span className="text-white/30" aria-hidden="true">•</span>
-                <span>FDA CLEARANCE ENGINE</span>
-              </div>
             </div>
 
             {/* Right side: Ready to start CTA + Big Get Started Button (6 Cols) */}
             <div className="lg:col-span-6 flex flex-col justify-center space-y-4 lg:pl-4">
               <div>
-                <h2 className="text-2xl md:text-3xl lg:text-4xl font-black text-white tracking-tight leading-tight">
-                  Ready to start your academic term?
+                <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-[1.08]">
+                  Ready to start your
+                  <br />
+                  academic term?
                 </h2>
-                <p className="text-xs md:text-sm text-white/80 leading-relaxed mt-2 max-w-lg">
+                <p className="text-xs md:text-sm text-white/80 leading-relaxed mt-2.5 max-w-[360px] md:max-w-[400px]">
                   Sign in with your university account or register as a student to join your first class.
                 </p>
               </div>
