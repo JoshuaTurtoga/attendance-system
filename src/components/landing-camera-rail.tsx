@@ -24,147 +24,90 @@ function getReducedMotionServerSnapshot() {
 }
 
 /* =========================================================================
-   EIGHT SYSTEM FEATURE STEPS (Accurate System Features, Zero Em Dashes)
+   EIGHT SYSTEM FEATURE STEPS (Short & Simple, Zero Em Dashes)
    Side alternates:
-     -1 = Card is on Left in 3D -> Explanation text on Right
-      1 = Card is on Right in 3D -> Explanation text on Left
+     -1 = 3D Card is on Left  -> Explanation text is at Bottom Right
+      1 = 3D Card is on Right -> Explanation text is at Bottom Left
    ========================================================================= */
 interface RailFeatureStep {
   id: string;
-  stepNumber: string;
-  role: string;
-  title: string;
-  summary: string;
-  highlights: string[];
-  side: -1 | 1; // 3D card position side
-  u: number;
+  stepNumber: string; // e.g. "01 / ROLL-CALL"
+  title: string;      // Punchy 3-5 words
+  subtitle: string;   // Clean 1-line description
+  side: -1 | 1;       // 3D card position side
+  u: number;          // Parameter along curve
 }
 
 const STEPS: RailFeatureStep[] = [
   {
     id: "step-0",
-    stepNumber: "01 / 08",
-    role: "FACULTY ENGINE",
-    title: "RAPID ATTENDANCE",
-    summary:
-      "Single-key roll-call capture with P, L, E, and A shortcuts, live session metrics, and zero-latency audit logs.",
-    highlights: [
-      "P, L, E, A instant hotkey navigation",
-      "Live status: 34 Present, 2 Late, 1 Excused, 1 Absent",
-      "Active Student Spotlight with photo and ID",
-    ],
-    side: -1, // Card on Left -> Text on Right
-    u: 0.08,
+    stepNumber: "01 / ROLL-CALL",
+    title: "Attendance in a single keystroke.",
+    subtitle: "P, L, E, and A shortcuts record presence instantly.",
+    side: -1, // Card on Left -> Text on Bottom Right
+    u: 0.12,  // Visible ahead of camera at start (uc = 0.02)
   },
   {
     id: "step-1",
-    stepNumber: "02 / 08",
-    role: "ACADEMIC GRADES",
-    title: "CATEGORIZED GRADEBOOK",
-    summary:
-      "Weighted category distribution with strict blank-cell preservation, preventing unrecorded items from penalizing student averages.",
-    highlights: [
-      "Quizzes 25%, PT 45%, Exams 30%",
-      "Blank cells strictly preserved without zero penalties",
-      "Automatic transmutation to 1.25 final mark",
-    ],
-    side: 1, // Card on Right -> Text on Left
-    u: 0.19,
+    stepNumber: "02 / GRADEBOOK",
+    title: "Categorized without zero penalties.",
+    subtitle: "Weighted percentages preserve unrecorded scores.",
+    side: 1, // Card on Right -> Text on Bottom Left
+    u: 0.23,
   },
   {
     id: "step-2",
-    stepNumber: "03 / 08",
-    role: "STUDENT PORTAL",
-    title: "REAL-TIME STANDING",
-    summary:
-      "Instant visibility into attendance rates, transmuted numerical marks, and institutional honor eligibility without waiting for grade releases.",
-    highlights: [
-      "94.8% Live Attendance Rate",
-      "1.25 Current Transmuted Mark",
-      "Dean's Honor List qualification badge",
-    ],
-    side: -1, // Card on Left -> Text on Right
-    u: 0.31,
+    stepNumber: "03 / STANDING",
+    title: "Live marks at your fingertips.",
+    subtitle: "Real-time attendance rates and Dean's honor eligibility.",
+    side: -1, // Card on Left -> Text on Bottom Right
+    u: 0.34,
   },
   {
     id: "step-3",
-    stepNumber: "04 / 08",
-    role: "STUDENT CLEARANCE",
-    title: "EXCUSE CLEARANCE",
-    summary:
-      "Submit medical documents and institutional excuse requests directly, automatically updating attendance records upon instructor approval.",
-    highlights: [
-      "Clinic medical certificate verification",
-      "1.0 Absence deducted from FDA record",
-      "Full digital audit trail protecting student rights",
-    ],
-    side: 1, // Card on Right -> Text on Left
-    u: 0.43,
+    stepNumber: "04 / CLEARANCE",
+    title: "Digital medical excuse filing.",
+    subtitle: "Instructor approvals deduct penalized absences.",
+    side: 1, // Card on Right -> Text on Bottom Left
+    u: 0.45,
   },
   {
     id: "step-4",
-    stepNumber: "05 / 08",
-    role: "TIMETABLE ENGINE",
-    title: "SMART CLASS SCHEDULE",
-    summary:
-      "Coordinated weekly schedule grid with automatic detection of room and instructor timetable collisions across all enrolled classes.",
-    highlights: [
-      "MWF 09:00 - 10:30 Lab 3B session",
-      "0 Room collisions detected",
-      "Real-time calendar synchronization",
-    ],
-    side: -1, // Card on Left -> Text on Right
-    u: 0.55,
+    stepNumber: "05 / TIMETABLE",
+    title: "Schedules with zero room conflicts.",
+    subtitle: "Coordinated weekly periods across all courses.",
+    side: -1, // Card on Left -> Text on Bottom Right
+    u: 0.56,
   },
   {
     id: "step-5",
-    stepNumber: "06 / 08",
-    role: "ADMIN CONTROL",
-    title: "INSTITUTIONAL FDA RULES",
-    summary:
-      "Automated failure-due-to-absence threshold alerts and tardy-to-absence ratio enforcement applied uniformly across all departments.",
-    highlights: [
-      "3 Tardies equal 1 Absence conversion",
-      "4 Absences institutional dropout limit",
-      "Automated alert to Department Chair",
-    ],
-    side: 1, // Card on Right -> Text on Left
+    stepNumber: "06 / FDA POLICY",
+    title: "Automated drop-limit enforcement.",
+    subtitle: "Institutional tardy ratios applied across campus.",
+    side: 1, // Card on Right -> Text on Bottom Left
     u: 0.67,
   },
   {
     id: "step-6",
-    stepNumber: "07 / 08",
-    role: "SECURITY KERNEL",
-    title: "ISOLATION LOCK",
-    summary:
-      "Enforces strict database separation: administrators provision accounts and manage departments, but can never alter student grades.",
-    highlights: [
-      "18 Faculty across 11 departments",
-      "Academic Isolation Lock: ACTIVE",
-      "Admin grade editing permanently forbidden by kernel",
-    ],
-    side: -1, // Card on Left -> Text on Right
-    u: 0.79,
+    stepNumber: "07 / PRIVACY LOCK",
+    title: "Accounts provisioned. Grades isolated.",
+    subtitle: "Database kernel locks admins from editing scores.",
+    side: -1, // Card on Left -> Text on Bottom Right
+    u: 0.78,
   },
   {
     id: "step-7",
-    stepNumber: "08 / 08",
-    role: "REGISTRAR STANDARD",
-    title: "XML CLASS RECORD EXPORT",
-    summary:
-      "One-click export of structured academic records into multi-sheet spreadsheet files formatted for official university registrar submission.",
-    highlights: [
-      "Microsoft Excel 2003 XML format",
-      "3 Sheets: Attendance, Grades, Transmutation",
-      "100% Offline archival ready",
-    ],
-    side: 1, // Card on Right -> Text on Left
-    u: 0.91,
+    stepNumber: "08 / ARCHIVES",
+    title: "Official XML spreadsheet exports.",
+    subtitle: "Multi-sheet records formatted for university registrar submission.",
+    side: 1, // Card on Right -> Text on Bottom Left
+    u: 0.89,
   },
 ];
 
 /* =========================================================================
-   CANVAS DRAWING UTILITIES (High DPI 640x448, scaled from 320x224)
+   CANVAS DRAWING UTILITIES
+   Supersampled 720x504 with 22px rounded radius and antialiasing
    ========================================================================= */
 const mkCanvas = (w: number, h: number): HTMLCanvasElement => {
   const c = document.createElement("canvas");
@@ -197,13 +140,13 @@ const drawCardUI = (
   h: number
 ) => {
   const GARNET = "#7C1D26";
-  const GARNET_HOVER = "#5E141B";
+  const GARNET_DARK = "#5E141B";
   const BG = "#DCE4F0";
   const BG2 = "#F4F5F8";
   const INK = "#1D1D1F";
   const MU = "#71717A";
   const F = "Righteous, -apple-system, sans-serif";
-  const F_BODY = "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif";
+  const F_BODY = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, w, h);
@@ -236,8 +179,8 @@ const drawCardUI = (
     g.fillText(s, tx, ty);
   };
 
-  // Base Rounded Card Background
-  rr(g, 4, 4, 312, 216, 20);
+  // Base Rounded Card Background with Crisp Antialiased Stroke
+  rr(g, 4, 4, 312, 216, 22);
   g.fillStyle = "#FFFFFF";
   g.fill();
   g.lineWidth = 2;
@@ -245,44 +188,44 @@ const drawCardUI = (
   g.stroke();
 
   g.save();
-  rr(g, 4, 4, 312, 216, 20);
+  rr(g, 4, 4, 312, 216, 22);
   g.clip();
 
   const k = kind % 8;
 
   if (k === 0) {
-    // 0: Rapid Roll-Call Terminal (Faculty)
-    rr(g, 16, 16, 36, 36, 10);
+    // 0: Rapid Roll-Call Spotlight (Faculty)
+    rr(g, 18, 18, 36, 36, 10);
     g.fillStyle = GARNET;
     g.fill();
-    txt("P", 34, 40, "bold 20px " + F, "#FFFFFF", "center");
+    txt("P", 36, 42, "bold 20px " + F, "#FFFFFF", "center");
 
-    txt("Rapid Roll-Call Spotlight", 60, 31, "bold 15px " + F, INK);
-    txt("CS-301 : Section 3A : Active Roll-Call", 60, 46, "500 10.5px " + F_BODY, MU);
+    txt("Rapid Roll-Call Spotlight", 62, 33, "bold 15px " + F, INK);
+    txt("CS-301 : Section 3A : Active Session", 62, 48, "500 10.5px " + F_BODY, MU);
 
     // Active Student Box
-    rr(g, 16, 62, 288, 74, 12);
+    rr(g, 18, 64, 284, 72, 12);
     g.fillStyle = BG2;
     g.fill();
 
     // Student Avatar
     g.beginPath();
-    g.arc(44, 99, 18, 0, Math.PI * 2);
-    g.fillStyle = GARNET_HOVER;
+    g.arc(46, 100, 18, 0, Math.PI * 2);
+    g.fillStyle = GARNET_DARK;
     g.fill();
-    txt("JC", 44, 105, "bold 12px " + F_BODY, "#FFFFFF", "center");
+    txt("JC", 46, 106, "bold 12px " + F_BODY, "#FFFFFF", "center");
 
-    txt("DELA CRUZ, Juan Carlos M.", 72, 92, "bold 13px " + F_BODY, INK);
-    txt("ID: 2023-01492 : BS Computer Science", 72, 107, "500 10px " + F_BODY, MU);
+    txt("DELA CRUZ, Juan Carlos M.", 74, 93, "bold 13px " + F_BODY, INK);
+    txt("ID: 2023-01492 : BS Computer Science", 74, 108, "500 10px " + F_BODY, MU);
 
     // Status Pill
-    rr(g, 216, 83, 76, 26, 8);
+    rr(g, 214, 85, 78, 26, 8);
     g.fillStyle = "#ECFDF5";
     g.fill();
     g.strokeStyle = "#A7F3D0";
     g.lineWidth = 1;
     g.stroke();
-    txt("[P] PRESENT", 254, 100, "bold 10px " + F_BODY, "#047857", "center");
+    txt("[P] PRESENT", 253, 102, "bold 10px " + F_BODY, "#047857", "center");
 
     // Hotkey Buttons Row
     const keys = [
@@ -291,29 +234,27 @@ const drawCardUI = (
       { key: "E", count: "1", bg: "#EFF6FF", text: "#1D4ED8" },
       { key: "A", count: "1", bg: "#FFF1F2", text: "#BE123C" },
     ];
-    const kw = (288 - 18) / 4;
+    const kw = (284 - 18) / 4;
     keys.forEach((item, i) => {
-      const kx = 16 + i * (kw + 6);
-      rr(g, kx, 146, kw, 34, 8);
+      const kx = 18 + i * (kw + 6);
+      rr(g, kx, 146, kw, 32, 8);
       g.fillStyle = item.bg;
       g.fill();
-      txt(item.key + ": " + item.count, kx + kw / 2, 168, "bold 11px " + F_BODY, item.text, "center");
+      txt(item.key + ": " + item.count, kx + kw / 2, 167, "bold 11px " + F_BODY, item.text, "center");
     });
 
-    // Summary footer
-    bar(16, 192, 288, 1, BG);
-    txt("38 of 38 Recorded : 94.7% Attendance Rate", 16, 207, "bold 10px " + F_BODY, MU);
+    bar(18, 190, 284, 1, BG);
+    txt("38 Students Logged : 94.7% Attendance Rate", 18, 206, "bold 10px " + F_BODY, MU);
   } else if (k === 1) {
     // 1: Categorized Master Gradebook (Faculty)
-    rr(g, 16, 16, 36, 36, 10);
+    rr(g, 18, 18, 36, 36, 10);
     g.fillStyle = "#6B21A8";
     g.fill();
-    txt("G", 34, 40, "bold 20px " + F, "#FFFFFF", "center");
+    txt("G", 36, 42, "bold 20px " + F, "#FFFFFF", "center");
 
-    txt("Categorized Gradebook", 60, 31, "bold 15px " + F, INK);
-    txt("Strict Blank vs 0 Score Logic Active", 60, 46, "500 10.5px " + F_BODY, "#6B21A8");
+    txt("Categorized Gradebook", 62, 33, "bold 15px " + F, INK);
+    txt("Strict Blank vs 0 Score Logic Active", 62, 48, "500 10.5px " + F_BODY, "#6B21A8");
 
-    // Category Table
     const cats = [
       { name: "Quizzes (25%)", raw: "92 / 100", pct: "23.00%" },
       { name: "Performance Tasks (45%)", raw: "96 / 100", pct: "43.20%" },
@@ -321,94 +262,88 @@ const drawCardUI = (
     ];
     cats.forEach((c, i) => {
       const cy = 64 + i * 36;
-      rr(g, 16, cy, 288, 30, 8);
+      rr(g, 18, cy, 284, 30, 8);
       g.fillStyle = i % 2 === 0 ? "#FAFAFA" : "#FFFFFF";
       g.fill();
-      txt(c.name, 26, cy + 19, "600 11px " + F_BODY, INK);
+      txt(c.name, 28, cy + 19, "600 11px " + F_BODY, INK);
       txt(c.raw, 180, cy + 19, "500 11px " + F_BODY, MU);
-      txt(c.pct, 290, cy + 19, "bold 11px " + F_BODY, "#047857", "right");
+      txt(c.pct, 286, cy + 19, "bold 11px " + F_BODY, "#047857", "right");
     });
 
-    // Final mark banner
-    rr(g, 16, 178, 288, 32, 8);
+    rr(g, 18, 178, 284, 32, 8);
     g.fillStyle = "#ECFDF5";
     g.fill();
     g.strokeStyle = "#A7F3D0";
     g.lineWidth = 1;
     g.stroke();
-    txt("Computed Mark: 1.25 (93.20%)", 26, 198, "bold 12px " + F_BODY, "#047857");
-    txt("Honors Standing", 290, 198, "bold 10px " + F_BODY, "#059669", "right");
+    txt("Computed Mark: 1.25 (93.20%)", 28, 198, "bold 12px " + F_BODY, "#047857");
+    txt("Honors Standing", 286, 198, "bold 10px " + F_BODY, "#059669", "right");
   } else if (k === 2) {
     // 2: Real-Time Academic Standing (Student)
-    txt("STUDENT PORTAL", 16, 28, "bold 10px " + F_BODY, "#1D4ED8");
-    txt("Live Academic Standing", 16, 48, "bold 16px " + F, INK);
+    txt("STUDENT PORTAL", 18, 28, "bold 10px " + F_BODY, "#1D4ED8");
+    txt("Live Academic Standing", 18, 48, "bold 16px " + F, INK);
 
-    // Two big metric cards
-    rr(g, 16, 62, 138, 88, 12);
+    rr(g, 18, 62, 136, 88, 12);
     g.fillStyle = "#EFF6FF";
     g.fill();
-    txt("ATTENDANCE RATE", 26, 82, "bold 9px " + F_BODY, "#1E40AF");
-    txt("94.8%", 26, 122, "bold 32px " + F, INK);
-    txt("Clear of FDA Limit", 26, 140, "600 9.5px " + F_BODY, "#047857");
+    txt("ATTENDANCE RATE", 28, 82, "bold 9px " + F_BODY, "#1E40AF");
+    txt("94.8%", 28, 122, "bold 32px " + F, INK);
+    txt("Clear of FDA Limit", 28, 140, "600 9.5px " + F_BODY, "#047857");
 
-    rr(g, 166, 62, 138, 88, 12);
+    rr(g, 166, 62, 136, 88, 12);
     g.fillStyle = "#FDF2F3";
     g.fill();
     txt("TRANSMUTED MARK", 176, 82, "bold 9px " + F_BODY, GARNET);
     txt("1.25", 176, 122, "bold 32px " + F, GARNET);
     txt("Dean's List Eligible", 176, 140, "600 9.5px " + F_BODY, "#1D4ED8");
 
-    // Status pill
-    rr(g, 16, 162, 288, 44, 10);
+    rr(g, 18, 162, 284, 44, 10);
     g.fillStyle = "#F0FDF4";
     g.fill();
     g.strokeStyle = "#BBF7D0";
     g.lineWidth = 1;
     g.stroke();
-    txt("Good Academic Standing : First Semester AY 2026-2027", 26, 188, "bold 10.5px " + F_BODY, "#166534");
+    txt("Good Academic Standing : First Semester AY 2026-2027", 28, 188, "bold 10.5px " + F_BODY, "#166534");
   } else if (k === 3) {
     // 3: Absence Excuse Clearance (Student)
-    rr(g, 16, 16, 36, 36, 10);
+    rr(g, 18, 18, 36, 36, 10);
     g.fillStyle = "#B45309";
     g.fill();
-    txt("C", 34, 40, "bold 20px " + F, "#FFFFFF", "center");
+    txt("C", 36, 42, "bold 20px " + F, "#FFFFFF", "center");
 
-    txt("Absence Excuse Clearance", 60, 31, "bold 15px " + F, INK);
-    txt("Slip Ref: #EXC-2026-0881", 60, 46, "500 10.5px " + F_BODY, "#B45309");
+    txt("Absence Excuse Clearance", 62, 33, "bold 15px " + F, INK);
+    txt("Slip Ref: #EXC-2026-0881", 62, 48, "500 10.5px " + F_BODY, "#B45309");
 
-    // Medical slip card
-    rr(g, 16, 64, 288, 90, 12);
+    rr(g, 18, 64, 284, 90, 12);
     g.fillStyle = BG2;
     g.fill();
 
-    txt("University Clinic Medical Certificate", 28, 86, "bold 12.5px " + F_BODY, INK);
-    txt("Filed: Nov 04, 2026 : Session: Oct 30 (CS-301)", 28, 102, "500 10px " + F_BODY, MU);
+    txt("University Clinic Medical Certificate", 30, 86, "bold 12.5px " + F_BODY, INK);
+    txt("Filed: Nov 04, 2026 : Session: Oct 30 (CS-301)", 30, 102, "500 10px " + F_BODY, MU);
 
-    rr(g, 28, 114, 130, 26, 6);
+    rr(g, 30, 114, 130, 26, 6);
     g.fillStyle = "#EFF6FF";
     g.fill();
     g.strokeStyle = "#BFDBFE";
     g.lineWidth = 1;
     g.stroke();
-    txt("Verified by Instructor", 93, 131, "bold 10px " + F_BODY, "#1D4ED8", "center");
+    txt("Verified by Instructor", 95, 131, "bold 10px " + F_BODY, "#1D4ED8", "center");
 
-    txt("1.0 Absence Deducted", 170, 131, "bold 10px " + F_BODY, "#047857");
+    txt("1.0 Absence Deducted", 172, 131, "bold 10px " + F_BODY, "#047857");
 
-    // Policy notice
-    rr(g, 16, 166, 288, 42, 8);
+    rr(g, 18, 166, 284, 42, 8);
     g.fillStyle = "#FEF3C7";
     g.fill();
-    txt("FDA Rule: Excused sessions do not count against drop limits.", 26, 191, "bold 9.5px " + F_BODY, "#92400E");
+    txt("FDA Rule: Excused sessions do not count against drop limits.", 28, 191, "bold 9.5px " + F_BODY, "#92400E");
   } else if (k === 4) {
     // 4: Smart Class Timetable (Faculty & Student)
-    txt("TIMETABLE ENGINE", 16, 28, "bold 10px " + F_BODY, "#0284C7");
-    txt("Smart Class Schedule", 16, 48, "bold 16px " + F, INK);
+    txt("TIMETABLE ENGINE", 18, 28, "bold 10px " + F_BODY, "#0284C7");
+    txt("Smart Class Schedule", 18, 48, "bold 16px " + F, INK);
 
-    // 5-day grid
     const days = ["M", "T", "W", "T", "F"];
-    const dw = (288 - 20) / 5;
+    const dw = (284 - 20) / 5;
     days.forEach((d, i) => {
-      const dx = 16 + i * (dw + 5);
+      const dx = 18 + i * (dw + 5);
       rr(g, dx, 62, dw, 96, 8);
       g.fillStyle = BG2;
       g.fill();
@@ -424,76 +359,75 @@ const drawCardUI = (
       }
     });
 
-    rr(g, 16, 170, 288, 38, 8);
+    rr(g, 18, 170, 284, 38, 8);
     g.fillStyle = "#ECFDF5";
     g.fill();
-    txt("Room Conflict Shield: 0 Overlaps Detected Across Roster", 26, 193, "bold 10px " + F_BODY, "#047857");
+    txt("Room Conflict Shield: 0 Overlaps Detected Across Roster", 28, 193, "bold 10px " + F_BODY, "#047857");
   } else if (k === 5) {
     // 5: FDA Institutional Policy Engine (Admin)
-    rr(g, 16, 16, 36, 36, 10);
+    rr(g, 18, 18, 36, 36, 10);
     g.fillStyle = "#BE123C";
     g.fill();
-    txt("!", 34, 40, "bold 20px " + F, "#FFFFFF", "center");
+    txt("!", 36, 42, "bold 20px " + F, "#FFFFFF", "center");
 
-    txt("FDA Rule Configuration", 60, 31, "bold 15px " + F, INK);
-    txt("Automated Institutional Policy Automation", 60, 46, "500 10.5px " + F_BODY, "#BE123C");
+    txt("FDA Rule Configuration", 62, 33, "bold 15px " + F, INK);
+    txt("Automated Institutional Policy Automation", 62, 48, "500 10.5px " + F_BODY, "#BE123C");
 
-    // Policy Parameters
-    rr(g, 16, 62, 138, 92, 12);
+    rr(g, 18, 62, 136, 92, 12);
     g.fillStyle = BG2;
     g.fill();
-    txt("TARDY RATIO", 26, 84, "bold 9px " + F_BODY, MU);
-    txt("3 : 1", 26, 120, "bold 28px " + F, INK);
-    txt("3 Tardies = 1 Absence", 26, 140, "500 9.5px " + F_BODY, MU);
+    txt("TARDY RATIO", 28, 84, "bold 9px " + F_BODY, MU);
+    txt("3 : 1", 28, 120, "bold 28px " + F, INK);
+    txt("3 Tardies = 1 Absence", 28, 140, "500 9.5px " + F_BODY, MU);
 
-    rr(g, 166, 62, 138, 92, 12);
+    rr(g, 166, 62, 136, 92, 12);
     g.fillStyle = "#FFF1F2";
     g.fill();
     txt("DROPOUT LIMIT", 176, 84, "bold 9px " + F_BODY, "#BE123C");
     txt("4 Absences", 176, 120, "bold 20px " + F, "#BE123C");
     txt("Automated Dean Notice", 176, 140, "500 9.5px " + F_BODY, "#9F1239");
 
-    rr(g, 16, 166, 288, 42, 8);
+    rr(g, 18, 166, 284, 42, 8);
     g.fillStyle = "#FFF1F2";
     g.fill();
-    txt("Term-Wide Compliance Active Across All 11 Departments", 26, 191, "bold 9.5px " + F_BODY, "#9F1239");
+    txt("Term-Wide Compliance Active Across All 11 Departments", 28, 191, "bold 9.5px " + F_BODY, "#9F1239");
   } else if (k === 6) {
     // 6: Account Provisioning & Isolation Lock (Admin)
-    rr(g, 16, 16, 36, 36, 10);
+    rr(g, 18, 18, 36, 36, 10);
     g.fillStyle = "#4338CA";
     g.fill();
-    txt("S", 34, 40, "bold 20px " + F, "#FFFFFF", "center");
+    txt("S", 36, 42, "bold 20px " + F, "#FFFFFF", "center");
 
-    txt("Provisioning & Isolation Lock", 60, 31, "bold 15px " + F, INK);
-    txt("Security Kernel : Academic Data Protected", 60, 46, "500 10.5px " + F_BODY, "#4338CA");
+    txt("Provisioning & Isolation Lock", 62, 33, "bold 15px " + F, INK);
+    txt("Security Kernel : Academic Data Protected", 62, 48, "500 10.5px " + F_BODY, "#4338CA");
 
-    rr(g, 16, 62, 288, 92, 12);
+    rr(g, 18, 62, 284, 92, 12);
     g.fillStyle = BG2;
     g.fill();
 
-    txt("Faculty Account Provisioning", 28, 86, "bold 12.5px " + F_BODY, INK);
-    txt("18 Faculty Accounts Provisioned Across 11 Departments", 28, 102, "500 10px " + F_BODY, MU);
+    txt("Faculty Account Provisioning", 30, 86, "bold 12.5px " + F_BODY, INK);
+    txt("18 Faculty Accounts Provisioned Across 11 Departments", 30, 102, "500 10px " + F_BODY, MU);
 
-    rr(g, 28, 114, 160, 26, 6);
+    rr(g, 30, 114, 160, 26, 6);
     g.fillStyle = "#ECFDF5";
     g.fill();
-    txt("Academic Isolation: LOCKED", 108, 131, "bold 9.5px " + F_BODY, "#047857", "center");
+    txt("Academic Isolation: LOCKED", 110, 131, "bold 9.5px " + F_BODY, "#047857", "center");
 
-    txt("Admin Edit Rights: Disabled", 200, 131, "bold 9.5px " + F_BODY, "#BE123C");
+    txt("Admin Edit Rights: Disabled", 202, 131, "bold 9.5px " + F_BODY, "#BE123C");
 
-    rr(g, 16, 166, 288, 42, 8);
+    rr(g, 18, 166, 284, 42, 8);
     g.fillStyle = "#F1F5F9";
     g.fill();
-    txt("Security Guarantee: Admins cannot mutate grades or attendance.", 26, 191, "bold 9.5px " + F_BODY, "#334155");
+    txt("Security Guarantee: Admins cannot mutate grades or attendance.", 28, 191, "bold 9.5px " + F_BODY, "#334155");
   } else {
     // 7: Multi-Sheet Excel XML Export (Faculty & Admin)
-    rr(g, 16, 16, 36, 36, 10);
+    rr(g, 18, 18, 36, 36, 10);
     g.fillStyle = "#059669";
     g.fill();
-    txt("X", 34, 40, "bold 20px " + F, "#FFFFFF", "center");
+    txt("X", 36, 42, "bold 20px " + F, "#FFFFFF", "center");
 
-    txt("Official XML Class Record", 60, 31, "bold 15px " + F, INK);
-    txt("Microsoft Excel 2003 XML SpreadsheetML", 60, 46, "500 10.5px " + F_BODY, "#059669");
+    txt("Official XML Class Record", 62, 33, "bold 15px " + F, INK);
+    txt("Microsoft Excel 2003 XML SpreadsheetML", 62, 48, "500 10.5px " + F_BODY, "#059669");
 
     const sheets = [
       { name: "Sheet 1: Attendance Log", desc: "Daily P/L/E/A matrix & rates" },
@@ -502,17 +436,17 @@ const drawCardUI = (
     ];
     sheets.forEach((s, i) => {
       const sy = 62 + i * 32;
-      rr(g, 16, sy, 288, 26, 6);
+      rr(g, 18, sy, 284, 26, 6);
       g.fillStyle = BG2;
       g.fill();
-      txt(s.name, 26, sy + 17, "bold 10px " + F_BODY, "#047857");
+      txt(s.name, 28, sy + 17, "bold 10px " + F_BODY, "#047857");
       txt(s.desc, 180, sy + 17, "500 9.5px " + F_BODY, MU);
     });
 
-    rr(g, 16, 168, 288, 40, 8);
+    rr(g, 18, 168, 284, 40, 8);
     g.fillStyle = "#ECFDF5";
     g.fill();
-    txt("Registrar Submission Ready : 100% Offline Compatible", 26, 192, "bold 10px " + F_BODY, "#065F46");
+    txt("Registrar Submission Ready : 100% Offline Compatible", 28, 192, "bold 10px " + F_BODY, "#065F46");
   }
 
   g.restore();
@@ -566,13 +500,13 @@ export function LandingCameraRail() {
     };
   }, []);
 
-  // Three.js Camera-on-a-Rail Scene (Following sample.md architecture)
+  // Three.js Camera-on-a-Rail Scene
   useEffect(() => {
     if (isReducedMotion || !mountRef.current || !containerRef.current) return;
 
     const host = mountRef.current;
 
-    // Remove any previous canvas instances in host
+    // Clear any previous canvas instances in host
     while (host.firstChild) {
       host.removeChild(host.firstChild);
     }
@@ -582,9 +516,9 @@ export function LandingCameraRail() {
     // Background color and Fog in page color (#FAFAFA)
     const fogColor = new THREE.Color(0xfafafa);
     scene.background = fogColor;
-    scene.fog = new THREE.Fog(fogColor, 5, 22);
+    scene.fog = new THREE.Fog(fogColor, 5, 24);
 
-    // Renderer created without static canvas; appends its own fresh canvas
+    // Renderer created dynamically
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -607,9 +541,9 @@ export function LandingCameraRail() {
     renderer.domElement.style.height = "100%";
     host.appendChild(renderer.domElement);
 
-    // Camera
+    // Camera at FOV 38 for optimal framing of UI cards
     const camera = new THREE.PerspectiveCamera(
-      36,
+      38,
       initialW / initialH,
       0.1,
       140
@@ -671,8 +605,8 @@ export function LandingCameraRail() {
     const sCtx = shadowC.getContext("2d");
     if (sCtx) {
       const gr = sCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
-      gr.addColorStop(0, "rgba(124, 29, 38, 0.38)"); // system red/maroon shadow
-      gr.addColorStop(0.5, "rgba(0, 0, 0, 0.14)");
+      gr.addColorStop(0, "rgba(124, 29, 38, 0.35)"); // soft maroon shadow
+      gr.addColorStop(0.5, "rgba(0, 0, 0, 0.12)");
       gr.addColorStop(1, "rgba(0, 0, 0, 0)");
       sCtx.fillStyle = gr;
       sCtx.fillRect(0, 0, 128, 128);
@@ -690,15 +624,23 @@ export function LandingCameraRail() {
 
     const texturesToDispose: THREE.Texture[] = [dotTexture, shadowTex];
 
-    // Build the 8 card meshes
+    // Build the 8 card meshes with anisotropic filtering for crisp curved edges
+    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy
+      ? Math.min(renderer.capabilities.getMaxAnisotropy(), 8)
+      : 4;
+
     const cards = STEPS.map((step, i) => {
-      const cardC = mkCanvas(640, 448);
+      const cardC = mkCanvas(720, 504);
       const ctx = cardC.getContext("2d");
       if (ctx) {
-        drawCardUI(ctx, i, 640, 448);
+        drawCardUI(ctx, i, 720, 504);
       }
       const cTex = new THREE.CanvasTexture(cardC);
       cTex.colorSpace = THREE.SRGBColorSpace;
+      cTex.generateMipmaps = true;
+      cTex.minFilter = THREE.LinearMipmapLinearFilter;
+      cTex.magFilter = THREE.LinearFilter;
+      cTex.anisotropy = maxAnisotropy;
       texturesToDispose.push(cTex);
 
       curve.getPointAt(step.u, P);
@@ -714,7 +656,7 @@ export function LandingCameraRail() {
         })
       );
 
-      // Offset 1.15 units sideways along cross(tangent, up) alternating left and right
+      // Offset sideways alternating left and right
       m.position.set(
         P.x + Nn.x * step.side * 1.15,
         P.y + 0.1,
@@ -792,9 +734,9 @@ export function LandingCameraRail() {
       prog += (target - prog) * (1 - Math.exp(-dt * 5.5));
       const idx = prog * (N - 1);
 
-      // Animate text explanation steps on OPPOSITE side of card
+      // Animate short explanation texts on OPPOSITE side of card at the bottom
       for (let i = 0; i < N; i++) {
-        const o = 1 - sm(0.1, 0.5, Math.abs(idx - i));
+        const o = 1 - sm(0.12, 0.52, Math.abs(idx - i));
         const el = textRefs.current[i];
         if (el) {
           el.style.setProperty("--o", o.toFixed(3));
@@ -878,7 +820,7 @@ export function LandingCameraRail() {
             <Sparkles className="w-3.5 h-3.5" />
             AcademiaTrack System Tour
           </span>
-          <h2 className="text-3xl md:text-5xl font-bold font-righteous text-zinc-950 tracking-tight">
+          <h2 className="text-3xl md:text-5xl font-bold font-righteous text-zinc-950 tracking-[0.04em]">
             Explore System Architecture
           </h2>
           <p className="text-sm md:text-base text-zinc-600 mt-3">
@@ -892,53 +834,38 @@ export function LandingCameraRail() {
             <button
               key={step.id}
               onClick={() => setReducedStopIndex(idx)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
                 reducedStopIndex === idx
                   ? "bg-[#7C1D26] text-white shadow-sm"
                   : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
               }`}
             >
-              {step.stepNumber}: {step.title}
+              {step.stepNumber}
             </button>
           ))}
         </div>
 
         {/* Selected Step Card */}
         {activeStep && (
-          <div className="p-8 md:p-12 rounded-3xl bg-white border border-zinc-200/80 shadow-lg space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-100 pb-5">
-              <span className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#7C1D26] text-white shadow-xs">
-                {activeStep.role}
-              </span>
-              <span className="text-xs font-mono font-bold text-zinc-500">
+          <div className="p-8 md:p-12 rounded-3xl bg-white border border-zinc-200/80 shadow-lg space-y-5">
+            <div className="flex items-center justify-between border-b border-zinc-100 pb-4">
+              <span className="font-mono text-xs font-bold tracking-[0.14em] uppercase text-[#7C1D26]">
                 {activeStep.stepNumber}
               </span>
+              <span className="text-xs text-zinc-400 font-mono">
+                Stop {reducedStopIndex + 1} of {STEPS.length}
+              </span>
             </div>
 
-            <div>
-              <h3 className="text-2xl md:text-3xl font-bold font-righteous text-zinc-950">
-                {activeStep.title}
-              </h3>
-              <p className="text-sm md:text-base text-zinc-600 mt-2 leading-relaxed">
-                {activeStep.summary}
-              </p>
-            </div>
+            <h3 className="text-2xl md:text-3xl font-bold font-righteous text-zinc-950 tracking-[0.04em]">
+              {activeStep.title}
+            </h3>
 
-            <div className="p-5 rounded-2xl bg-zinc-50 border border-zinc-100 space-y-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500">
-                Core System Deliverables
-              </h4>
-              <ul className="space-y-2">
-                {activeStep.highlights.map((h, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-xs md:text-sm text-zinc-700">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#7C1D26] shrink-0 mt-2" />
-                    <span>{h}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <p className="text-sm md:text-base text-zinc-600 leading-relaxed max-w-xl">
+              {activeStep.subtitle}
+            </p>
 
-            <div className="flex items-center justify-between pt-4">
+            <div className="flex items-center justify-between pt-6 border-t border-zinc-100">
               <button
                 onClick={() =>
                   setReducedStopIndex((prev) =>
@@ -948,12 +875,8 @@ export function LandingCameraRail() {
                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
-                Previous Stop
+                Previous
               </button>
-
-              <span className="text-xs text-zinc-400 font-mono">
-                Stop {reducedStopIndex + 1} of {STEPS.length}
-              </span>
 
               <button
                 onClick={() =>
@@ -963,7 +886,7 @@ export function LandingCameraRail() {
                 }
                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C1D26] text-white text-xs font-bold hover:bg-[#5E141B] transition cursor-pointer"
               >
-                Next Stop
+                Next
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
@@ -987,27 +910,7 @@ export function LandingCameraRail() {
           className="absolute inset-0 w-full h-full pointer-events-none"
         />
 
-        {/* Hero Overlay at Start of Rail */}
-        <div
-          className="pointer-events-none absolute top-20 left-0 right-0 z-20 flex flex-col items-center text-center px-4 transition-opacity duration-300"
-          style={{
-            opacity: Math.max(0, 1 - scrollProgress * 7.5),
-            transform: `translateY(-${scrollProgress * 40}px)`,
-          }}
-        >
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#7C1D26]/10 text-[#7C1D26] text-[11px] font-bold uppercase tracking-wider mb-3">
-            <Sparkles className="w-3.5 h-3.5" />
-            Camera-on-a-Rail Architecture Tour
-          </span>
-          <h1 className="text-3xl sm:text-5xl md:text-6xl font-black font-righteous text-zinc-950 tracking-tight leading-[1.08]">
-            Digitize Your Academic Realm
-          </h1>
-          <p className="text-xs sm:text-sm md:text-base text-zinc-600 mt-3 max-w-xl leading-relaxed">
-            Scroll down to follow the rail past real-time roll-call, categorized grading, student clearance, and institutional policy enforcement.
-          </p>
-        </div>
-
-        {/* Animated Feature Explanations on OPPOSITE side of each 3D Card */}
+        {/* Short & Simple Explanation Texts at the Bottom on OPPOSITE side of each 3D Card (No Card Wrapper) */}
         <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
           {STEPS.map((step, idx) => (
             <div
@@ -1015,45 +918,47 @@ export function LandingCameraRail() {
               ref={(el) => {
                 textRefs.current[idx] = el;
               }}
-              className={`tx absolute top-1/2 -translate-y-1/2 w-full max-w-[88vw] sm:max-w-md md:max-w-lg transition-transform duration-75 pointer-events-auto ${
+              className={`tx absolute bottom-[8%] sm:bottom-[10%] md:bottom-[12%] w-full max-w-[85vw] sm:max-w-md md:max-w-lg transition-transform duration-75 pointer-events-none ${
                 step.side === -1
-                  ? "right-[5%] md:right-[9%]" // 3D Card is on Left -> Text is on Right
-                  : "left-[5%] md:left-[9%]"  // 3D Card is on Right -> Text is on Left
+                  ? "right-[6%] md:right-[10%]" // 3D Card is on Left -> Text is on Bottom Right
+                  : "left-[6%] md:left-[10%]"  // 3D Card is on Right -> Text is on Bottom Left
               }`}
               style={{
                 opacity: "var(--o, 0)",
-                transform: "translate3d(0, calc(-50% + var(--y, 0px)), 0)",
+                transform: "translate3d(0, var(--y, 0px), 0)",
               }}
             >
-              <div className="panel p-6 sm:p-7 rounded-3xl bg-white/94 backdrop-blur-md border border-zinc-200/90 shadow-xl space-y-3">
-                <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5">
-                  <span className="px-2.5 py-1 rounded-md bg-[#7C1D26] text-white text-[10px] font-bold tracking-wider uppercase font-mono">
-                    {step.role}
-                  </span>
-                  <span className="text-[11px] font-mono text-[#7C1D26] font-bold">
-                    {step.stepNumber}
-                  </span>
-                </div>
+              {/* Clean Typography Directly on Canvas (Matching Reference Image Style) */}
+              <div className="space-y-2">
+                <p
+                  className="font-mono text-[11px] sm:text-xs font-bold tracking-[0.14em] uppercase text-[#7C1D26]"
+                  style={{
+                    textShadow:
+                      "0 0 14px rgba(255,255,255,0.95), 0 0 4px rgba(255,255,255,0.9)",
+                  }}
+                >
+                  {step.stepNumber}
+                </p>
 
-                <h3 className="text-xl sm:text-2xl md:text-3xl font-bold font-righteous text-zinc-950 tracking-tight leading-tight">
+                <h3
+                  className="text-2xl sm:text-3xl md:text-4xl font-bold font-righteous text-zinc-950 tracking-[0.04em] leading-[1.08]"
+                  style={{
+                    textShadow:
+                      "0 0 16px rgba(255,255,255,0.95), 0 0 4px rgba(255,255,255,0.9)",
+                  }}
+                >
                   {step.title}
                 </h3>
 
-                <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
-                  {step.summary}
+                <p
+                  className="text-xs sm:text-sm md:text-base text-zinc-600 font-medium leading-relaxed max-w-md"
+                  style={{
+                    textShadow:
+                      "0 0 14px rgba(255,255,255,0.95), 0 0 4px rgba(255,255,255,0.9)",
+                  }}
+                >
+                  {step.subtitle}
                 </p>
-
-                <div className="pt-2 border-t border-zinc-100/80 space-y-1.5">
-                  {step.highlights.map((h, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center gap-2 text-xs text-zinc-700 font-medium"
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#7C1D26] shrink-0" />
-                      <span>{h}</span>
-                    </div>
-                  ))}
-                </div>
               </div>
             </div>
           ))}
@@ -1087,9 +992,9 @@ export function LandingCameraRail() {
         <div
           className="absolute bottom-6 right-6 z-30 transition-all duration-300"
           style={{
-            opacity: scrollProgress > 0.08 ? 1 : 0,
-            pointerEvents: scrollProgress > 0.08 ? "auto" : "none",
-            transform: `scale(${scrollProgress > 0.08 ? 1 : 0.8})`,
+            opacity: scrollProgress > 0.05 ? 1 : 0,
+            pointerEvents: scrollProgress > 0.05 ? "auto" : "none",
+            transform: `scale(${scrollProgress > 0.05 ? 1 : 0.8})`,
           }}
         >
           <button

@@ -147,7 +147,7 @@ export function LandingPage() {
                 <GraduationCap className="w-5 h-5 stroke-[2.2]" />
               </div>
               <div className="min-w-0">
-                <span className="font-bold text-zinc-950 tracking-tight text-base truncate block leading-none font-righteous">
+                <span className="font-bold text-zinc-950 tracking-[0.06em] text-base truncate block leading-none font-righteous">
                   AcademiaTrack
                 </span>
                 <span className="hidden sm:block text-[11px] text-zinc-500 truncate">
@@ -225,7 +225,7 @@ export function LandingPage() {
                   <GraduationCap className="w-6 h-6 stroke-[2.2]" />
                 </div>
                 <div>
-                  <span className="font-bold text-white tracking-tight text-xl block leading-none font-righteous">
+                  <span className="font-bold text-white tracking-[0.06em] text-xl block leading-none font-righteous">
                     AcademiaTrack
                   </span>
                   <span className="text-[10px] text-white/70 tracking-widest uppercase font-semibold">
@@ -242,7 +242,7 @@ export function LandingPage() {
             {/* Right side: Ready to start CTA + Big Get Started Button (6 Cols) */}
             <div className="lg:col-span-6 flex flex-col justify-center space-y-4 lg:pl-4">
               <div>
-                <h2 className="text-3xl sm:text-4xl md:text-5xl font-black font-righteous text-white tracking-tight leading-[1.08]">
+                <h2 className="text-3xl sm:text-4xl md:text-5xl font-black font-righteous text-white tracking-[0.05em] leading-[1.12]">
                   Ready to start your
                   <br />
                   academic term?

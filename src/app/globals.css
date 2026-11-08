@@ -123,6 +123,7 @@ body {
 
 .font-righteous {
   font-family: var(--font-righteous), "Righteous", cursive, sans-serif;
+  letter-spacing: 0.04em;
 }
 
 /* Glassmorphism Surface Tokens */
