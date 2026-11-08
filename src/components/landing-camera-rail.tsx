@@ -522,9 +522,9 @@ export function LandingCameraRail() {
 
     const scene = new THREE.Scene();
 
-    // Background color and Fog in page color (#FAFAFA)
+    // Transparent background allowing 3D point terrain to show through
+    scene.background = null;
     const fogColor = new THREE.Color(0xfafafa);
-    scene.background = fogColor;
     scene.fog = new THREE.Fog(fogColor, 5, 24);
 
     // Renderer created dynamically
@@ -747,11 +747,18 @@ export function LandingCameraRail() {
 
       // Animate short explanation texts on OPPOSITE side of card at the bottom
       for (let i = 0; i < N; i++) {
-        let o = 1 - sm(0.12, 0.52, Math.abs(idx - i));
-        // Suppress step 0 explanation text in hero section / rail entry until user scrolls
-        if (i === 0 && prog < 0.05) {
-          o = Math.max(0, (prog - 0.01) / 0.04) * o;
+        let o = 0;
+        if (i === 0) {
+          // Card 0: shows directly after scrolling a bit, stays solid while Card 0 is in view,
+          // then smoothly fades out only when transitioning towards Card 1
+          const enter = clamp01((prog - 0.005) / 0.015);
+          const leave = 1 - sm(0.65, 1.05, idx);
+          o = enter * leave;
+        } else {
+          // Cards 1-7: generous visibility window centered on each card
+          o = 1 - sm(0.35, 0.85, Math.abs(idx - i));
         }
+
         const el = textRefs.current[i];
         if (el) {
           el.style.setProperty("--o", o.toFixed(3));

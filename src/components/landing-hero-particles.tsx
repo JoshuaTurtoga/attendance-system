@@ -135,9 +135,9 @@ export function LandingHeroParticles() {
       return { pts, geo, pos, col, siz, alp, mat, n };
     };
 
-    const W = 1200;
-    const H = 360;
-    const N = 12000;
+    const W = 1600;
+    const H = 400;
+    const N = 16000;
     const P = mkPts(N, { size: 0.046, near: 4, far: 14, fade: 0.25, core: 0.45 });
 
     const cv = document.createElement("canvas");
@@ -158,7 +158,7 @@ export function LandingHeroParticles() {
     const OY = new Float32Array(N);
     const VX = new Float32Array(N);
     const VY = new Float32Array(N);
-    const UNIT = 0.0094; // canvas px -> world units
+    const UNIT = 0.0098; // canvas px -> world units
 
     const buildTextTargets = () => {
       if (!g) return;
@@ -167,12 +167,12 @@ export function LandingHeroParticles() {
       g.textAlign = "center";
       g.textBaseline = "middle";
 
-      // 2 lines in Righteous display font with huge scale
+      // 2 lines in Righteous display font spanning across the entire section
       const fontName = "Righteous, -apple-system, sans-serif";
-      g.font = `bold 106px ${fontName}`;
-      g.fillText("DIGITALIZE YOUR", W / 2, 115);
-      g.font = `bold 106px ${fontName}`;
-      g.fillText("ACADEMIC REALM", W / 2, 245);
+      g.font = `bold 144px ${fontName}`;
+      g.fillText("DIGITALIZE YOUR", W / 2, 130);
+      g.font = `bold 144px ${fontName}`;
+      g.fillText("ACADEMIC REALM", W / 2, 280);
 
       const imgData = g.getImageData(0, 0, W, H).data;
       const c: number[] = [];
@@ -189,9 +189,9 @@ export function LandingHeroParticles() {
       for (let i = 0; i < N; i++) {
         const k = ((i * 7919) % cnt) * 2;
         TX[i] = (c[k] + rnd() * 2 - 1 - W / 2) * UNIT;
-        TY[i] = -(c[k + 1] + rnd() * 2 - 1 - H / 2) * UNIT + 0.15;
+        TY[i] = -(c[k + 1] + rnd() * 2 - 1 - H / 2) * UNIT + 0.12;
         TZ[i] = (rnd() - 0.5) * 0.12;
-        D[i] = 0.45 * rnd() + (0.3 * (TX[i] + 4.5)) / 9.0;
+        D[i] = 0.45 * rnd() + (0.3 * (TX[i] + 5.5)) / 11.0;
       }
     };
 
@@ -231,15 +231,14 @@ export function LandingHeroParticles() {
     const size = () => {
       if (!host || !renderer) return;
       const w = host.clientWidth || window.innerWidth || 1;
-      const h = host.clientHeight || 460;
+      const h = host.clientHeight || 380;
       renderer.setSize(w, h, false);
       const aspect = w / h;
       camera.aspect = aspect;
-      if (aspect < 1.85) {
-        camera.position.z = 7.8 + (1.85 - aspect) * 3.4;
-      } else {
-        camera.position.z = 7.8;
-      }
+      // Position camera Z so huge font covers the entire section width
+      const halfFovRad = (camera.fov * Math.PI) / 360;
+      const reqZ = 7.8 / (Math.tan(halfFovRad) * Math.max(0.75, aspect));
+      camera.position.z = Math.max(6.8, reqZ);
       camera.updateProjectionMatrix();
       const sc = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
       P.mat.uniforms.uScale.value = sc;
@@ -373,11 +372,11 @@ export function LandingHeroParticles() {
 
   if (isReducedMotion) {
     return (
-      <section className="relative w-full max-w-6xl mx-auto px-4 md:px-8 pt-12 pb-6 flex flex-col items-center text-center bg-[#FAFAFA]">
-        <h1 className="text-5xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl font-black font-righteous text-zinc-950 tracking-[0.04em] leading-[1.02] max-w-5xl">
+      <section className="relative w-full max-w-7xl mx-auto px-4 md:px-8 pt-8 pb-4 flex flex-col items-center text-center">
+        <h1 className="text-5xl sm:text-7xl md:text-8xl lg:text-9xl xl:text-[9.5rem] font-black font-righteous text-zinc-950 tracking-[0.03em] leading-[0.96] w-full text-center">
           DIGITALIZE YOUR ACADEMIC REALM
         </h1>
-        <p className="text-sm sm:text-base md:text-lg text-zinc-600 mt-3 max-w-2xl leading-relaxed font-medium">
+        <p className="text-sm sm:text-base md:text-lg text-zinc-600 mt-2 max-w-2xl leading-relaxed font-medium">
           Unified class records, rapid roll-call, categorized grading, and automated FDA compliance.
         </p>
       </section>
@@ -385,14 +384,14 @@ export function LandingHeroParticles() {
   }
 
   return (
-    <section className="relative w-full flex flex-col items-center pt-8 sm:pt-12 pb-4 sm:pb-6 px-4 overflow-hidden select-none bg-[#FAFAFA]">
-      {/* Huge Interactive 3D Particle Text Canvas Host */}
-      <div className="relative w-full max-w-6xl h-[320px] sm:h-[380px] md:h-[440px] flex items-center justify-center cursor-grab active:cursor-grabbing">
+    <section className="relative w-full flex flex-col items-center pt-6 sm:pt-8 pb-3 px-4 overflow-hidden select-none">
+      {/* Huge Interactive 3D Particle Text Canvas Host covering entire section width */}
+      <div className="relative w-full h-[280px] sm:h-[330px] md:h-[380px] flex items-center justify-center cursor-grab active:cursor-grabbing">
         <div ref={mountRef} className="absolute inset-0 w-full h-full" />
       </div>
 
-      {/* Concise Subtitle with Only Small Gap Directly Under Title */}
-      <div className="z-10 flex flex-col items-center text-center mt-1 sm:mt-2 max-w-2xl px-4">
+      {/* Concise Subtitle Close Below Title with Minimal Gap */}
+      <div className="z-10 flex flex-col items-center text-center -mt-3 sm:-mt-2 max-w-2xl px-4">
         <p className="text-sm sm:text-base md:text-lg text-zinc-600 font-medium leading-relaxed">
           Unified class records, rapid roll-call, categorized grading, and automated FDA compliance.
         </p>

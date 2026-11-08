@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { GraduationCap, ArrowRight } from "lucide-react";
+import { LandingTerrainBackground } from "./landing-terrain-background";
 import { LandingHeroParticles } from "./landing-hero-particles";
 import { LandingCameraRail } from "./landing-camera-rail";
 
@@ -123,6 +124,19 @@ export function LandingPage() {
           marginBottom: isReducedMotion ? 0 : `${footerHeight}px`,
         }}
       >
+        {/* ========================================================
+            3D POINT TERRAIN BACKGROUND (SAMPLE3.md)
+            Covers entire landing page content, excluding footer
+            ======================================================== */}
+        <div
+          className="absolute inset-0 pointer-events-none overflow-hidden rounded-b-[36px] md:rounded-b-[48px] -z-10"
+          aria-hidden="true"
+        >
+          <div className="sticky top-0 h-screen w-full">
+            <LandingTerrainBackground />
+          </div>
+        </div>
+
         {/* 1px Sentinel at 16px from top */}
         <div
           ref={headerSentinelRef}

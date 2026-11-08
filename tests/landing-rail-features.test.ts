@@ -13,11 +13,21 @@ describe("Landing Camera Rail Specification", () => {
     assert.strictEqual(content.includes("\u2013"), false, "Must not contain en dash (\\u2013)");
     assert.ok(content.includes("DIGITALIZE YOUR"), "Must sample DIGITALIZE YOUR text targets");
     assert.ok(content.includes("ACADEMIC REALM"), "Must sample ACADEMIC REALM text targets");
-    assert.ok(content.includes("106px"), "Must use huge font size for particle targets");
-    assert.ok(content.includes("N = 12000"), "Must use high particle density for huge lettering");
+    assert.ok(content.includes("144px"), "Must use huge font size for particle targets");
+    assert.ok(content.includes("N = 16000"), "Must use high particle density for huge lettering");
   });
 
-  it("Landing camera rail component applies rounded-b curtain border radius", () => {
+  it("Landing terrain background component exists and avoids em dashes", () => {
+    const terrainFilePath = path.join(process.cwd(), "src/components/landing-terrain-background.tsx");
+    assert.ok(fs.existsSync(terrainFilePath), "landing-terrain-background.tsx must exist");
+
+    const content = fs.readFileSync(terrainFilePath, "utf8");
+    assert.strictEqual(content.includes("\u2014"), false, "Must not contain em dash (\\u2014)");
+    assert.strictEqual(content.includes("\u2013"), false, "Must not contain en dash (\\u2013)");
+    assert.ok(content.includes("SimplexNoise"), "Must use SimplexNoise for point terrain");
+  });
+
+  it("Landing camera rail component applies rounded-b curtain border radius and card 0 persistence", () => {
     const railFilePath = path.join(process.cwd(), "src/components/landing-camera-rail.tsx");
     assert.ok(fs.existsSync(railFilePath), "landing-camera-rail.tsx must exist");
 
@@ -29,8 +39,8 @@ describe("Landing Camera Rail Specification", () => {
       "Must apply rounded-b curtain radius to sticky host and container"
     );
     assert.ok(
-      content.includes("prog < 0.05"),
-      "Must suppress step 0 explanation text at start / hero section"
+      content.includes("prog - 0.005"),
+      "Must show step 0 explanation quickly after scrolling a bit"
     );
   });
 
@@ -43,11 +53,13 @@ describe("Landing Camera Rail Specification", () => {
     assert.strictEqual(content.includes("\u2013"), false, "Must not contain en dash (\\u2013)");
   });
 
-  it("Landing page imports and mounts LandingHeroParticles and LandingCameraRail inside main", () => {
+  it("Landing page imports and mounts LandingTerrainBackground, LandingHeroParticles and LandingCameraRail inside main", () => {
     const pageContent = fs.readFileSync(
       path.join(process.cwd(), "src/components/landing-page.tsx"),
       "utf8"
     );
+    assert.ok(pageContent.includes("LandingTerrainBackground"), "Must import LandingTerrainBackground");
+    assert.ok(pageContent.includes("<LandingTerrainBackground />"), "Must render <LandingTerrainBackground />");
     assert.ok(pageContent.includes("LandingHeroParticles"), "Must import LandingHeroParticles");
     assert.ok(pageContent.includes("<LandingHeroParticles />"), "Must render <LandingHeroParticles />");
     assert.ok(pageContent.includes("LandingCameraRail"), "Must import and include LandingCameraRail");
