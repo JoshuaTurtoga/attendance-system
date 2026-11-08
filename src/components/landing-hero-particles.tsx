@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
-import { ArrowDown, Sparkles } from "lucide-react";
 
 /* =========================================================================
    REDUCED MOTION HELPER
@@ -136,10 +135,10 @@ export function LandingHeroParticles() {
       return { pts, geo, pos, col, siz, alp, mat, n };
     };
 
-    const W = 840;
-    const H = 260;
-    const N = 8200;
-    const P = mkPts(N, { size: 0.038, near: 4, far: 14, fade: 0.25, core: 0.45 });
+    const W = 1200;
+    const H = 360;
+    const N = 12000;
+    const P = mkPts(N, { size: 0.046, near: 4, far: 14, fade: 0.25, core: 0.45 });
 
     const cv = document.createElement("canvas");
     cv.width = W;
@@ -159,7 +158,7 @@ export function LandingHeroParticles() {
     const OY = new Float32Array(N);
     const VX = new Float32Array(N);
     const VY = new Float32Array(N);
-    const UNIT = 0.0092; // canvas px -> world units
+    const UNIT = 0.0094; // canvas px -> world units
 
     const buildTextTargets = () => {
       if (!g) return;
@@ -168,12 +167,12 @@ export function LandingHeroParticles() {
       g.textAlign = "center";
       g.textBaseline = "middle";
 
-      // 2 lines in Righteous display font
+      // 2 lines in Righteous display font with huge scale
       const fontName = "Righteous, -apple-system, sans-serif";
-      g.font = `bold 64px ${fontName}`;
-      g.fillText("DIGITALIZE YOUR", W / 2, 78);
-      g.font = `bold 68px ${fontName}`;
-      g.fillText("ACADEMIC REALM", W / 2, 168);
+      g.font = `bold 106px ${fontName}`;
+      g.fillText("DIGITALIZE YOUR", W / 2, 115);
+      g.font = `bold 106px ${fontName}`;
+      g.fillText("ACADEMIC REALM", W / 2, 245);
 
       const imgData = g.getImageData(0, 0, W, H).data;
       const c: number[] = [];
@@ -190,9 +189,9 @@ export function LandingHeroParticles() {
       for (let i = 0; i < N; i++) {
         const k = ((i * 7919) % cnt) * 2;
         TX[i] = (c[k] + rnd() * 2 - 1 - W / 2) * UNIT;
-        TY[i] = -(c[k + 1] + rnd() * 2 - 1 - H / 2) * UNIT + 0.2;
+        TY[i] = -(c[k + 1] + rnd() * 2 - 1 - H / 2) * UNIT + 0.15;
         TZ[i] = (rnd() - 0.5) * 0.12;
-        D[i] = 0.45 * rnd() + (0.3 * (TX[i] + 3.2)) / 6.4;
+        D[i] = 0.45 * rnd() + (0.3 * (TX[i] + 4.5)) / 9.0;
       }
     };
 
@@ -232,9 +231,15 @@ export function LandingHeroParticles() {
     const size = () => {
       if (!host || !renderer) return;
       const w = host.clientWidth || window.innerWidth || 1;
-      const h = host.clientHeight || 560;
+      const h = host.clientHeight || 460;
       renderer.setSize(w, h, false);
-      camera.aspect = w / h;
+      const aspect = w / h;
+      camera.aspect = aspect;
+      if (aspect < 1.85) {
+        camera.position.z = 7.8 + (1.85 - aspect) * 3.4;
+      } else {
+        camera.position.z = 7.8;
+      }
       camera.updateProjectionMatrix();
       const sc = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
       P.mat.uniforms.uScale.value = sc;
@@ -368,15 +373,11 @@ export function LandingHeroParticles() {
 
   if (isReducedMotion) {
     return (
-      <section className="relative w-full max-w-5xl mx-auto px-4 md:px-8 pt-16 pb-12 flex flex-col items-center text-center">
-        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#7C1D26]/10 text-[#7C1D26] text-xs font-bold uppercase tracking-wider mb-5">
-          <Sparkles className="w-3.5 h-3.5" />
-          University Academic Operating System
-        </span>
-        <h1 className="text-4xl sm:text-5xl md:text-6xl font-black font-righteous text-zinc-950 tracking-[0.04em] leading-[1.08] max-w-3xl">
+      <section className="relative w-full max-w-6xl mx-auto px-4 md:px-8 pt-12 pb-6 flex flex-col items-center text-center bg-[#FAFAFA]">
+        <h1 className="text-5xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl font-black font-righteous text-zinc-950 tracking-[0.04em] leading-[1.02] max-w-5xl">
           DIGITALIZE YOUR ACADEMIC REALM
         </h1>
-        <p className="text-sm sm:text-base text-zinc-600 mt-4 max-w-xl leading-relaxed font-medium">
+        <p className="text-sm sm:text-base md:text-lg text-zinc-600 mt-3 max-w-2xl leading-relaxed font-medium">
           Unified class records, rapid roll-call, categorized grading, and automated FDA compliance.
         </p>
       </section>
@@ -384,30 +385,17 @@ export function LandingHeroParticles() {
   }
 
   return (
-    <section className="relative w-full min-h-[580px] md:min-h-[640px] flex flex-col items-center justify-between pt-8 pb-10 px-4 overflow-hidden select-none">
-      {/* Top Eyebrow Tag */}
-      <div className="z-10 flex flex-col items-center text-center pt-2">
-        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#7C1D26]/10 text-[#7C1D26] text-[11px] font-bold uppercase tracking-wider">
-          <Sparkles className="w-3.5 h-3.5" />
-          University Academic Platform
-        </span>
-      </div>
-
-      {/* Interactive 3D Particle Text Canvas Host */}
-      <div className="relative w-full max-w-5xl h-[340px] sm:h-[380px] md:h-[420px] flex items-center justify-center my-auto cursor-grab active:cursor-grabbing">
+    <section className="relative w-full flex flex-col items-center pt-8 sm:pt-12 pb-4 sm:pb-6 px-4 overflow-hidden select-none bg-[#FAFAFA]">
+      {/* Huge Interactive 3D Particle Text Canvas Host */}
+      <div className="relative w-full max-w-6xl h-[320px] sm:h-[380px] md:h-[440px] flex items-center justify-center cursor-grab active:cursor-grabbing">
         <div ref={mountRef} className="absolute inset-0 w-full h-full" />
       </div>
 
-      {/* Concise Subtitle & Downward Scroll Indicator */}
-      <div className="z-10 flex flex-col items-center text-center space-y-4 max-w-xl px-4">
-        <p className="text-xs sm:text-sm md:text-base text-zinc-600 font-medium leading-relaxed">
+      {/* Concise Subtitle with Only Small Gap Directly Under Title */}
+      <div className="z-10 flex flex-col items-center text-center mt-1 sm:mt-2 max-w-2xl px-4">
+        <p className="text-sm sm:text-base md:text-lg text-zinc-600 font-medium leading-relaxed">
           Unified class records, rapid roll-call, categorized grading, and automated FDA compliance.
         </p>
-
-        <div className="flex items-center gap-2 text-xs font-bold font-mono tracking-wider uppercase text-[#7C1D26] animate-pulse pt-1">
-          <span>Scroll to explore the rail</span>
-          <ArrowDown className="w-3.5 h-3.5" />
-        </div>
       </div>
     </section>
   );

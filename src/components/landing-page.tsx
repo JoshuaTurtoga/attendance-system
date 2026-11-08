@@ -118,7 +118,7 @@ export function LandingPage() {
           CURTAIN MAIN: Lifts upward on scroll to reveal footer
           ======================================================== */}
       <main
-        className="relative z-10 w-full bg-[#FAFAFA] flex flex-col rounded-b-[28px] md:rounded-b-[44px] shadow-[0_28px_65px_-15px_rgba(0,0,0,0.5)] transition-[margin] duration-150 ease-out"
+        className="relative z-10 w-full bg-[#FAFAFA] flex flex-col rounded-b-[36px] md:rounded-b-[48px] shadow-[0_32px_75px_-15px_rgba(0,0,0,0.55)] border-b border-zinc-200/40"
         style={{
           marginBottom: isReducedMotion ? 0 : `${footerHeight}px`,
         }}

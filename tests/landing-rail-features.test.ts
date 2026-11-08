@@ -13,15 +13,21 @@ describe("Landing Camera Rail Specification", () => {
     assert.strictEqual(content.includes("\u2013"), false, "Must not contain en dash (\\u2013)");
     assert.ok(content.includes("DIGITALIZE YOUR"), "Must sample DIGITALIZE YOUR text targets");
     assert.ok(content.includes("ACADEMIC REALM"), "Must sample ACADEMIC REALM text targets");
+    assert.ok(content.includes("106px"), "Must use huge font size for particle targets");
+    assert.ok(content.includes("N = 12000"), "Must use high particle density for huge lettering");
   });
 
-  it("Landing camera rail component source exists and avoids em dashes", () => {
+  it("Landing camera rail component applies rounded-b curtain border radius", () => {
     const railFilePath = path.join(process.cwd(), "src/components/landing-camera-rail.tsx");
     assert.ok(fs.existsSync(railFilePath), "landing-camera-rail.tsx must exist");
 
     const content = fs.readFileSync(railFilePath, "utf8");
     assert.strictEqual(content.includes("\u2014"), false, "Must not contain em dash (\\u2014)");
     assert.strictEqual(content.includes("\u2013"), false, "Must not contain en dash (\\u2013)");
+    assert.ok(
+      content.includes("rounded-b-[36px] md:rounded-b-[48px]"),
+      "Must apply rounded-b curtain radius to sticky host and container"
+    );
     assert.ok(
       content.includes("prog < 0.05"),
       "Must suppress step 0 explanation text at start / hero section"

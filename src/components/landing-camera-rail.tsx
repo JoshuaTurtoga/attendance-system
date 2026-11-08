@@ -548,6 +548,7 @@ export function LandingCameraRail() {
     renderer.domElement.style.display = "block";
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
+    renderer.domElement.style.borderRadius = "0 0 48px 48px";
     host.appendChild(renderer.domElement);
 
     // Camera at FOV 38 for optimal framing of UI cards
@@ -828,7 +829,7 @@ export function LandingCameraRail() {
   if (isReducedMotion) {
     const activeStep = STEPS[reducedStopIndex];
     return (
-      <section className="w-full max-w-5xl mx-auto px-4 md:px-8 py-12 md:py-20">
+      <section className="w-full max-w-5xl mx-auto px-4 md:px-8 py-12 md:py-20 rounded-b-[36px] md:rounded-b-[48px]">
         <div className="text-center max-w-2xl mx-auto mb-10">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C1D26]/10 text-[#7C1D26] text-xs font-bold uppercase tracking-wider mb-4">
             <Sparkles className="w-3.5 h-3.5" />
@@ -914,14 +915,14 @@ export function LandingCameraRail() {
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-[520vh] bg-[#FAFAFA]"
+      className="relative w-full h-[520vh] bg-transparent rounded-b-[36px] md:rounded-b-[48px]"
       aria-label="Interactive 3D Camera on a Rail Feature Showcase"
     >
       {/* Sticky 3D WebGL Canvas Host */}
-      <div className="sticky top-0 h-screen w-full overflow-hidden">
+      <div className="sticky top-0 h-screen w-full overflow-hidden rounded-b-[36px] md:rounded-b-[48px]">
         <div
           ref={mountRef}
-          className="absolute inset-0 w-full h-full pointer-events-none"
+          className="absolute inset-0 w-full h-full pointer-events-none rounded-b-[36px] md:rounded-b-[48px] overflow-hidden"
         />
 
         {/* Short & Simple Explanation Texts at the Bottom on OPPOSITE side of each 3D Card (No Card Wrapper) */}
