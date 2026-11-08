@@ -130,13 +130,13 @@ export function LandingTerrainBackground() {
       const mat = keep(
         new THREE.ShaderMaterial({
           uniforms: {
-            uSize: { value: o.size || 0.048 },
+            uSize: { value: o.size || 0.056 },
             uScale: { value: 300 },
             uNear: { value: o.near || 4 },
             uFar: { value: o.far || 18 },
-            uFade: { value: o.fade || 0.8 },
-            uCore: { value: o.core === undefined ? 0.45 : o.core },
-            uGain: { value: o.gain || 0.28 }, // Subtle gain for gentle low contrast
+            uFade: { value: o.fade || 0.75 },
+            uCore: { value: o.core === undefined ? 0.35 : o.core },
+            uGain: { value: o.gain || 0.75 }, // Balanced gain for clear, pleasant visibility
           },
           vertexShader: VS,
           fragmentShader: FS,
@@ -157,7 +157,7 @@ export function LandingTerrainBackground() {
     const GX = 104;
     const GZ = 70;
     const N = GX * GZ;
-    const P = mkPts(N, { size: 0.05, near: 4.5, far: 19, fade: 0.85, core: 0.4, gain: 0.28 });
+    const P = mkPts(N, { size: 0.058, near: 4.5, far: 19, fade: 0.75, core: 0.35, gain: 0.75 });
 
     const size = () => {
       if (!host || !renderer) return;
@@ -183,10 +183,10 @@ export function LandingTerrainBackground() {
       }
     }
 
-    // Soft institutional red palette (Low contrast, non-distracting)
-    const pale = rgb(0xfce8eb); // Soft blush mist
-    const mid = rgb(0xd48792);  // Gentle muted garnet
-    const deep = rgb(0x8f2631); // Soft academic maroon
+    // Institutional red palette (Clearly visible, elegant, non-distracting)
+    const pale = rgb(0xf0abb4); // Soft rose
+    const mid = rgb(0xc13b49);  // Vibrant garnet
+    const deep = rgb(0x7c1d26); // Deep academic maroon
 
     let bx = 0;
     let bz = -1.5;
@@ -277,8 +277,8 @@ export function LandingTerrainBackground() {
         ca[i3] = c[0];
         ca[i3 + 1] = c[1];
         ca[i3 + 2] = c[2];
-        sa[i] = 0.75 + tt * 0.9;
-        aa[i] = 0.14 + tt * 0.18; // Soft non-intrusive alpha
+        sa[i] = 0.8 + tt * 1.0;
+        aa[i] = 0.22 + tt * 0.36; // Clearly visible without overpowering foreground elements
       }
 
       P.pos.needsUpdate = true;
@@ -314,7 +314,7 @@ export function LandingTerrainBackground() {
   return (
     <div
       ref={mountRef}
-      className="absolute inset-0 w-full h-full pointer-events-none opacity-60"
+      className="absolute inset-0 w-full h-full pointer-events-none"
       aria-hidden="true"
     />
   );

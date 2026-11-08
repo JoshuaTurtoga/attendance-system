@@ -132,7 +132,7 @@ export function LandingPage() {
           className="absolute inset-0 pointer-events-none overflow-hidden rounded-b-[36px] md:rounded-b-[48px] -z-10"
           aria-hidden="true"
         >
-          <div className="sticky top-0 h-screen w-full">
+          <div className="fixed inset-0 pointer-events-none">
             <LandingTerrainBackground />
           </div>
         </div>
