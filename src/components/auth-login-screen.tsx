@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/features/auth/auth-context";
 import { AuthShell, AuthField, AuthErrorBanner } from "./auth-shell";
@@ -34,6 +34,26 @@ export function AuthLoginScreen() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+
+  // Load saved credentials on mount if user previously selected "Keep me signed in"
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        const savedEmail = localStorage.getItem("acad_keep_email");
+        const keepPref = localStorage.getItem("acad_keep_signed_in");
+        if (savedEmail) {
+          setEmail(savedEmail);
+        }
+        if (keepPref === "false") {
+          setKeepSignedIn(false);
+        } else {
+          setKeepSignedIn(true);
+        }
+      } catch {
+        // localStorage may not be accessible in all browser sandbox modes
+      }
+    });
+  }, []);
 
   const triggerShake = (field: "email" | "password") => {
     setShakingField(field);
@@ -100,7 +120,7 @@ export function AuthLoginScreen() {
 
     // 2. Submit with vertical slide & sheen
     setIsSubmitting(true);
-    const result = await signIn(cleanEmail, password);
+    const result = await signIn(cleanEmail, password, keepSignedIn);
 
     if (!result.ok) {
       setFormError(result.error ?? "Unable to sign in. Please verify your credentials.");
@@ -211,7 +231,23 @@ export function AuthLoginScreen() {
             <input
               type="checkbox"
               checked={keepSignedIn}
-              onChange={(e) => setKeepSignedIn(e.target.checked)}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setKeepSignedIn(checked);
+                try {
+                  if (!checked) {
+                    localStorage.setItem("acad_keep_signed_in", "false");
+                    localStorage.removeItem("acad_keep_email");
+                  } else {
+                    localStorage.setItem("acad_keep_signed_in", "true");
+                    if (email.trim()) {
+                      localStorage.setItem("acad_keep_email", email.trim().toLowerCase());
+                    }
+                  }
+                } catch {
+                  // ignore
+                }
+              }}
               className="w-4 h-4 rounded border-zinc-300 text-[#7C1D26] focus:ring-[#7C1D26]/40 cursor-pointer"
             />
             <span>Keep me signed in</span>

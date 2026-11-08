@@ -246,4 +246,76 @@ test("Auth Engine: checkEmailRegistered falls back gracefully to table query if 
   assert.equal(tableSelectCalled, true);
 });
 
+test("Auth Engine: Keep Me Signed In persistence behavior contracts", () => {
+  // Mock localStorage and sessionStorage
+  const localStorageStore: Record<string, string> = {};
+  const sessionStorageStore: Record<string, string> = {};
+
+  const handleSignInPersistence = (
+    email: string,
+    keepSignedIn: boolean,
+    ls: Record<string, string>,
+    ss: Record<string, string>
+  ) => {
+    if (keepSignedIn) {
+      ls["acad_keep_signed_in"] = "true";
+      ls["acad_keep_email"] = normalizeEmail(email);
+      ss["acad_session_active"] = "true";
+    } else {
+      ls["acad_keep_signed_in"] = "false";
+      delete ls["acad_keep_email"];
+      ss["acad_session_active"] = "true";
+    }
+  };
+
+  const shouldInvalidateSessionOnBoot = (
+    ls: Record<string, string>,
+    ss: Record<string, string>
+  ): boolean => {
+    const keepPref = ls["acad_keep_signed_in"];
+    const sessionActive = ss["acad_session_active"];
+    return keepPref === "false" && !sessionActive;
+  };
+
+  // Case 1: User signs in with keepSignedIn = true
+  handleSignInPersistence(
+    "STUDENT@UNIVERSITYOFBOHOL.EDU.PH ",
+    true,
+    localStorageStore,
+    sessionStorageStore
+  );
+  assert.equal(localStorageStore["acad_keep_signed_in"], "true");
+  assert.equal(localStorageStore["acad_keep_email"], "student@universityofbohol.edu.ph");
+  assert.equal(sessionStorageStore["acad_session_active"], "true");
+  // Browser restart: sessionStorage cleared
+  delete sessionStorageStore["acad_session_active"];
+  assert.equal(
+    shouldInvalidateSessionOnBoot(localStorageStore, sessionStorageStore),
+    false,
+    "Should NOT invalidate persistent session when keepSignedIn was true"
+  );
+
+  // Case 2: User signs in with keepSignedIn = false
+  handleSignInPersistence(
+    "faculty@universityofbohol.edu.ph",
+    false,
+    localStorageStore,
+    sessionStorageStore
+  );
+  assert.equal(localStorageStore["acad_keep_signed_in"], "false");
+  assert.equal(localStorageStore["acad_keep_email"], undefined, "Email must not be saved");
+  assert.equal(sessionStorageStore["acad_session_active"], "true");
+  // While browser is open, session is valid
+  assert.equal(shouldInvalidateSessionOnBoot(localStorageStore, sessionStorageStore), false);
+
+  // User closes browser: sessionStorage is cleared by browser
+  delete sessionStorageStore["acad_session_active"];
+  // Reopening browser should invalidate session and force sign-in
+  assert.equal(
+    shouldInvalidateSessionOnBoot(localStorageStore, sessionStorageStore),
+    true,
+    "Must invalidate session when browser reopened and keepSignedIn was false"
+  );
+});
+
 

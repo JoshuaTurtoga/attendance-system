@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { GraduationCap, AlertCircle, CheckCircle2, ShieldCheck } from "lucide-react";
 
 export interface AuthShellProps {
@@ -203,18 +204,36 @@ export function AuthShell({
           {/* Brand Panel Bottom: Developer Quote & Credits */}
           <div className="relative z-10 pt-4 border-t border-white/10 space-y-2">
             <p className="text-xs text-white/90 italic leading-relaxed">
-              &ldquo;I engineered AcademiaTrack to eliminate manual roll-call discrepancies, automate institutional FDA compliance, and provide students and faculty complete real-time transparency over their academic records.&rdquo;
+              &ldquo;We engineered AcademiaTrack to eliminate manual roll-call discrepancies, automate institutional FDA compliance, and provide students and faculty complete real-time transparency over their academic records.&rdquo;
             </p>
-            <div className="pt-0.5 space-y-0.5">
-              <p className="text-xs font-bold text-white tracking-wide">
-                Joshua Turtoga
-              </p>
-              <p className="text-[11px] text-white/75 font-medium">
-                System Creator &amp; Lead Developer
-              </p>
-              <p className="text-[10px] text-white/60 tracking-wider pt-0.5">
-                University of Bohol • College of Computer Studies • AcademiaTrack Suite &copy; 2026
-              </p>
+            <div className="pt-0.5 space-y-1.5">
+              <div>
+                <p className="text-xs font-bold text-white tracking-wide">
+                  TEAM MARVINATION
+                </p>
+                <p className="text-[11px] text-white/75 font-medium">
+                  System Developers
+                </p>
+              </div>
+              <div className="pt-1 text-[11px] text-white/80 border-t border-white/10 flex flex-col gap-0.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-white/75 font-medium">Developed by</span>
+                  <Image
+                    src="/ubytes-logo.png"
+                    alt="UBYTeS Logo"
+                    width={16}
+                    height={16}
+                    className="w-4 h-4 rounded-full object-cover inline-block shadow-xs"
+                    unoptimized
+                  />
+                  <span className="font-semibold text-white/95">
+                    UBYTeS - University of Bohol Young Thinkers Society
+                  </span>
+                </div>
+                <span className="text-[10px] text-white/60">
+                  (Computer Science Students Organization)
+                </span>
+              </div>
             </div>
           </div>
         </div>

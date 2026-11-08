@@ -68,7 +68,11 @@ interface AuthContextType {
   clearNotice: () => void;
 
   switchView: (view: Role) => void;
-  signIn: (email: string, password: string) => Promise<AuthResult>;
+  signIn: (
+    email: string,
+    password: string,
+    keepSignedIn?: boolean
+  ) => Promise<AuthResult>;
   signOut: () => Promise<void>;
   registerStudent: (input: StudentRegistrationInput) => Promise<AuthResult>;
   requestPasswordReset: (email: string) => Promise<AuthResult>;
@@ -138,6 +142,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { data } = await supabase.auth.getSession();
       const user = data.session?.user ?? null;
       if (user) {
+        // Enforce "Keep me signed in" preference:
+        // If user chose NOT to stay signed in (keepPreference === "false")
+        // and sessionStorage has been cleared (meaning browser was closed and reopened),
+        // we sign out the session immediately to require fresh login.
+        if (typeof window !== "undefined") {
+          const keepPref = localStorage.getItem("acad_keep_signed_in");
+          const sessionActive = sessionStorage.getItem("acad_session_active");
+          if (keepPref === "false" && !sessionActive) {
+            await supabase.auth.signOut();
+            clearCachedUserProfile();
+            appCache.clear();
+            applyProfile(null);
+            if (!cancelled) setIsLoading(false);
+            return;
+          }
+          sessionStorage.setItem("acad_session_active", "true");
+        }
+
         // Fast-boot: if profile is in session storage, display immediately without blocking
         const cached = getCachedUserProfile(user.id);
         if (cached) {
@@ -204,7 +226,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const signIn = async (email: string, password: string): Promise<AuthResult> => {
+  const signIn = async (
+    email: string,
+    password: string,
+    keepSignedIn = true
+  ): Promise<AuthResult> => {
     if (!supabase) {
       return { ok: false, error: "Supabase is not configured for this deployment." };
     }
@@ -234,6 +260,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           "Account profile not found in the university database. If you just created this account, ensure a matching record exists in public.profiles with role 'admin'.",
       };
     }
+
+    // Persist "Keep me signed in" settings in browser storage
+    if (typeof window !== "undefined") {
+      if (keepSignedIn) {
+        localStorage.setItem("acad_keep_signed_in", "true");
+        localStorage.setItem("acad_keep_email", normalizeEmail(email));
+        sessionStorage.setItem("acad_session_active", "true");
+      } else {
+        localStorage.setItem("acad_keep_signed_in", "false");
+        localStorage.removeItem("acad_keep_email");
+        sessionStorage.setItem("acad_session_active", "true");
+      }
+    }
+
     setCurrentUser(profile);
     setActiveView(profile.activeView ?? "student");
     return { ok: true };
@@ -242,6 +282,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = async (): Promise<void> => {
     if (supabase) {
       await supabase.auth.signOut();
+    }
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem("acad_session_active");
+      const keepPref = localStorage.getItem("acad_keep_signed_in");
+      if (keepPref === "false") {
+        localStorage.removeItem("acad_keep_email");
+      }
     }
     clearCachedUserProfile();
     appCache.clear();
