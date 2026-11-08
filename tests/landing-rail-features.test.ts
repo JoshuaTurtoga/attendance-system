@@ -13,8 +13,8 @@ describe("Landing Camera Rail Specification", () => {
     assert.strictEqual(content.includes("\u2013"), false, "Must not contain en dash (\\u2013)");
     assert.ok(content.includes("DIGITALIZE YOUR"), "Must sample DIGITALIZE YOUR text targets");
     assert.ok(content.includes("ACADEMIC REALM"), "Must sample ACADEMIC REALM text targets");
-    assert.ok(content.includes("144px"), "Must use huge font size for particle targets");
-    assert.ok(content.includes("N = 16000"), "Must use high particle density for huge lettering");
+    assert.ok(content.includes("168px"), "Must use extra prominent font size for particle targets");
+    assert.ok(content.includes("N = 18000"), "Must use high particle density for huge lettering");
   });
 
   it("Landing terrain background component exists and avoids em dashes", () => {

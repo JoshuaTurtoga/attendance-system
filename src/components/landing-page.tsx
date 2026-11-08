@@ -33,6 +33,8 @@ export function LandingPage() {
   const [footerHeight, setFooterHeight] = useState<number>(500);
   const [isRevealed, setIsRevealed] = useState<boolean>(false);
   const [parallaxY, setParallaxY] = useState<number>(22);
+  const [terrainClipBottom, setTerrainClipBottom] = useState<number>(0);
+  const mainRef = useRef<HTMLElement | null>(null);
   const footerRef = useRef<HTMLElement | null>(null);
   const [isHeaderScrolled, setIsHeaderScrolled] = useState<boolean>(false);
   const headerSentinelRef = useRef<HTMLDivElement | null>(null);
@@ -76,7 +78,20 @@ export function LandingPage() {
 
   useEffect(() => {
     if (isReducedMotion) {
-      return;
+      const handleReducedScroll = () => {
+        if (mainRef.current) {
+          const rect = mainRef.current.getBoundingClientRect();
+          const bottomCut = Math.max(0, Math.round(window.innerHeight - rect.bottom));
+          setTerrainClipBottom(bottomCut);
+        }
+      };
+      window.addEventListener("scroll", handleReducedScroll, { passive: true });
+      window.addEventListener("resize", handleReducedScroll, { passive: true });
+      handleReducedScroll();
+      return () => {
+        window.removeEventListener("scroll", handleReducedScroll);
+        window.removeEventListener("resize", handleReducedScroll);
+      };
     }
 
     let ticking = false;
@@ -94,6 +109,13 @@ export function LandingPage() {
         setIsRevealed(false);
         setParallaxY(22);
       }
+
+      if (mainRef.current) {
+        const rect = mainRef.current.getBoundingClientRect();
+        const bottomCut = Math.max(0, Math.round(window.innerHeight - rect.bottom));
+        setTerrainClipBottom(bottomCut);
+      }
+
       ticking = false;
     };
 
@@ -105,11 +127,13 @@ export function LandingPage() {
     };
 
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
     const initialRaf = window.requestAnimationFrame(handleScroll);
 
     return () => {
       window.cancelAnimationFrame(initialRaf);
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
     };
   }, [footerHeight, isReducedMotion]);
 
@@ -119,6 +143,7 @@ export function LandingPage() {
           CURTAIN MAIN: Lifts upward on scroll to reveal footer
           ======================================================== */}
       <main
+        ref={mainRef}
         className="relative z-10 w-full bg-[#FAFAFA] flex flex-col rounded-b-[36px] md:rounded-b-[48px] shadow-[0_32px_75px_-15px_rgba(0,0,0,0.55)] border-b border-zinc-200/40"
         style={{
           marginBottom: isReducedMotion ? 0 : `${footerHeight}px`,
@@ -126,15 +151,19 @@ export function LandingPage() {
       >
         {/* ========================================================
             3D POINT TERRAIN BACKGROUND (SAMPLE3.md)
-            Covers entire landing page content, excluding footer
+            Covers entire landing page content, strictly excluding footer
             ======================================================== */}
         <div
-          className="absolute inset-0 pointer-events-none overflow-hidden rounded-b-[36px] md:rounded-b-[48px] -z-10"
+          className="fixed inset-0 pointer-events-none -z-10"
           aria-hidden="true"
+          style={{
+            clipPath:
+              terrainClipBottom > 0
+                ? `inset(0 0 ${terrainClipBottom}px 0)`
+                : undefined,
+          }}
         >
-          <div className="fixed inset-0 pointer-events-none">
-            <LandingTerrainBackground />
-          </div>
+          <LandingTerrainBackground />
         </div>
 
         {/* 1px Sentinel at 16px from top */}
