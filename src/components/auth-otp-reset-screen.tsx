@@ -3,35 +3,30 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import { AuthShell, AuthField, AuthErrorBanner } from "./auth-shell";
-import { maskEmail, OTP_LENGTH } from "@/lib/auth/auth-engine";
 import {
   Mail,
   Lock,
-  ShieldCheck,
-  KeyRound,
   ArrowRight,
   ArrowLeft,
   CheckCircle2,
   Eye,
   EyeOff,
   Check,
+  ShieldCheck,
 } from "lucide-react";
 
-type Step = "email" | "otp" | "password";
+type Step = "request" | "sent" | "password";
 
 export function AuthOtpResetScreen() {
   const {
     supabase,
     requestPasswordReset,
-    verifyPasswordResetOtp,
-    resetPassword,
     completePasswordReset,
     goToScreen,
   } = useAuth();
 
-  const [step, setStep] = useState<Step>("email");
+  const [step, setStep] = useState<Step>("request");
   const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -50,7 +45,7 @@ export function AuthOtpResetScreen() {
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") {
         setStep("password");
-        setNotice("Identity verified from reset link. Please set your new password.");
+        setNotice("Identity verified from reset link. Please enter your new password.");
       }
     });
 
@@ -64,7 +59,7 @@ export function AuthOtpResetScreen() {
           search.includes("code=")
         ) {
           setStep("password");
-          setNotice("Identity verified from reset link. Please set your new password.");
+          setNotice("Identity verified from reset link. Please enter your new password.");
         }
       });
     }
@@ -79,7 +74,7 @@ export function AuthOtpResetScreen() {
     setTimeout(() => setShakingField(null), 400);
   };
 
-  const handleRequestOtp = async (e: React.FormEvent) => {
+  const handleSendResetLink = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -95,41 +90,13 @@ export function AuthOtpResetScreen() {
     setIsSubmitting(false);
 
     if (!result.ok) {
-      setError(result.error ?? "Unable to send a verification code.");
+      setError(result.error ?? "Unable to send a reset link. Please verify your email.");
       triggerShake("email");
       return;
     }
 
     setError(null);
-    setNotice(
-      `A password reset email was sent to ${maskEmail(cleanEmail)}. You can enter the 6-digit verification code below or click the reset link in your email.`
-    );
-    setStep("otp");
-  };
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    if (otp.length < OTP_LENGTH) {
-      setError(`Please enter the complete ${OTP_LENGTH}-digit verification code.`);
-      triggerShake("otp");
-      return;
-    }
-
-    setIsSubmitting(true);
-    const result = await verifyPasswordResetOtp(email.trim(), otp.trim());
-    setIsSubmitting(false);
-
-    if (!result.ok) {
-      setError(result.error ?? "Unable to verify the code.");
-      triggerShake("otp");
-      return;
-    }
-
-    setError(null);
-    setNotice(null);
-    setStep("password");
+    setStep("sent");
   };
 
   const handleResetPassword = async (e: React.FormEvent) => {
@@ -149,12 +116,7 @@ export function AuthOtpResetScreen() {
     }
 
     setIsSubmitting(true);
-    let result;
-    if (otp && email) {
-      result = await resetPassword(email.trim(), otp.trim(), password);
-    } else {
-      result = await completePasswordReset(password);
-    }
+    const result = await completePasswordReset(password);
 
     if (!result.ok) {
       setError(result.error ?? "Unable to reset your password.");
@@ -168,181 +130,109 @@ export function AuthOtpResetScreen() {
     }
   };
 
-  return (
-    <AuthShell
-      eyebrow="Account Recovery"
-      title="Reset your password"
-      subtitle="Verify your identity with a one-time code, then set a new password."
-      formWidth="sm"
-      footer={
-        <button
-          type="button"
-          onClick={() => goToScreen("login")}
-          className="font-bold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap"
-        >
-          Return to sign in
-        </button>
-      }
-    >
-      {/* Step Indicator */}
-      <div className="flex items-center gap-2 mb-6">
-        {(["email", "otp", "password"] as Step[]).map((s, idx) => {
-          const order = ["email", "otp", "password"];
-          const isDone = order.indexOf(step) > idx;
-          const isActive = step === s;
-          return (
-            <div key={s} className="flex items-center gap-2 flex-1">
-              <span
-                className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 border transition ${
-                  isActive
-                    ? "bg-[#7C1D26] text-white border-[#7C1D26]"
-                    : isDone
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    : "bg-white text-zinc-400 border-zinc-200"
-                }`}
-              >
-                {isDone ? <CheckCircle2 className="w-3.5 h-3.5" /> : idx + 1}
-              </span>
-              {idx < 2 && (
-                <span
-                  className={`h-0.5 flex-1 rounded-full ${
-                    isDone ? "bg-emerald-200" : "bg-zinc-200"
-                  }`}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
+  // State 2: Reset Link Sent Confirmation
+  if (step === "sent") {
+    return (
+      <AuthShell
+        eyebrow="Check Your Inbox"
+        title="Reset link sent"
+        subtitle="We will send a link to your email to reset your password."
+        formWidth="sm"
+        footer={
+          <span>
+            Remember your password?{" "}
+            <button
+              type="button"
+              onClick={() => goToScreen("login")}
+              className="font-bold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap"
+            >
+              Sign in
+            </button>
+          </span>
+        }
+      >
+        <div className="space-y-6 py-2 animate-in fade-in duration-200">
+          <div className="w-16 h-16 mx-auto rounded-3xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-xs">
+            <CheckCircle2 className="w-8 h-8" />
+          </div>
 
-      <AuthErrorBanner message={error} />
-
-      {notice && (
-        <div className="mb-4 flex items-start gap-2 p-3 rounded-2xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium animate-in fade-in">
-          <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{notice}</span>
-        </div>
-      )}
-
-      {/* STEP 1: Enter University Email */}
-      {step === "email" && (
-        <form onSubmit={handleRequestOtp} noValidate className="space-y-4">
-          <AuthField
-            label="University Email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@universityofbohol.edu.ph"
-            icon={<Mail className="w-5 h-5" />}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            isShaking={shakingField === "email"}
-            required
-          />
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className={`relative w-full overflow-hidden flex items-center justify-center h-12 px-6 rounded-2xl text-sm font-bold shadow-md transition-all cursor-pointer select-none ${
-              isSubmitting
-                ? "bg-[#7C1D26] text-white opacity-95 cursor-wait"
-                : "bg-[#7C1D26] hover:bg-[#5E141B] text-white shadow-[#7C1D26]/20 active:scale-[0.99]"
-            }`}
-          >
-            {isSubmitting && (
-              <span
-                className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none animate-button-sheen"
-                aria-hidden="true"
-              />
-            )}
-
-            <div className="relative h-5 overflow-hidden w-full flex items-center justify-center">
-              {isSubmitting ? (
-                <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
-                  <div className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
-                  <span>Sending Code...</span>
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5 transition-transform duration-200">
-                  <span>Send Verification Code</span>
-                  <ArrowRight className="w-4 h-4" />
-                </span>
-              )}
-            </div>
-          </button>
-        </form>
-      )}
-
-      {/* STEP 2: Verify OTP Code */}
-      {step === "otp" && (
-        <form onSubmit={handleVerifyOtp} noValidate className="space-y-4">
-          <AuthField
-            label="Verification Code"
-            inputMode="numeric"
-            maxLength={OTP_LENGTH}
-            placeholder={"0".repeat(OTP_LENGTH)}
-            icon={<KeyRound className="w-5 h-5" />}
-            value={otp}
-            onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-            isShaking={shakingField === "otp"}
-            required
-          />
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className={`relative w-full overflow-hidden flex items-center justify-center h-12 px-6 rounded-2xl text-sm font-bold shadow-md transition-all cursor-pointer select-none ${
-              isSubmitting
-                ? "bg-[#7C1D26] text-white opacity-95 cursor-wait"
-                : "bg-[#7C1D26] hover:bg-[#5E141B] text-white shadow-[#7C1D26]/20 active:scale-[0.99]"
-            }`}
-          >
-            {isSubmitting && (
-              <span
-                className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none animate-button-sheen"
-                aria-hidden="true"
-              />
-            )}
-
-            <div className="relative h-5 overflow-hidden w-full flex items-center justify-center">
-              {isSubmitting ? (
-                <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
-                  <div className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
-                  <span>Verifying Code...</span>
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5 transition-transform duration-200">
-                  <span>Verify Code</span>
-                  <ArrowRight className="w-4 h-4" />
-                </span>
-              )}
-            </div>
-          </button>
-
-          <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200 text-center">
-            <p className="text-xs text-zinc-500 leading-relaxed">
-              Received a reset link in your email? Click the link directly to choose a new password without typing a code.
+          <div className="space-y-1.5 text-center">
+            <h3 className="text-lg font-black text-zinc-950">
+              Check Your University Email
+            </h3>
+            <p className="text-sm text-zinc-600 max-w-sm mx-auto leading-relaxed">
+              We have sent a password reset link to{" "}
+              <span className="font-semibold text-zinc-900">{email.trim()}</span>. Click the link in your email to choose a new password.
             </p>
           </div>
 
+          <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600 space-y-2">
+            <div className="flex items-center gap-1.5 font-bold text-zinc-900">
+              <Mail className="w-4 h-4 text-[#7C1D26]" />
+              <span>Next Steps:</span>
+            </div>
+            <ol className="list-decimal list-inside space-y-1.5 pl-1 text-[11px] text-zinc-500">
+              <li>Open your University of Bohol inbox.</li>
+              <li>Click the password reset link inside the email.</li>
+              <li>Enter your new password to regain access to your account.</li>
+            </ol>
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <button
+              type="button"
+              onClick={() => goToScreen("login")}
+              className="w-full flex items-center justify-center gap-2 h-12 px-6 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-sm font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
+            >
+              <span>Return to Sign In</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setStep("request");
+                setError(null);
+              }}
+              className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-700 transition cursor-pointer pt-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Use a different email</span>
+            </button>
+          </div>
+        </div>
+      </AuthShell>
+    );
+  }
+
+  // State 3: Enter New Password (when link in email was clicked)
+  if (step === "password") {
+    return (
+      <AuthShell
+        eyebrow="Account Recovery"
+        title="Set new password"
+        subtitle="Create a new password for your university account."
+        formWidth="sm"
+        footer={
           <button
             type="button"
-            onClick={() => {
-              setStep("email");
-              setOtp("");
-              setNotice(null);
-              setError(null);
-            }}
-            className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-700 transition cursor-pointer pt-2"
+            onClick={() => goToScreen("login")}
+            className="font-bold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap text-sm"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Use a different email</span>
+            Return to sign in
           </button>
-        </form>
-      )}
-
-      {/* STEP 3: Set New Password */}
-      {step === "password" && (
+        }
+      >
         <form onSubmit={handleResetPassword} noValidate className="space-y-4">
+          <AuthErrorBanner message={error} />
+
+          {notice && (
+            <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium animate-in fade-in">
+              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{notice}</span>
+            </div>
+          )}
+
           <AuthField
             label="New Password"
             type={showPassword ? "text" : "password"}
@@ -420,14 +310,95 @@ export function AuthOtpResetScreen() {
                 </span>
               ) : (
                 <span className="flex items-center gap-1.5 transition-transform duration-200">
-                  <span>Set New Password</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>Save New Password</span>
+                  <ArrowRight className="w-4 h-4" />
                 </span>
               )}
             </div>
           </button>
         </form>
-      )}
+      </AuthShell>
+    );
+  }
+
+  // State 1: Default Email Request Form
+  return (
+    <AuthShell
+      eyebrow="Account Recovery"
+      title="Forgot password?"
+      subtitle="Enter your registered university email and we will send a link to your email to reset your password."
+      formWidth="sm"
+      footer={
+        <span>
+          Remember your password?{" "}
+          <button
+            type="button"
+            onClick={() => goToScreen("login")}
+            className="font-bold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap"
+          >
+            Sign in
+          </button>
+        </span>
+      }
+    >
+      <form onSubmit={handleSendResetLink} noValidate className="space-y-4">
+        <AuthErrorBanner message={error} />
+
+        <AuthField
+          label="University Email"
+          type="email"
+          autoComplete="email"
+          placeholder="you@universityofbohol.edu.ph"
+          icon={<Mail className="w-5 h-5" />}
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (error) setError(null);
+          }}
+          isShaking={shakingField === "email"}
+          required
+        />
+
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className={`relative w-full overflow-hidden flex items-center justify-center h-12 px-6 rounded-2xl text-sm font-bold shadow-md transition-all cursor-pointer select-none ${
+            isSubmitting
+              ? "bg-[#7C1D26] text-white opacity-95 cursor-wait"
+              : "bg-[#7C1D26] hover:bg-[#5E141B] text-white shadow-[#7C1D26]/20 active:scale-[0.99]"
+          }`}
+        >
+          {isSubmitting && (
+            <span
+              className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none animate-button-sheen"
+              aria-hidden="true"
+            />
+          )}
+
+          <div className="relative h-5 overflow-hidden w-full flex items-center justify-center">
+            {isSubmitting ? (
+              <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
+                <div className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
+                <span>Sending Reset Link...</span>
+              </span>
+            ) : (
+              <span className="flex items-center gap-1.5 transition-transform duration-200">
+                <span>Send Reset Link</span>
+                <ArrowRight className="w-4 h-4" />
+              </span>
+            )}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => goToScreen("login")}
+          className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-700 transition cursor-pointer pt-2"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to sign in</span>
+        </button>
+      </form>
     </AuthShell>
   );
 }
