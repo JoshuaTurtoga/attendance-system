@@ -21,21 +21,9 @@ const Footer = () => {
           (Computer Science Students Organization)
         </div>
 
-        <div className="w-full max-w-2xl flex justify-between items-center text-slate-600 text-[clamp(9px,2vw,11px)] mt-0.5 pt-1.5 border-t border-slate-100">
-          <div>
-            <span className="font-semibold text-slate-700">Lead Developer:</span>{" "}
-            <a
-              href="https://www.facebook.com/Turtoga.Joshua22"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-blue-600 hover:underline transition-colors"
-            >
-              Joshua T. Turtoga
-            </a>
-          </div>
-          <div>
-            <span className="font-semibold text-slate-700">Adviser:</span> Dr. Norma J. Apao
-          </div>
+        <div className="w-full max-w-2xl flex flex-col items-center justify-center text-center text-slate-600 text-[clamp(9px,2vw,11px)] mt-0.5 pt-1.5 border-t border-slate-100">
+          <span className="font-semibold text-slate-700">Team Marvination</span>
+          <span className="text-slate-500 text-[clamp(8px,2vw,10px)]">System Developers</span>
         </div>
       </div>
     </div>
