@@ -2,8 +2,7 @@
 
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as THREE from "three";
-import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
-import Link from "next/link";
+import { ArrowUp, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 
 /* =========================================================================
    REDUCED MOTION HELPER
@@ -25,930 +24,499 @@ function getReducedMotionServerSnapshot() {
 }
 
 /* =========================================================================
-   SYNCHRONIZED CAPTION DATA (No em dashes, Righteous font headings)
+   EIGHT SYSTEM FEATURE STEPS (Accurate System Features, Zero Em Dashes)
+   Side alternates:
+     -1 = Card is on Left in 3D -> Explanation text on Right
+      1 = Card is on Right in 3D -> Explanation text on Left
    ========================================================================= */
-interface CaptionItem {
+interface RailFeatureStep {
   id: string;
-  step: string;
+  stepNumber: string;
   role: string;
   title: string;
-  body: string;
-  range: [number, number]; // [startProgress, endProgress]
+  summary: string;
+  highlights: string[];
+  side: -1 | 1; // 3D card position side
+  u: number;
 }
 
-const CAPTIONS: CaptionItem[] = [
+const STEPS: RailFeatureStep[] = [
   {
-    id: "cap-1",
-    step: "01 / 05",
-    role: "FACULTY ROLL-CALL",
+    id: "step-0",
+    stepNumber: "01 / 08",
+    role: "FACULTY ENGINE",
     title: "RAPID ATTENDANCE",
-    body: "Single-key capture with P, L, E, A statuses, live count tracking, and automatic session logging.",
-    range: [0.0, 0.22],
+    summary:
+      "Single-key roll-call capture with P, L, E, and A shortcuts, live session metrics, and zero-latency audit logs.",
+    highlights: [
+      "P, L, E, A instant hotkey navigation",
+      "Live status: 34 Present, 2 Late, 1 Excused, 1 Absent",
+      "Active Student Spotlight with photo and ID",
+    ],
+    side: -1, // Card on Left -> Text on Right
+    u: 0.08,
   },
   {
-    id: "cap-2",
-    step: "02 / 05",
-    role: "ACADEMIC GRADING",
+    id: "step-1",
+    stepNumber: "02 / 08",
+    role: "ACADEMIC GRADES",
     title: "CATEGORIZED GRADEBOOK",
-    body: "Quizzes, performance tasks, and major exams with strict blank score handling and weighted calculations.",
-    range: [0.2, 0.42],
+    summary:
+      "Weighted category distribution with strict blank-cell preservation, preventing unrecorded items from penalizing student averages.",
+    highlights: [
+      "Quizzes 25%, PT 45%, Exams 30%",
+      "Blank cells strictly preserved without zero penalties",
+      "Automatic transmutation to 1.25 final mark",
+    ],
+    side: 1, // Card on Right -> Text on Left
+    u: 0.19,
   },
   {
-    id: "cap-3",
-    step: "03 / 05",
+    id: "step-2",
+    stepNumber: "03 / 08",
     role: "STUDENT PORTAL",
-    title: "LIVE STANDING & CLEARANCE",
-    body: "Real-time attendance rates, transmuted academic marks, and digital medical excuse clearance.",
-    range: [0.4, 0.62],
+    title: "REAL-TIME STANDING",
+    summary:
+      "Instant visibility into attendance rates, transmuted numerical marks, and institutional honor eligibility without waiting for grade releases.",
+    highlights: [
+      "94.8% Live Attendance Rate",
+      "1.25 Current Transmuted Mark",
+      "Dean's Honor List qualification badge",
+    ],
+    side: -1, // Card on Left -> Text on Right
+    u: 0.31,
   },
   {
-    id: "cap-4",
-    step: "04 / 05",
-    role: "ADMINISTRATIVE ENGINE",
+    id: "step-3",
+    stepNumber: "04 / 08",
+    role: "STUDENT CLEARANCE",
+    title: "EXCUSE CLEARANCE",
+    summary:
+      "Submit medical documents and institutional excuse requests directly, automatically updating attendance records upon instructor approval.",
+    highlights: [
+      "Clinic medical certificate verification",
+      "1.0 Absence deducted from FDA record",
+      "Full digital audit trail protecting student rights",
+    ],
+    side: 1, // Card on Right -> Text on Left
+    u: 0.43,
+  },
+  {
+    id: "step-4",
+    stepNumber: "05 / 08",
+    role: "TIMETABLE ENGINE",
+    title: "SMART CLASS SCHEDULE",
+    summary:
+      "Coordinated weekly schedule grid with automatic detection of room and instructor timetable collisions across all enrolled classes.",
+    highlights: [
+      "MWF 09:00 - 10:30 Lab 3B session",
+      "0 Room collisions detected",
+      "Real-time calendar synchronization",
+    ],
+    side: -1, // Card on Left -> Text on Right
+    u: 0.55,
+  },
+  {
+    id: "step-5",
+    stepNumber: "06 / 08",
+    role: "ADMIN CONTROL",
     title: "INSTITUTIONAL FDA RULES",
-    body: "Configurable tardy-to-absence ratios, failure thresholds, and automatic dropout warning alerts.",
-    range: [0.6, 0.82],
+    summary:
+      "Automated failure-due-to-absence threshold alerts and tardy-to-absence ratio enforcement applied uniformly across all departments.",
+    highlights: [
+      "3 Tardies equal 1 Absence conversion",
+      "4 Absences institutional dropout limit",
+      "Automated alert to Department Chair",
+    ],
+    side: 1, // Card on Right -> Text on Left
+    u: 0.67,
   },
   {
-    id: "cap-5",
-    step: "05 / 05",
-    role: "DATA GOVERNANCE",
-    title: "ISOLATION & XML EXPORT",
-    body: "Permanent academic isolation locking admins from mutating grades, plus official Excel XML exports.",
-    range: [0.8, 1.0],
+    id: "step-6",
+    stepNumber: "07 / 08",
+    role: "SECURITY KERNEL",
+    title: "ISOLATION LOCK",
+    summary:
+      "Enforces strict database separation: administrators provision accounts and manage departments, but can never alter student grades.",
+    highlights: [
+      "18 Faculty across 11 departments",
+      "Academic Isolation Lock: ACTIVE",
+      "Admin grade editing permanently forbidden by kernel",
+    ],
+    side: -1, // Card on Left -> Text on Right
+    u: 0.79,
+  },
+  {
+    id: "step-7",
+    stepNumber: "08 / 08",
+    role: "REGISTRAR STANDARD",
+    title: "XML CLASS RECORD EXPORT",
+    summary:
+      "One-click export of structured academic records into multi-sheet spreadsheet files formatted for official university registrar submission.",
+    highlights: [
+      "Microsoft Excel 2003 XML format",
+      "3 Sheets: Attendance, Grades, Transmutation",
+      "100% Offline archival ready",
+    ],
+    side: 1, // Card on Right -> Text on Left
+    u: 0.91,
   },
 ];
 
 /* =========================================================================
-   EIGHT DISTINCT SYSTEM CARDS (Student, Faculty, Admin features)
+   CANVAS DRAWING UTILITIES (High DPI 640x448, scaled from 320x224)
    ========================================================================= */
-interface SystemCardDef {
-  id: string;
-  badge: string;
-  badgeColor: string;
-  title: string;
-  role: string;
-  u: number; // Parameter on the curve
-  renderCanvas: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
-  // Fallback data for accessible reduced-motion view
-  summary: string;
-  highlights: string[];
-}
+const mkCanvas = (w: number, h: number): HTMLCanvasElement => {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c;
+};
 
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
+const rr = (
+  g: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
   h: number,
   r: number
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-const SYSTEM_CARDS: SystemCardDef[] = [
-  // 1. Rapid Roll-Call Terminal (Faculty)
-  {
-    id: "rapid-rollcall",
-    badge: "FACULTY ENGINE",
-    badgeColor: "#7C1D26",
-    title: "Rapid Roll-Call Spotlight",
-    role: "Instructors & Faculty",
-    u: 0.08,
-    summary:
-      "Instant keystroke attendance capture with dedicated hotkeys for Present, Late, Excused, and Absent.",
-    highlights: [
-      "P, L, E, A instant hotkey navigation",
-      "Live status counters: 34 Present, 2 Late, 1 Excused, 1 Absent",
-      "Active Student Spotlight with portrait and student number",
-    ],
-    renderCanvas: (ctx, w, h) => {
-      // Base Card
-      ctx.fillStyle = "#FFFFFF";
-      drawRoundedRect(ctx, 4, 4, w - 8, h - 8, 24);
-      ctx.fill();
-      ctx.strokeStyle = "#E4E4E7";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      // Top Header
-      ctx.fillStyle = "#FDF2F3";
-      drawRoundedRect(ctx, 4, 4, w - 8, 70, 24);
-      ctx.fill();
-      ctx.fillRect(4, 50, w - 8, 24); // flatten bottom corners of header
-
-      // Badge
-      ctx.fillStyle = "#7C1D26";
-      drawRoundedRect(ctx, 28, 20, 140, 30, 8);
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("FACULTY ENGINE", 42, 40);
-
-      // System Tag
-      ctx.fillStyle = "#71717A";
-      ctx.font = "13px -apple-system, sans-serif";
-      ctx.fillText("CS-301 • Section 3A", w - 170, 40);
-
-      // Title in Righteous font
-      ctx.fillStyle = "#09090B";
-      ctx.font = "bold 26px Righteous, -apple-system, sans-serif";
-      ctx.fillText("Rapid Roll-Call Spotlight", 28, 115);
-
-      // Subtitle
-      ctx.fillStyle = "#52525B";
-      ctx.font = "14px -apple-system, sans-serif";
-      ctx.fillText("Single-key roll-call capture with zero latency", 28, 140);
-
-      // Spotlight Box
-      ctx.fillStyle = "#F4F4F5";
-      drawRoundedRect(ctx, 28, 160, w - 56, 120, 16);
-      ctx.fill();
-
-      // Student avatar circle
-      ctx.fillStyle = "#7C1D26";
-      ctx.beginPath();
-      ctx.arc(75, 220, 32, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 20px -apple-system, sans-serif";
-      ctx.fillText("JC", 63, 227);
-
-      // Student details
-      ctx.fillStyle = "#09090B";
-      ctx.font = "bold 18px -apple-system, sans-serif";
-      ctx.fillText("DELA CRUZ, Juan Carlos M.", 125, 210);
-      ctx.fillStyle = "#71717A";
-      ctx.font = "13px -apple-system, sans-serif";
-      ctx.fillText("Student ID: 2023-01492 • BS Computer Science", 125, 235);
-
-      // Status indicator pill
-      ctx.fillStyle = "#ECFDF5";
-      drawRoundedRect(ctx, w - 165, 200, 110, 32, 8);
-      ctx.fill();
-      ctx.strokeStyle = "#A7F3D0";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = "#047857";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("[P] PRESENT", w - 150, 221);
-
-      // Hotkey row
-      const keys = [
-        { key: "P", label: "Present (34)", bg: "#ECFDF5", text: "#047857" },
-        { key: "L", label: "Late (2)", bg: "#FFFBEB", text: "#B45309" },
-        { key: "E", label: "Excused (1)", bg: "#EFF6FF", text: "#1D4ED8" },
-        { key: "A", label: "Absent (1)", bg: "#FFF1F2", text: "#BE123C" },
-      ];
-
-      const keyW = (w - 56 - 36) / 4;
-      keys.forEach((k, idx) => {
-        const xPos = 28 + idx * (keyW + 12);
-        ctx.fillStyle = k.bg;
-        drawRoundedRect(ctx, xPos, 305, keyW, 48, 12);
-        ctx.fill();
-        ctx.fillStyle = k.text;
-        ctx.font = "bold 14px -apple-system, sans-serif";
-        ctx.fillText(`${k.key}: ${k.label}`, xPos + 14, 335);
-      });
-
-      // Bottom footer info
-      ctx.fillStyle = "#A1A1AA";
-      ctx.font = "12px -apple-system, sans-serif";
-      ctx.fillText("Session Status: 38 of 38 Students Recorded (94.7% Attendance Rate)", 28, 385);
-    },
-  },
-
-  // 2. Categorized Master Gradebook (Faculty)
-  {
-    id: "gradebook",
-    badge: "ACADEMIC GRADES",
-    badgeColor: "#6B21A8",
-    title: "Categorized Gradebook",
-    role: "Instructors & Faculty",
-    u: 0.2,
-    summary:
-      "Weighted category calculations with strict distinction between zero (0) and unrecorded blank cells.",
-    highlights: [
-      "Quizzes (25%), Performance Tasks (45%), Exams (30%)",
-      "Strict blank cell preservation prevents unintended failure marks",
-      "Instant weighted transmutation calculation",
-    ],
-    renderCanvas: (ctx, w, h) => {
-      ctx.fillStyle = "#FFFFFF";
-      drawRoundedRect(ctx, 4, 4, w - 8, h - 8, 24);
-      ctx.fill();
-      ctx.strokeStyle = "#E4E4E7";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      // Top Header
-      ctx.fillStyle = "#FAF5FF";
-      drawRoundedRect(ctx, 4, 4, w - 8, 70, 24);
-      ctx.fill();
-      ctx.fillRect(4, 50, w - 8, 24);
-
-      // Badge
-      ctx.fillStyle = "#6B21A8";
-      drawRoundedRect(ctx, 28, 20, 140, 30, 8);
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("ACADEMIC GRADES", 35, 40);
-
-      // Category rule
-      ctx.fillStyle = "#6B21A8";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("Strict Blank-vs-Zero Logic Active", w - 240, 40);
-
-      // Title
-      ctx.fillStyle = "#09090B";
-      ctx.font = "bold 26px Righteous, -apple-system, sans-serif";
-      ctx.fillText("Categorized Gradebook", 28, 115);
-
-      ctx.fillStyle = "#52525B";
-      ctx.font = "14px -apple-system, sans-serif";
-      ctx.fillText("Dynamic category weight distribution with grade preservation", 28, 140);
-
-      // Gradebook Table Representation
-      const tableY = 165;
-      ctx.fillStyle = "#F4F4F5";
-      drawRoundedRect(ctx, 28, tableY, w - 56, 38, 8);
-      ctx.fill();
-
-      // Column Headers
-      ctx.fillStyle = "#27272A";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("ASSESSMENT CATEGORY", 40, tableY + 24);
-      ctx.fillText("WEIGHT", 320, tableY + 24);
-      ctx.fillText("RAW SCORE", 440, tableY + 24);
-      ctx.fillText("WEIGHTED %", 580, tableY + 24);
-
-      // Rows
-      const rows = [
-        { name: "Quizzes (Q1 - Q5)", weight: "25%", score: "92 / 100", pct: "23.00%" },
-        { name: "Performance Tasks (PT1 - PT4)", weight: "45%", score: "96 / 100", pct: "43.20%" },
-        { name: "Major Examination (Midterm)", weight: "30%", score: "90 / 100", pct: "27.00%" },
-      ];
-
-      rows.forEach((r, idx) => {
-        const ry = tableY + 46 + idx * 40;
-        ctx.fillStyle = idx % 2 === 0 ? "#FAFAFA" : "#FFFFFF";
-        ctx.fillRect(28, ry, w - 56, 36);
-
-        ctx.fillStyle = "#09090B";
-        ctx.font = "13px -apple-system, sans-serif";
-        ctx.fillText(r.name, 40, ry + 23);
-        ctx.fillStyle = "#52525B";
-        ctx.fillText(r.weight, 320, ry + 23);
-        ctx.fillText(r.score, 440, ry + 23);
-        ctx.fillStyle = "#047857";
-        ctx.font = "bold 13px -apple-system, sans-serif";
-        ctx.fillText(r.pct, 580, ry + 23);
-      });
-
-      // Bottom Total Banner
-      ctx.fillStyle = "#ECFDF5";
-      drawRoundedRect(ctx, 28, 325, w - 56, 52, 12);
-      ctx.fill();
-      ctx.strokeStyle = "#A7F3D0";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = "#065F46";
-      ctx.font = "bold 15px -apple-system, sans-serif";
-      ctx.fillText("Computed Academic Mark: 1.25 (93.20%)", 45, 356);
-
-      ctx.fillStyle = "#047857";
-      ctx.font = "12px -apple-system, sans-serif";
-      ctx.fillText("Dean's Honors Standing", w - 210, 356);
-    },
-  },
-
-  // 3. Real-Time Academic Standing (Student)
-  {
-    id: "student-standing",
-    badge: "STUDENT PORTAL",
-    badgeColor: "#1D4ED8",
-    title: "Live Academic Standing",
-    role: "Students",
-    u: 0.32,
-    summary:
-      "Instant transparency into attendance percentages, weighted grades, and official honors eligibility.",
-    highlights: [
-      "94.8% Live Attendance Standing",
-      "1.25 Transmuted Academic Mark",
-      "Immediate alerts for pending excused sessions",
-    ],
-    renderCanvas: (ctx, w, h) => {
-      ctx.fillStyle = "#FFFFFF";
-      drawRoundedRect(ctx, 4, 4, w - 8, h - 8, 24);
-      ctx.fill();
-      ctx.strokeStyle = "#E4E4E7";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      // Top Header
-      ctx.fillStyle = "#EFF6FF";
-      drawRoundedRect(ctx, 4, 4, w - 8, 70, 24);
-      ctx.fill();
-      ctx.fillRect(4, 50, w - 8, 24);
-
-      // Badge
-      ctx.fillStyle = "#1D4ED8";
-      drawRoundedRect(ctx, 28, 20, 140, 30, 8);
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("STUDENT PORTAL", 38, 40);
-
-      // Student info pill
-      ctx.fillStyle = "#1E40AF";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("Term: First Semester AY 2026-2027", w - 250, 40);
-
-      // Title
-      ctx.fillStyle = "#09090B";
-      ctx.font = "bold 26px Righteous, -apple-system, sans-serif";
-      ctx.fillText("Live Academic Standing", 28, 115);
-
-      ctx.fillStyle = "#52525B";
-      ctx.font = "14px -apple-system, sans-serif";
-      ctx.fillText("Real-time performance metrics and institutional standing overview", 28, 140);
-
-      // Two Metric Metric Cards side by side
-      const halfW = (w - 56 - 16) / 2;
-
-      // Card A: Attendance
-      ctx.fillStyle = "#F8FAFC";
-      drawRoundedRect(ctx, 28, 165, halfW, 140, 16);
-      ctx.fill();
-      ctx.strokeStyle = "#E2E8F0";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      ctx.fillStyle = "#64748B";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("SESSION ATTENDANCE RATE", 45, 195);
-
-      ctx.fillStyle = "#0F172A";
-      ctx.font = "bold 38px Righteous, -apple-system, sans-serif";
-      ctx.fillText("94.8%", 45, 245);
-
-      ctx.fillStyle = "#047857";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("Status: Clear of FDA Warning", 45, 280);
-
-      // Card B: Current Mark
-      ctx.fillStyle = "#F8FAFC";
-      drawRoundedRect(ctx, 28 + halfW + 16, 165, halfW, 140, 16);
-      ctx.fill();
-      ctx.strokeStyle = "#E2E8F0";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      ctx.fillStyle = "#64748B";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("CURRENT TRANSMUTED MARK", 28 + halfW + 33, 195);
-
-      ctx.fillStyle = "#7C1D26";
-      ctx.font = "bold 38px Righteous, -apple-system, sans-serif";
-      ctx.fillText("1.25", 28 + halfW + 33, 245);
-
-      ctx.fillStyle = "#1E40AF";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("Grade Equivalent: 93% to 95%", 28 + halfW + 33, 280);
-
-      // Bottom Status Pill
-      ctx.fillStyle = "#F0FDF4";
-      drawRoundedRect(ctx, 28, 325, w - 56, 48, 12);
-      ctx.fill();
-      ctx.strokeStyle = "#BBF7D0";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = "#166534";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("Academic Standing: Dean's Honor List Eligible (Above 1.50 Institutional Threshold)", 45, 354);
-    },
-  },
-
-  // 4. Excuse Clearance & Medical Slip (Student)
-  {
-    id: "excuse-clearance",
-    badge: "STUDENT CLEARANCE",
-    badgeColor: "#B45309",
-    title: "Absence Excuse Clearance",
-    role: "Students",
-    u: 0.44,
-    summary:
-      "Submit medical certificates and institutional excuses with instructor review and verification trails.",
-    highlights: [
-      "Direct digital upload of medical and official documentation",
-      "Automatic absence deduction upon faculty verification",
-      "Full audit trail protecting student rights",
-    ],
-    renderCanvas: (ctx, w, h) => {
-      ctx.fillStyle = "#FFFFFF";
-      drawRoundedRect(ctx, 4, 4, w - 8, h - 8, 24);
-      ctx.fill();
-      ctx.strokeStyle = "#E4E4E7";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      // Top Header
-      ctx.fillStyle = "#FFFBEB";
-      drawRoundedRect(ctx, 4, 4, w - 8, 70, 24);
-      ctx.fill();
-      ctx.fillRect(4, 50, w - 8, 24);
-
-      // Badge
-      ctx.fillStyle = "#B45309";
-      drawRoundedRect(ctx, 28, 20, 160, 30, 8);
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("STUDENT CLEARANCE", 36, 40);
-
-      ctx.fillStyle = "#92400E";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("Slip Ref: #EXC-2026-0881", w - 210, 40);
-
-      // Title
-      ctx.fillStyle = "#09090B";
-      ctx.font = "bold 26px Righteous, -apple-system, sans-serif";
-      ctx.fillText("Absence Excuse Clearance", 28, 115);
-
-      ctx.fillStyle = "#52525B";
-      ctx.font = "14px -apple-system, sans-serif";
-      ctx.fillText("Medical and official clearance verification with instant status update", 28, 140);
-
-      // Main Clearance Card
-      ctx.fillStyle = "#F8FAFC";
-      drawRoundedRect(ctx, 28, 165, w - 56, 145, 16);
-      ctx.fill();
-      ctx.strokeStyle = "#E2E8F0";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      ctx.fillStyle = "#0F172A";
-      ctx.font = "bold 16px -apple-system, sans-serif";
-      ctx.fillText("University Clinic Medical Certificate", 45, 200);
-
-      ctx.fillStyle = "#64748B";
-      ctx.font = "13px -apple-system, sans-serif";
-      ctx.fillText("Filed Date: November 04, 2026 • Absence Session: Oct 30, 2026 (CS-301)", 45, 225);
-
-      // Verification Badge
-      ctx.fillStyle = "#EFF6FF";
-      drawRoundedRect(ctx, 45, 245, 180, 36, 8);
-      ctx.fill();
-      ctx.strokeStyle = "#BFDBFE";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = "#1D4ED8";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("Verified by Instructor", 60, 268);
-
-      // Absence adjustment notice
-      ctx.fillStyle = "#047857";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("Adjusted Record: 1 Absences Converted to Excused (E)", 245, 268);
-
-      // Clearance Rule
-      ctx.fillStyle = "#FEF3C7";
-      drawRoundedRect(ctx, 28, 325, w - 56, 48, 12);
-      ctx.fill();
-      ctx.strokeStyle = "#FDE68A";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = "#92400E";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("Institutional Rule: Approved excuse slips deduct 1.0 from penalized FDA count.", 45, 354);
-    },
-  },
-
-  // 5. Smart Class Timetable & Conflict Shield (Faculty & Student)
-  {
-    id: "timetable-conflict",
-    badge: "TIMETABLE ENGINE",
-    badgeColor: "#0284C7",
-    title: "Smart Class Schedule",
-    role: "Faculty & Students",
-    u: 0.56,
-    summary:
-      "Interactive weekly schedule grid with automatic detection of room and instructor time collisions.",
-    highlights: [
-      "Room Lab 3B, MWF 09:00 - 10:30 AM",
-      "Zero schedule collisions detected across enrolled modules",
-      "Synchronized daily class roster navigation",
-    ],
-    renderCanvas: (ctx, w, h) => {
-      ctx.fillStyle = "#FFFFFF";
-      drawRoundedRect(ctx, 4, 4, w - 8, h - 8, 24);
-      ctx.fill();
-      ctx.strokeStyle = "#E4E4E7";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      // Top Header
-      ctx.fillStyle = "#F0F9FF";
-      drawRoundedRect(ctx, 4, 4, w - 8, 70, 24);
-      ctx.fill();
-      ctx.fillRect(4, 50, w - 8, 24);
-
-      // Badge
-      ctx.fillStyle = "#0284C7";
-      drawRoundedRect(ctx, 28, 20, 150, 30, 8);
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("TIMETABLE ENGINE", 36, 40);
-
-      ctx.fillStyle = "#0369A1";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("Conflict Shield: 0 Collisions", w - 210, 40);
-
-      // Title
-      ctx.fillStyle = "#09090B";
-      ctx.font = "bold 26px Righteous, -apple-system, sans-serif";
-      ctx.fillText("Smart Class Schedule", 28, 115);
-
-      ctx.fillStyle = "#52525B";
-      ctx.font = "14px -apple-system, sans-serif";
-      ctx.fillText("Room allocation monitoring and multi-class conflict prevention", 28, 140);
-
-      // Schedule Visual Blocks
-      const days = ["MON", "TUE", "WED", "THU", "FRI"];
-      const dayW = (w - 56 - 40) / 5;
-
-      days.forEach((day, idx) => {
-        const dx = 28 + idx * (dayW + 10);
-        ctx.fillStyle = "#F1F5F9";
-        drawRoundedRect(ctx, dx, 165, dayW, 145, 12);
-        ctx.fill();
-
-        ctx.fillStyle = "#475569";
-        ctx.font = "bold 12px -apple-system, sans-serif";
-        ctx.fillText(day, dx + dayW / 2 - 14, 188);
-
-        // Class Block for MWF
-        if (idx === 0 || idx === 2 || idx === 4) {
-          ctx.fillStyle = "#E0F2FE";
-          drawRoundedRect(ctx, dx + 6, 200, dayW - 12, 95, 8);
-          ctx.fill();
-          ctx.strokeStyle = "#BAE6FD";
-          ctx.lineWidth = 1;
-          ctx.stroke();
-
-          ctx.fillStyle = "#0369A1";
-          ctx.font = "bold 12px -apple-system, sans-serif";
-          ctx.fillText("CS-301", dx + 12, 222);
-          ctx.fillStyle = "#0284C7";
-          ctx.font = "11px -apple-system, sans-serif";
-          ctx.fillText("09:00 - 10:30", dx + 12, 242);
-          ctx.fillText("Lab 3B", dx + 12, 260);
-          ctx.fillStyle = "#059669";
-          ctx.font = "bold 10px -apple-system, sans-serif";
-          ctx.fillText("Verified", dx + 12, 280);
-        } else {
-          ctx.fillStyle = "#94A3B8";
-          ctx.font = "11px -apple-system, sans-serif";
-          ctx.fillText("Open Slot", dx + 16, 245);
-        }
-      });
-
-      // Bottom Safety Indicator
-      ctx.fillStyle = "#ECFDF5";
-      drawRoundedRect(ctx, 28, 325, w - 56, 48, 12);
-      ctx.fill();
-      ctx.strokeStyle = "#A7F3D0";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = "#047857";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("Schedule Integrity Check: All rooms and faculty periods verified without overlaps.", 45, 354);
-    },
-  },
-
-  // 6. FDA Institutional Policy Engine (Admin)
-  {
-    id: "fda-policy",
-    badge: "ADMINISTRATIVE CONTROL",
-    badgeColor: "#BE123C",
-    title: "FDA Policy Rule Engine",
-    role: "Administrators",
-    u: 0.68,
-    summary:
-      "Automated institutional threshold enforcement across all departments for Failure-Due-to-Absence policies.",
-    highlights: [
-      "Configurable Tardy-to-Absent ratio: 3 Tardies = 1 Absence",
-      "Official 4-absence warning threshold enforcement",
-      "Automatic notification dispatch to department chairs",
-    ],
-    renderCanvas: (ctx, w, h) => {
-      ctx.fillStyle = "#FFFFFF";
-      drawRoundedRect(ctx, 4, 4, w - 8, h - 8, 24);
-      ctx.fill();
-      ctx.strokeStyle = "#E4E4E7";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      // Top Header
-      ctx.fillStyle = "#FFF1F2";
-      drawRoundedRect(ctx, 4, 4, w - 8, 70, 24);
-      ctx.fill();
-      ctx.fillRect(4, 50, w - 8, 24);
-
-      // Badge
-      ctx.fillStyle = "#BE123C";
-      drawRoundedRect(ctx, 28, 20, 185, 30, 8);
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("ADMINISTRATIVE CONTROL", 35, 40);
-
-      ctx.fillStyle = "#9F1239";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("Enforcement: Active Term-Wide", w - 240, 40);
-
-      // Title
-      ctx.fillStyle = "#09090B";
-      ctx.font = "bold 26px Righteous, -apple-system, sans-serif";
-      ctx.fillText("FDA Policy Rule Engine", 28, 115);
-
-      ctx.fillStyle = "#52525B";
-      ctx.font = "14px -apple-system, sans-serif";
-      ctx.fillText("Institutional tardy ratios and failure-due-to-absence threshold automation", 28, 140);
-
-      // Policy Parameter Display
-      const halfW = (w - 56 - 16) / 2;
-
-      ctx.fillStyle = "#FAFAFA";
-      drawRoundedRect(ctx, 28, 165, halfW, 140, 16);
-      ctx.fill();
-      ctx.strokeStyle = "#E4E4E7";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      ctx.fillStyle = "#71717A";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("TARDY CONVERSION RATIO", 45, 195);
-      ctx.fillStyle = "#09090B";
-      ctx.font = "bold 28px Righteous, -apple-system, sans-serif";
-      ctx.fillText("3 : 1", 45, 240);
-      ctx.fillStyle = "#52525B";
-      ctx.font = "13px -apple-system, sans-serif";
-      ctx.fillText("3 Tardies automatically equal 1 Absence", 45, 275);
-
-      // Policy Limit
-      ctx.fillStyle = "#FAFAFA";
-      drawRoundedRect(ctx, 28 + halfW + 16, 165, halfW, 140, 16);
-      ctx.fill();
-      ctx.strokeStyle = "#E4E4E7";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      ctx.fillStyle = "#71717A";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("FDA DROPOUT THRESHOLD", 28 + halfW + 33, 195);
-      ctx.fillStyle = "#BE123C";
-      ctx.font = "bold 28px Righteous, -apple-system, sans-serif";
-      ctx.fillText("4 Absences", 28 + halfW + 33, 240);
-      ctx.fillStyle = "#52525B";
-      ctx.font = "13px -apple-system, sans-serif";
-      ctx.fillText("Automatic institutional notice to Dean's Office", 28 + halfW + 33, 275);
-
-      // Bottom rule summary
-      ctx.fillStyle = "#FFF1F2";
-      drawRoundedRect(ctx, 28, 325, w - 56, 48, 12);
-      ctx.fill();
-      ctx.strokeStyle = "#FECDD3";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = "#9F1239";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("Audit Rule: Policy adjustments apply uniformly to active term classes without manual overrides.", 45, 354);
-    },
-  },
-
-  // 7. User Provisioning & Isolation Lock (Admin)
-  {
-    id: "isolation-lock",
-    badge: "SECURITY KERNEL",
-    badgeColor: "#4338CA",
-    title: "Account Provisioning & Isolation",
-    role: "Administrators",
-    u: 0.8,
-    summary:
-      "Full administrative user management with strict kernel isolation preventing grade or attendance mutations.",
-    highlights: [
-      "Provision instructor and faculty accounts across 11 official departments",
-      "Academic Isolation Lock permanently blocks administrative grade tampering",
-      "Role-based privilege separation enforced at database level",
-    ],
-    renderCanvas: (ctx, w, h) => {
-      ctx.fillStyle = "#FFFFFF";
-      drawRoundedRect(ctx, 4, 4, w - 8, h - 8, 24);
-      ctx.fill();
-      ctx.strokeStyle = "#E4E4E7";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      // Top Header
-      ctx.fillStyle = "#EEF2FF";
-      drawRoundedRect(ctx, 4, 4, w - 8, 70, 24);
-      ctx.fill();
-      ctx.fillRect(4, 50, w - 8, 24);
-
-      // Badge
-      ctx.fillStyle = "#4338CA";
-      drawRoundedRect(ctx, 28, 20, 160, 30, 8);
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("SECURITY KERNEL", 38, 40);
-
-      ctx.fillStyle = "#3730A3";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("Kernel Isolation: Active", w - 210, 40);
-
-      // Title
-      ctx.fillStyle = "#09090B";
-      ctx.font = "bold 26px Righteous, -apple-system, sans-serif";
-      ctx.fillText("Account Provisioning & Isolation", 28, 115);
-
-      ctx.fillStyle = "#52525B";
-      ctx.font = "14px -apple-system, sans-serif";
-      ctx.fillText("Administrative account creation paired with tamper-proof grade isolation", 28, 140);
-
-      // Security Card Box
-      ctx.fillStyle = "#F8FAFC";
-      drawRoundedRect(ctx, 28, 165, w - 56, 145, 16);
-      ctx.fill();
-      ctx.strokeStyle = "#E2E8F0";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      // Row 1: Faculty Provisioning
-      ctx.fillStyle = "#0F172A";
-      ctx.font = "bold 15px -apple-system, sans-serif";
-      ctx.fillText("Faculty Account Provisioning Active", 45, 200);
-
-      ctx.fillStyle = "#64748B";
-      ctx.font = "13px -apple-system, sans-serif";
-      ctx.fillText("18 Instructors Assigned Across 11 University Academic Departments", 45, 225);
-
-      // Row 2: Isolation status
-      ctx.fillStyle = "#ECFDF5";
-      drawRoundedRect(ctx, 45, 245, 210, 36, 8);
-      ctx.fill();
-      ctx.strokeStyle = "#A7F3D0";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = "#047857";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("Academic Isolation: LOCKED", 55, 268);
-
-      ctx.fillStyle = "#BE123C";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("Admin Mutation Rights: Forbidden by Architecture", 270, 268);
-
-      // Security disclaimer
-      ctx.fillStyle = "#F1F5F9";
-      drawRoundedRect(ctx, 28, 325, w - 56, 48, 12);
-      ctx.fill();
-      ctx.strokeStyle = "#CBD5E1";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = "#334155";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("System Guarantee: Administrators can never edit, delete, or fabricate student scores.", 45, 354);
-    },
-  },
-
-  // 8. Multi-Sheet Excel XML Export (Faculty & Admin)
-  {
-    id: "excel-export",
-    badge: "REGISTRAR STANDARD",
-    badgeColor: "#059669",
-    title: "Official XML Class Record Export",
-    role: "Faculty & Registrar",
-    u: 0.91,
-    summary:
-      "One-click export of structured academic records compatible with university archives and spreadsheet software.",
-    highlights: [
-      "Microsoft Excel 2003 XML SpreadsheetML format",
-      "Worksheets: Attendance Matrix, Assessment Breakdown, Final Transmutation",
-      "100% offline archival and registrar submission ready",
-    ],
-    renderCanvas: (ctx, w, h) => {
-      ctx.fillStyle = "#FFFFFF";
-      drawRoundedRect(ctx, 4, 4, w - 8, h - 8, 24);
-      ctx.fill();
-      ctx.strokeStyle = "#E4E4E7";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      // Top Header
-      ctx.fillStyle = "#ECFDF5";
-      drawRoundedRect(ctx, 4, 4, w - 8, 70, 24);
-      ctx.fill();
-      ctx.fillRect(4, 50, w - 8, 24);
-
-      // Badge
-      ctx.fillStyle = "#059669";
-      drawRoundedRect(ctx, 28, 20, 175, 30, 8);
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("REGISTRAR STANDARD", 36, 40);
-
-      ctx.fillStyle = "#047857";
-      ctx.font = "bold 12px -apple-system, sans-serif";
-      ctx.fillText("Format: Excel XML (.xml)", w - 210, 40);
-
-      // Title
-      ctx.fillStyle = "#09090B";
-      ctx.font = "bold 26px Righteous, -apple-system, sans-serif";
-      ctx.fillText("Official XML Class Record Export", 28, 115);
-
-      ctx.fillStyle = "#52525B";
-      ctx.font = "14px -apple-system, sans-serif";
-      ctx.fillText("Multi-sheet formatted class record generation for official archival", 28, 140);
-
-      // Three Worksheet Representation Tabs
-      const sheets = [
-        { title: "Sheet 1: Attendance Matrix", desc: "Complete daily P/L/E/A logs and summary metrics" },
-        { title: "Sheet 2: Assessment Breakdown", desc: "Quizzes, PT, and Exam scores with weights" },
-        { title: "Sheet 3: Final Transmutation", desc: "Transmuted marks and institutional standing" },
-      ];
-
-      sheets.forEach((sh, idx) => {
-        const sy = 165 + idx * 46;
-        ctx.fillStyle = "#F8FAFC";
-        drawRoundedRect(ctx, 28, sy, w - 56, 40, 8);
-        ctx.fill();
-        ctx.strokeStyle = "#E2E8F0";
-        ctx.lineWidth = 1;
-        ctx.stroke();
-
-        ctx.fillStyle = "#047857";
-        ctx.font = "bold 13px -apple-system, sans-serif";
-        ctx.fillText(sh.title, 45, sy + 25);
-
-        ctx.fillStyle = "#64748B";
-        ctx.font = "12px -apple-system, sans-serif";
-        ctx.fillText(sh.desc, 300, sy + 25);
-      });
-
-      // Bottom Ready Indicator
-      ctx.fillStyle = "#ECFDF5";
-      drawRoundedRect(ctx, 28, 325, w - 56, 48, 12);
-      ctx.fill();
-      ctx.strokeStyle = "#A7F3D0";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = "#065F46";
-      ctx.font = "bold 13px -apple-system, sans-serif";
-      ctx.fillText("Export Status: Ready for Registrar Submission • Compliant with Institutional Standards", 45, 354);
-    },
-  },
-];
-
-/* =========================================================================
-   HELPER: Radial Gradient Shadow Canvas
-   ========================================================================= */
-function createRadialShadowCanvas(): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext("2d");
-  if (ctx) {
-    const grad = ctx.createRadialGradient(128, 128, 15, 128, 128, 125);
-    grad.addColorStop(0, "rgba(0, 0, 0, 0.28)");
-    grad.addColorStop(0.45, "rgba(0, 0, 0, 0.12)");
-    grad.addColorStop(0.85, "rgba(0, 0, 0, 0.02)");
-    grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 256, 256);
+) => {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+};
+
+const drawCardUI = (
+  g: CanvasRenderingContext2D,
+  kind: number,
+  w: number,
+  h: number
+) => {
+  const GARNET = "#7C1D26";
+  const GARNET_HOVER = "#5E141B";
+  const BG = "#DCE4F0";
+  const BG2 = "#F4F5F8";
+  const INK = "#1D1D1F";
+  const MU = "#71717A";
+  const F = "Righteous, -apple-system, sans-serif";
+  const F_BODY = "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif";
+
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.scale(w / 320, h / 224);
+
+  const bar = (
+    bx: number,
+    by: number,
+    bw: number,
+    bh: number,
+    c: string
+  ) => {
+    rr(g, bx, by, bw, bh, bh / 2);
+    g.fillStyle = c;
+    g.fill();
+  };
+
+  const txt = (
+    s: string,
+    tx: number,
+    ty: number,
+    font: string,
+    c: string,
+    al: CanvasTextAlign = "left"
+  ) => {
+    g.font = font;
+    g.fillStyle = c;
+    g.textAlign = al;
+    g.textBaseline = "alphabetic";
+    g.fillText(s, tx, ty);
+  };
+
+  // Base Rounded Card Background
+  rr(g, 4, 4, 312, 216, 20);
+  g.fillStyle = "#FFFFFF";
+  g.fill();
+  g.lineWidth = 2;
+  g.strokeStyle = "#E4E4E7";
+  g.stroke();
+
+  g.save();
+  rr(g, 4, 4, 312, 216, 20);
+  g.clip();
+
+  const k = kind % 8;
+
+  if (k === 0) {
+    // 0: Rapid Roll-Call Terminal (Faculty)
+    rr(g, 16, 16, 36, 36, 10);
+    g.fillStyle = GARNET;
+    g.fill();
+    txt("P", 34, 40, "bold 20px " + F, "#FFFFFF", "center");
+
+    txt("Rapid Roll-Call Spotlight", 60, 31, "bold 15px " + F, INK);
+    txt("CS-301 : Section 3A : Active Roll-Call", 60, 46, "500 10.5px " + F_BODY, MU);
+
+    // Active Student Box
+    rr(g, 16, 62, 288, 74, 12);
+    g.fillStyle = BG2;
+    g.fill();
+
+    // Student Avatar
+    g.beginPath();
+    g.arc(44, 99, 18, 0, Math.PI * 2);
+    g.fillStyle = GARNET_HOVER;
+    g.fill();
+    txt("JC", 44, 105, "bold 12px " + F_BODY, "#FFFFFF", "center");
+
+    txt("DELA CRUZ, Juan Carlos M.", 72, 92, "bold 13px " + F_BODY, INK);
+    txt("ID: 2023-01492 : BS Computer Science", 72, 107, "500 10px " + F_BODY, MU);
+
+    // Status Pill
+    rr(g, 216, 83, 76, 26, 8);
+    g.fillStyle = "#ECFDF5";
+    g.fill();
+    g.strokeStyle = "#A7F3D0";
+    g.lineWidth = 1;
+    g.stroke();
+    txt("[P] PRESENT", 254, 100, "bold 10px " + F_BODY, "#047857", "center");
+
+    // Hotkey Buttons Row
+    const keys = [
+      { key: "P", count: "34", bg: "#ECFDF5", text: "#047857" },
+      { key: "L", count: "2", bg: "#FFFBEB", text: "#B45309" },
+      { key: "E", count: "1", bg: "#EFF6FF", text: "#1D4ED8" },
+      { key: "A", count: "1", bg: "#FFF1F2", text: "#BE123C" },
+    ];
+    const kw = (288 - 18) / 4;
+    keys.forEach((item, i) => {
+      const kx = 16 + i * (kw + 6);
+      rr(g, kx, 146, kw, 34, 8);
+      g.fillStyle = item.bg;
+      g.fill();
+      txt(item.key + ": " + item.count, kx + kw / 2, 168, "bold 11px " + F_BODY, item.text, "center");
+    });
+
+    // Summary footer
+    bar(16, 192, 288, 1, BG);
+    txt("38 of 38 Recorded : 94.7% Attendance Rate", 16, 207, "bold 10px " + F_BODY, MU);
+  } else if (k === 1) {
+    // 1: Categorized Master Gradebook (Faculty)
+    rr(g, 16, 16, 36, 36, 10);
+    g.fillStyle = "#6B21A8";
+    g.fill();
+    txt("G", 34, 40, "bold 20px " + F, "#FFFFFF", "center");
+
+    txt("Categorized Gradebook", 60, 31, "bold 15px " + F, INK);
+    txt("Strict Blank vs 0 Score Logic Active", 60, 46, "500 10.5px " + F_BODY, "#6B21A8");
+
+    // Category Table
+    const cats = [
+      { name: "Quizzes (25%)", raw: "92 / 100", pct: "23.00%" },
+      { name: "Performance Tasks (45%)", raw: "96 / 100", pct: "43.20%" },
+      { name: "Major Exam (30%)", raw: "90 / 100", pct: "27.00%" },
+    ];
+    cats.forEach((c, i) => {
+      const cy = 64 + i * 36;
+      rr(g, 16, cy, 288, 30, 8);
+      g.fillStyle = i % 2 === 0 ? "#FAFAFA" : "#FFFFFF";
+      g.fill();
+      txt(c.name, 26, cy + 19, "600 11px " + F_BODY, INK);
+      txt(c.raw, 180, cy + 19, "500 11px " + F_BODY, MU);
+      txt(c.pct, 290, cy + 19, "bold 11px " + F_BODY, "#047857", "right");
+    });
+
+    // Final mark banner
+    rr(g, 16, 178, 288, 32, 8);
+    g.fillStyle = "#ECFDF5";
+    g.fill();
+    g.strokeStyle = "#A7F3D0";
+    g.lineWidth = 1;
+    g.stroke();
+    txt("Computed Mark: 1.25 (93.20%)", 26, 198, "bold 12px " + F_BODY, "#047857");
+    txt("Honors Standing", 290, 198, "bold 10px " + F_BODY, "#059669", "right");
+  } else if (k === 2) {
+    // 2: Real-Time Academic Standing (Student)
+    txt("STUDENT PORTAL", 16, 28, "bold 10px " + F_BODY, "#1D4ED8");
+    txt("Live Academic Standing", 16, 48, "bold 16px " + F, INK);
+
+    // Two big metric cards
+    rr(g, 16, 62, 138, 88, 12);
+    g.fillStyle = "#EFF6FF";
+    g.fill();
+    txt("ATTENDANCE RATE", 26, 82, "bold 9px " + F_BODY, "#1E40AF");
+    txt("94.8%", 26, 122, "bold 32px " + F, INK);
+    txt("Clear of FDA Limit", 26, 140, "600 9.5px " + F_BODY, "#047857");
+
+    rr(g, 166, 62, 138, 88, 12);
+    g.fillStyle = "#FDF2F3";
+    g.fill();
+    txt("TRANSMUTED MARK", 176, 82, "bold 9px " + F_BODY, GARNET);
+    txt("1.25", 176, 122, "bold 32px " + F, GARNET);
+    txt("Dean's List Eligible", 176, 140, "600 9.5px " + F_BODY, "#1D4ED8");
+
+    // Status pill
+    rr(g, 16, 162, 288, 44, 10);
+    g.fillStyle = "#F0FDF4";
+    g.fill();
+    g.strokeStyle = "#BBF7D0";
+    g.lineWidth = 1;
+    g.stroke();
+    txt("Good Academic Standing : First Semester AY 2026-2027", 26, 188, "bold 10.5px " + F_BODY, "#166534");
+  } else if (k === 3) {
+    // 3: Absence Excuse Clearance (Student)
+    rr(g, 16, 16, 36, 36, 10);
+    g.fillStyle = "#B45309";
+    g.fill();
+    txt("C", 34, 40, "bold 20px " + F, "#FFFFFF", "center");
+
+    txt("Absence Excuse Clearance", 60, 31, "bold 15px " + F, INK);
+    txt("Slip Ref: #EXC-2026-0881", 60, 46, "500 10.5px " + F_BODY, "#B45309");
+
+    // Medical slip card
+    rr(g, 16, 64, 288, 90, 12);
+    g.fillStyle = BG2;
+    g.fill();
+
+    txt("University Clinic Medical Certificate", 28, 86, "bold 12.5px " + F_BODY, INK);
+    txt("Filed: Nov 04, 2026 : Session: Oct 30 (CS-301)", 28, 102, "500 10px " + F_BODY, MU);
+
+    rr(g, 28, 114, 130, 26, 6);
+    g.fillStyle = "#EFF6FF";
+    g.fill();
+    g.strokeStyle = "#BFDBFE";
+    g.lineWidth = 1;
+    g.stroke();
+    txt("Verified by Instructor", 93, 131, "bold 10px " + F_BODY, "#1D4ED8", "center");
+
+    txt("1.0 Absence Deducted", 170, 131, "bold 10px " + F_BODY, "#047857");
+
+    // Policy notice
+    rr(g, 16, 166, 288, 42, 8);
+    g.fillStyle = "#FEF3C7";
+    g.fill();
+    txt("FDA Rule: Excused sessions do not count against drop limits.", 26, 191, "bold 9.5px " + F_BODY, "#92400E");
+  } else if (k === 4) {
+    // 4: Smart Class Timetable (Faculty & Student)
+    txt("TIMETABLE ENGINE", 16, 28, "bold 10px " + F_BODY, "#0284C7");
+    txt("Smart Class Schedule", 16, 48, "bold 16px " + F, INK);
+
+    // 5-day grid
+    const days = ["M", "T", "W", "T", "F"];
+    const dw = (288 - 20) / 5;
+    days.forEach((d, i) => {
+      const dx = 16 + i * (dw + 5);
+      rr(g, dx, 62, dw, 96, 8);
+      g.fillStyle = BG2;
+      g.fill();
+      txt(d, dx + dw / 2, 80, "bold 11px " + F_BODY, MU, "center");
+
+      if (i === 0 || i === 2 || i === 4) {
+        rr(g, dx + 4, 88, dw - 8, 62, 6);
+        g.fillStyle = "#E0F2FE";
+        g.fill();
+        txt("CS-301", dx + dw / 2, 106, "bold 10px " + F_BODY, "#0369A1", "center");
+        txt("Lab 3B", dx + dw / 2, 122, "500 9px " + F_BODY, "#0284C7", "center");
+        txt("09:00", dx + dw / 2, 138, "bold 8.5px " + F_BODY, "#059669", "center");
+      }
+    });
+
+    rr(g, 16, 170, 288, 38, 8);
+    g.fillStyle = "#ECFDF5";
+    g.fill();
+    txt("Room Conflict Shield: 0 Overlaps Detected Across Roster", 26, 193, "bold 10px " + F_BODY, "#047857");
+  } else if (k === 5) {
+    // 5: FDA Institutional Policy Engine (Admin)
+    rr(g, 16, 16, 36, 36, 10);
+    g.fillStyle = "#BE123C";
+    g.fill();
+    txt("!", 34, 40, "bold 20px " + F, "#FFFFFF", "center");
+
+    txt("FDA Rule Configuration", 60, 31, "bold 15px " + F, INK);
+    txt("Automated Institutional Policy Automation", 60, 46, "500 10.5px " + F_BODY, "#BE123C");
+
+    // Policy Parameters
+    rr(g, 16, 62, 138, 92, 12);
+    g.fillStyle = BG2;
+    g.fill();
+    txt("TARDY RATIO", 26, 84, "bold 9px " + F_BODY, MU);
+    txt("3 : 1", 26, 120, "bold 28px " + F, INK);
+    txt("3 Tardies = 1 Absence", 26, 140, "500 9.5px " + F_BODY, MU);
+
+    rr(g, 166, 62, 138, 92, 12);
+    g.fillStyle = "#FFF1F2";
+    g.fill();
+    txt("DROPOUT LIMIT", 176, 84, "bold 9px " + F_BODY, "#BE123C");
+    txt("4 Absences", 176, 120, "bold 20px " + F, "#BE123C");
+    txt("Automated Dean Notice", 176, 140, "500 9.5px " + F_BODY, "#9F1239");
+
+    rr(g, 16, 166, 288, 42, 8);
+    g.fillStyle = "#FFF1F2";
+    g.fill();
+    txt("Term-Wide Compliance Active Across All 11 Departments", 26, 191, "bold 9.5px " + F_BODY, "#9F1239");
+  } else if (k === 6) {
+    // 6: Account Provisioning & Isolation Lock (Admin)
+    rr(g, 16, 16, 36, 36, 10);
+    g.fillStyle = "#4338CA";
+    g.fill();
+    txt("S", 34, 40, "bold 20px " + F, "#FFFFFF", "center");
+
+    txt("Provisioning & Isolation Lock", 60, 31, "bold 15px " + F, INK);
+    txt("Security Kernel : Academic Data Protected", 60, 46, "500 10.5px " + F_BODY, "#4338CA");
+
+    rr(g, 16, 62, 288, 92, 12);
+    g.fillStyle = BG2;
+    g.fill();
+
+    txt("Faculty Account Provisioning", 28, 86, "bold 12.5px " + F_BODY, INK);
+    txt("18 Faculty Accounts Provisioned Across 11 Departments", 28, 102, "500 10px " + F_BODY, MU);
+
+    rr(g, 28, 114, 160, 26, 6);
+    g.fillStyle = "#ECFDF5";
+    g.fill();
+    txt("Academic Isolation: LOCKED", 108, 131, "bold 9.5px " + F_BODY, "#047857", "center");
+
+    txt("Admin Edit Rights: Disabled", 200, 131, "bold 9.5px " + F_BODY, "#BE123C");
+
+    rr(g, 16, 166, 288, 42, 8);
+    g.fillStyle = "#F1F5F9";
+    g.fill();
+    txt("Security Guarantee: Admins cannot mutate grades or attendance.", 26, 191, "bold 9.5px " + F_BODY, "#334155");
+  } else {
+    // 7: Multi-Sheet Excel XML Export (Faculty & Admin)
+    rr(g, 16, 16, 36, 36, 10);
+    g.fillStyle = "#059669";
+    g.fill();
+    txt("X", 34, 40, "bold 20px " + F, "#FFFFFF", "center");
+
+    txt("Official XML Class Record", 60, 31, "bold 15px " + F, INK);
+    txt("Microsoft Excel 2003 XML SpreadsheetML", 60, 46, "500 10.5px " + F_BODY, "#059669");
+
+    const sheets = [
+      { name: "Sheet 1: Attendance Log", desc: "Daily P/L/E/A matrix & rates" },
+      { name: "Sheet 2: Assessment Scores", desc: "Quizzes, PT, and Exam values" },
+      { name: "Sheet 3: Final Transmutation", desc: "Official academic marks" },
+    ];
+    sheets.forEach((s, i) => {
+      const sy = 62 + i * 32;
+      rr(g, 16, sy, 288, 26, 6);
+      g.fillStyle = BG2;
+      g.fill();
+      txt(s.name, 26, sy + 17, "bold 10px " + F_BODY, "#047857");
+      txt(s.desc, 180, sy + 17, "500 9.5px " + F_BODY, MU);
+    });
+
+    rr(g, 16, 168, 288, 40, 8);
+    g.fillStyle = "#ECFDF5";
+    g.fill();
+    txt("Registrar Submission Ready : 100% Offline Compatible", 26, 192, "bold 10px " + F_BODY, "#065F46");
   }
-  return c;
-}
+
+  g.restore();
+};
 
 /* =========================================================================
    MAIN COMPONENT: LandingCameraRail
@@ -962,10 +530,13 @@ export function LandingCameraRail() {
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const textRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const railFillRef = useRef<HTMLDivElement | null>(null);
+  const railDotsRef = useRef<(HTMLElement | null)[]>([]);
   const [scrollProgress, setScrollProgress] = useState<number>(0);
   const [reducedStopIndex, setReducedStopIndex] = useState<number>(0);
 
-  // Sync scroll position to calculate progress in [0, 1]
+  // Sync scroll position from page scroll
   useEffect(() => {
     let ticking = false;
 
@@ -995,260 +566,297 @@ export function LandingCameraRail() {
     };
   }, []);
 
-  // Three.js Camera-on-a-Rail Scene
+  // Three.js Camera-on-a-Rail Scene (Following sample.md architecture)
   useEffect(() => {
     if (isReducedMotion || !canvasRef.current || !containerRef.current) return;
 
     const canvas = canvasRef.current;
     const scene = new THREE.Scene();
 
-    // Fog in page color (#FAFAFA)
+    // Background color and Fog in page color (#FAFAFA)
     const fogColor = new THREE.Color(0xfafafa);
     scene.background = fogColor;
-    scene.fog = new THREE.Fog(fogColor, 4.0, 18.0);
+    scene.fog = new THREE.Fog(fogColor, 5, 22);
 
     // Renderer
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
-      alpha: false,
+      alpha: true,
       powerPreference: "high-performance",
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
-    renderer.setClearColor(fogColor, 1);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
     // Camera
     const camera = new THREE.PerspectiveCamera(
-      48,
+      36,
       canvas.clientWidth / canvas.clientHeight,
       0.1,
-      60
+      140
     );
 
-    // Define curve of 10 points that snakes ~38 units along -z (centripetal type)
-    const curvePoints = [
-      new THREE.Vector3(0, 0.25, 2.5),
-      new THREE.Vector3(0.9, 0.35, -2.5),
-      new THREE.Vector3(-1.1, 0.1, -7.0),
-      new THREE.Vector3(1.2, 0.45, -12.0),
-      new THREE.Vector3(-1.0, 0.15, -17.0),
-      new THREE.Vector3(1.1, 0.35, -22.0),
-      new THREE.Vector3(-1.1, 0.1, -27.0),
-      new THREE.Vector3(1.0, 0.4, -32.0),
-      new THREE.Vector3(-0.7, 0.2, -36.5),
-      new THREE.Vector3(0, 0.25, -40.0),
-    ];
+    // CatmullRomCurve3 with 10 points that snakes ~36 units along -z (centripetal)
+    const curve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(-2.6, 0, 6),
+        new THREE.Vector3(-1.2, 0.5, 2),
+        new THREE.Vector3(0.8, 0.1, -2),
+        new THREE.Vector3(2.2, -0.4, -6),
+        new THREE.Vector3(1, -0.1, -10),
+        new THREE.Vector3(-1.4, 0.4, -14),
+        new THREE.Vector3(-2.2, 0, -18),
+        new THREE.Vector3(0, -0.3, -22),
+        new THREE.Vector3(2.4, 0.2, -26),
+        new THREE.Vector3(2.2, 0, -30),
+      ],
+      false,
+      "centripetal"
+    );
 
-    const curve = new THREE.CatmullRomCurve3(curvePoints, false, "centripetal");
-
-    // Route points drawn a little below the path in accent blue
-    const spacedPoints = curve.getSpacedPoints(180);
-    const routePositions: number[] = [];
-    spacedPoints.forEach((p) => {
-      routePositions.push(p.x, p.y - 0.45, p.z);
+    // Route Points in RED/MAROON system color (#7C1D26)
+    const route = curve.getSpacedPoints(180);
+    const ra = new Float32Array(route.length * 3);
+    route.forEach((q, i) => {
+      ra[i * 3] = q.x;
+      ra[i * 3 + 1] = q.y - 0.25;
+      ra[i * 3 + 2] = q.z;
     });
 
-    const routeGeometry = new THREE.BufferGeometry();
-    routeGeometry.setAttribute(
-      "position",
-      new THREE.Float32BufferAttribute(routePositions, 3)
-    );
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute("position", new THREE.BufferAttribute(ra, 3));
+
+    // Circular dot texture
+    const dotC = mkCanvas(64, 64);
+    const dotCtx = dotC.getContext("2d");
+    if (dotCtx) {
+      dotCtx.fillStyle = "#ffffff";
+      dotCtx.beginPath();
+      dotCtx.arc(32, 32, 28, 0, Math.PI * 2);
+      dotCtx.fill();
+    }
+    const dotTexture = new THREE.CanvasTexture(dotC);
+
     const routeMaterial = new THREE.PointsMaterial({
-      color: 0x2563eb, // Accent Blue
-      size: 0.05,
-      sizeAttenuation: true,
+      color: 0x7c1d26, // RED/MAROON of the system
+      size: 0.075,
+      map: dotTexture,
+      alphaTest: 0.35,
       transparent: true,
-      opacity: 0.8,
     });
-    const routePoints = new THREE.Points(routeGeometry, routeMaterial);
-    scene.add(routePoints);
+    const routePointsMesh = new THREE.Points(rg, routeMaterial);
+    scene.add(routePointsMesh);
 
-    // Create 8 UI card meshes with CanvasTexture and radial shadow planes
-    const cardMeshes: THREE.Mesh[] = [];
-    const shadowMeshes: THREE.Mesh[] = [];
-    const baseCardPositions: THREE.Vector3[] = [];
+    // Radial shadow texture
+    const shadowC = mkCanvas(128, 128);
+    const sCtx = shadowC.getContext("2d");
+    if (sCtx) {
+      const gr = sCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      gr.addColorStop(0, "rgba(124, 29, 38, 0.38)"); // system red/maroon shadow
+      gr.addColorStop(0.5, "rgba(0, 0, 0, 0.14)");
+      gr.addColorStop(1, "rgba(0, 0, 0, 0)");
+      sCtx.fillStyle = gr;
+      sCtx.fillRect(0, 0, 128, 128);
+    }
+    const shadowTex = new THREE.CanvasTexture(shadowC);
 
-    const cardGeometry = new THREE.PlaneGeometry(1.92, 1.2);
-    const shadowGeometry = new THREE.PlaneGeometry(2.3, 1.5);
-    const shadowCanvas = createRadialShadowCanvas();
-    const shadowTexture = new THREE.CanvasTexture(shadowCanvas);
+    // Card and Shadow Geometries
+    const cGeo = new THREE.PlaneGeometry(1.5, 1.05);
+    const sGeo = new THREE.PlaneGeometry(2.7, 2.1);
 
-    SYSTEM_CARDS.forEach((cardDef, idx) => {
-      // Offscreen canvas for UI card texture
-      const offscreen = document.createElement("canvas");
-      offscreen.width = 800;
-      offscreen.height = 500;
-      const ctx = offscreen.getContext("2d");
+    const P = new THREE.Vector3();
+    const T = new THREE.Vector3();
+    const Nn = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+
+    const texturesToDispose: THREE.Texture[] = [dotTexture, shadowTex];
+
+    // Build the 8 card meshes
+    const cards = STEPS.map((step, i) => {
+      const cardC = mkCanvas(640, 448);
+      const ctx = cardC.getContext("2d");
       if (ctx) {
-        cardDef.renderCanvas(ctx, 800, 500);
+        drawCardUI(ctx, i, 640, 448);
       }
+      const cTex = new THREE.CanvasTexture(cardC);
+      cTex.colorSpace = THREE.SRGBColorSpace;
+      texturesToDispose.push(cTex);
 
-      const cardTexture = new THREE.CanvasTexture(offscreen);
-      cardTexture.colorSpace = THREE.SRGBColorSpace;
-      cardTexture.minFilter = THREE.LinearFilter;
+      curve.getPointAt(step.u, P);
+      curve.getTangentAt(step.u, T);
+      Nn.crossVectors(T, up).normalize();
 
-      const cardMaterial = new THREE.MeshBasicMaterial({
-        map: cardTexture,
-        transparent: true,
-        side: THREE.DoubleSide,
-      });
-
-      const cardMesh = new THREE.Mesh(cardGeometry, cardMaterial);
-
-      // Positioning along curve:
-      // Offset 1.35 units sideways along cross(tangent, up) alternating left and right
-      const u = cardDef.u;
-      const point = curve.getPointAt(u);
-      const tangent = curve.getTangentAt(u).normalize();
-      const up = new THREE.Vector3(0, 1, 0);
-      const normal = new THREE.Vector3().crossVectors(tangent, up).normalize();
-      const sideOffset = idx % 2 === 0 ? 1.35 : -1.35;
-
-      const pos = point.clone().addScaledVector(normal, sideOffset);
-      cardMesh.position.copy(pos);
-      baseCardPositions.push(pos.clone());
-
-      // Turn card back toward the oncoming camera (oncoming camera is before the card on the curve)
-      const lookTarget = point.clone().sub(tangent.clone().multiplyScalar(2.0));
-      lookTarget.y = pos.y;
-      cardMesh.lookAt(lookTarget);
-
-      scene.add(cardMesh);
-      cardMeshes.push(cardMesh);
-
-      // Radial-gradient shadow plane behind each card
-      const shadowMaterial = new THREE.MeshBasicMaterial({
-        map: shadowTexture,
-        transparent: true,
-        opacity: 0.75,
-        depthWrite: false,
-      });
-
-      const shadowMesh = new THREE.Mesh(shadowGeometry, shadowMaterial);
-      shadowMesh.position.copy(cardMesh.position);
-      shadowMesh.quaternion.copy(cardMesh.quaternion);
-      shadowMesh.translateZ(-0.06);
-      scene.add(shadowMesh);
-      shadowMeshes.push(shadowMesh);
-    });
-
-    // Smooth scroll tracking variables
-    let smoothProgress = 0;
-    let targetProgress = 0;
-    let animationFrameId = 0;
-    const clock = new THREE.Clock();
-
-    // Render loop
-    const render = () => {
-      animationFrameId = requestAnimationFrame(render);
-
-      // Calculate current scroll progress
-      if (containerRef.current) {
-        const rect = containerRef.current.getBoundingClientRect();
-        const total = rect.height - window.innerHeight;
-        if (total > 0) {
-          targetProgress = Math.max(0, Math.min(1, -rect.top / total));
-        }
-      }
-
-      // Smooth progress with critically damped spring
-      smoothProgress += (targetProgress - smoothProgress) * 0.085;
-
-      // Set camera to curve.getPointAt(0.02 + progress * 0.84) plus a small height offset
-      const camU = Math.min(0.999, Math.max(0.001, 0.02 + smoothProgress * 0.84));
-      const camPos = curve.getPointAt(camU);
-      camera.position.set(camPos.x, camPos.y + 0.35, camPos.z);
-
-      // Look at point 5% further along
-      const lookU = Math.min(0.999, camU + 0.05);
-      const lookTarget = curve.getPointAt(lookU);
-      camera.lookAt(lookTarget.x, lookTarget.y + 0.08, lookTarget.z);
-
-      // Scale card for current section up 20% and bob all cards with a sine
-      const elapsed = clock.getElapsedTime();
-      const currentActiveIndex = Math.min(
-        SYSTEM_CARDS.length - 1,
-        Math.max(0, Math.floor(smoothProgress * SYSTEM_CARDS.length))
+      const m = new THREE.Mesh(
+        cGeo,
+        new THREE.MeshBasicMaterial({
+          map: cTex,
+          transparent: true,
+          toneMapped: false,
+        })
       );
 
-      cardMeshes.forEach((mesh, i) => {
-        const isCurrent = i === currentActiveIndex;
-        const targetScale = isCurrent ? 1.2 : 1.0;
-        const currentScale = THREE.MathUtils.lerp(mesh.scale.x, targetScale, 0.1);
-        mesh.scale.set(currentScale, currentScale, currentScale);
+      // Offset 1.15 units sideways along cross(tangent, up) alternating left and right
+      m.position.set(
+        P.x + Nn.x * step.side * 1.15,
+        P.y + 0.1,
+        P.z + Nn.z * step.side * 1.15
+      );
 
-        if (shadowMeshes[i]) {
-          shadowMeshes[i].scale.set(currentScale, currentScale, currentScale);
+      // Look back toward the oncoming camera
+      m.lookAt(P.x - T.x * 2.4, P.y + 0.1, P.z - T.z * 2.4);
+
+      // Add radial shadow as child mesh
+      const sh = new THREE.Mesh(
+        sGeo,
+        new THREE.MeshBasicMaterial({
+          map: shadowTex,
+          transparent: true,
+          depthWrite: false,
+          opacity: 0.65,
+        })
+      );
+      sh.position.set(0.05, -0.12, -0.04);
+      m.add(sh);
+
+      scene.add(m);
+      return { m, y: m.position.y, i };
+    });
+
+    const L = new THREE.Vector3();
+
+    // Smoothstep utility
+    const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+    const sm = (a: number, b: number, x: number) => {
+      const t = clamp01((x - a) / (b - a));
+      return t * t * (3 - 2 * t);
+    };
+
+    // Update camera and cards
+    const update = (p: number, s: number, idx: number) => {
+      const uc = 0.02 + p * 0.84;
+      curve.getPointAt(uc, P);
+      curve.getPointAt(Math.min(1, uc + 0.05), L);
+      camera.position.set(P.x, P.y + 0.1, P.z);
+      camera.lookAt(L.x, L.y + 0.05, L.z);
+
+      cards.forEach((c) => {
+        const f = 1 - sm(0.1, 0.7, Math.abs(idx - c.i));
+        c.m.scale.setScalar(1 + 0.2 * Math.max(0, f));
+        c.m.position.y = c.y + Math.sin(s * 1.2 + c.i) * 0.05;
+      });
+    };
+
+    // Animation Loop
+    let last = performance.now();
+    let raf = 0;
+    let prog = 0;
+
+    const N = STEPS.length;
+
+    const loop = (t: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.1, Math.max(0, (t - last) / 1000));
+      last = t;
+      const s = t / 1000;
+
+      // Read target progress from page scroll
+      let target = 0;
+      if (containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        const max = rect.height - window.innerHeight;
+        if (max > 0) {
+          target = Math.max(0, Math.min(1, -rect.top / max));
         }
+      }
 
-        // Bob all cards with a sine wave
-        const base = baseCardPositions[i];
-        if (base) {
-          const bob = Math.sin(elapsed * 2.2 + i * 0.8) * 0.035;
-          mesh.position.y = base.y + bob;
-          if (shadowMeshes[i]) {
-            shadowMeshes[i].position.y = base.y + bob;
+      // Smooth progress with exponential decay
+      prog += (target - prog) * (1 - Math.exp(-dt * 5.5));
+      const idx = prog * (N - 1);
+
+      // Animate text explanation steps on OPPOSITE side of card
+      for (let i = 0; i < N; i++) {
+        const o = 1 - sm(0.1, 0.5, Math.abs(idx - i));
+        const el = textRefs.current[i];
+        if (el) {
+          el.style.setProperty("--o", o.toFixed(3));
+          el.style.setProperty(
+            "--y",
+            ((idx < i ? 1 : -1) * 26 * (1 - o)).toFixed(1) + "px"
+          );
+          el.style.visibility = o < 0.01 ? "hidden" : "visible";
+        }
+      }
+
+      // Update vertical rail indicator
+      if (railFillRef.current) {
+        railFillRef.current.style.transform = `scaleY(${prog.toFixed(4)})`;
+      }
+      for (let i = 0; i < railDotsRef.current.length; i++) {
+        const dot = railDotsRef.current[i];
+        if (dot) {
+          const isActive = Math.round(idx) === i;
+          if (isActive) {
+            dot.classList.add("bg-[#7C1D26]", "scale-150");
+            dot.classList.remove("bg-white");
+          } else {
+            dot.classList.remove("bg-[#7C1D26]", "scale-150");
+            dot.classList.add("bg-white");
           }
         }
-      });
+      }
 
+      update(prog, s, idx);
       renderer.render(scene, camera);
     };
 
-    render();
+    raf = requestAnimationFrame(loop);
 
-    // Resize handler
+    // Resize
     const handleResize = () => {
       if (!canvas || !containerRef.current) return;
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      camera.aspect = width / height;
+      const w = canvas.clientWidth || 1;
+      const h = canvas.clientHeight || 1;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(width, height, false);
     };
 
     window.addEventListener("resize", handleResize);
 
-    // Dispose textures, geometries, and materials on unmount
+    // Cleanup and disposal
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      cancelAnimationFrame(raf);
       window.removeEventListener("resize", handleResize);
 
-      // Dispose all objects
-      scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
-          if (obj.geometry) {
-            obj.geometry.dispose();
-          }
-          if (obj.material) {
-            if (Array.isArray(obj.material)) {
-              obj.material.forEach((m) => {
-                if (m.map) m.map.dispose();
-                m.dispose();
-              });
+      scene.traverse((o) => {
+        if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
+          if (o.geometry) o.geometry.dispose();
+          if (o.material) {
+            if (Array.isArray(o.material)) {
+              o.material.forEach((m) => m.dispose());
             } else {
-              if (obj.material.map) obj.material.map.dispose();
-              obj.material.dispose();
+              o.material.dispose();
             }
           }
         }
       });
 
-      shadowTexture.dispose();
+      texturesToDispose.forEach((tx) => tx.dispose());
       renderer.dispose();
+      renderer.forceContextLoss();
     };
   }, [isReducedMotion]);
 
-  // If user prefers reduced motion, render accessible stop-by-stop view
+  // Reduced motion accessible fallback view
   if (isReducedMotion) {
-    const activeCard = SYSTEM_CARDS[reducedStopIndex];
+    const activeStep = STEPS[reducedStopIndex];
     return (
       <section className="w-full max-w-5xl mx-auto px-4 md:px-8 py-12 md:py-20">
         <div className="text-center max-w-2xl mx-auto mb-10">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C1D26]/10 text-[#7C1D26] text-xs font-bold uppercase tracking-wider mb-4">
             <Sparkles className="w-3.5 h-3.5" />
-            AcademiaTrack Interactive Capabilities
+            AcademiaTrack System Tour
           </span>
           <h2 className="text-3xl md:text-5xl font-bold font-righteous text-zinc-950 tracking-tight">
             Explore System Architecture
@@ -1258,11 +866,11 @@ export function LandingCameraRail() {
           </p>
         </div>
 
-        {/* Stop Selector Pills */}
+        {/* Step Selector Pills */}
         <div className="flex flex-wrap justify-center gap-2 mb-8">
-          {SYSTEM_CARDS.map((card, idx) => (
+          {STEPS.map((step, idx) => (
             <button
-              key={card.id}
+              key={step.id}
               onClick={() => setReducedStopIndex(idx)}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
                 reducedStopIndex === idx
@@ -1270,32 +878,29 @@ export function LandingCameraRail() {
                   : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
               }`}
             >
-              0{idx + 1}: {card.title}
+              {step.stepNumber}: {step.title}
             </button>
           ))}
         </div>
 
-        {/* Selected Card Presentation */}
-        {activeCard && (
+        {/* Selected Step Card */}
+        {activeStep && (
           <div className="p-8 md:p-12 rounded-3xl bg-white border border-zinc-200/80 shadow-lg space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-100 pb-5">
-              <span
-                className="px-3.5 py-1.5 rounded-full text-xs font-bold text-white shadow-xs"
-                style={{ backgroundColor: activeCard.badgeColor }}
-              >
-                {activeCard.badge}
+              <span className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#7C1D26] text-white shadow-xs">
+                {activeStep.role}
               </span>
-              <span className="text-xs font-semibold text-zinc-500">
-                Audience: {activeCard.role}
+              <span className="text-xs font-mono font-bold text-zinc-500">
+                {activeStep.stepNumber}
               </span>
             </div>
 
             <div>
               <h3 className="text-2xl md:text-3xl font-bold font-righteous text-zinc-950">
-                {activeCard.title}
+                {activeStep.title}
               </h3>
               <p className="text-sm md:text-base text-zinc-600 mt-2 leading-relaxed">
-                {activeCard.summary}
+                {activeStep.summary}
               </p>
             </div>
 
@@ -1304,7 +909,7 @@ export function LandingCameraRail() {
                 Core System Deliverables
               </h4>
               <ul className="space-y-2">
-                {activeCard.highlights.map((h, i) => (
+                {activeStep.highlights.map((h, i) => (
                   <li key={i} className="flex items-start gap-2.5 text-xs md:text-sm text-zinc-700">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#7C1D26] shrink-0 mt-2" />
                     <span>{h}</span>
@@ -1317,26 +922,26 @@ export function LandingCameraRail() {
               <button
                 onClick={() =>
                   setReducedStopIndex((prev) =>
-                    prev > 0 ? prev - 1 : SYSTEM_CARDS.length - 1
+                    prev > 0 ? prev - 1 : STEPS.length - 1
                   )
                 }
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-700 hover:bg-zinc-50 transition"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
                 Previous Stop
               </button>
 
               <span className="text-xs text-zinc-400 font-mono">
-                Stop {reducedStopIndex + 1} of {SYSTEM_CARDS.length}
+                Stop {reducedStopIndex + 1} of {STEPS.length}
               </span>
 
               <button
                 onClick={() =>
                   setReducedStopIndex((prev) =>
-                    prev < SYSTEM_CARDS.length - 1 ? prev + 1 : 0
+                    prev < STEPS.length - 1 ? prev + 1 : 0
                   )
                 }
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C1D26] text-white text-xs font-bold hover:bg-[#5E141B] transition"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C1D26] text-white text-xs font-bold hover:bg-[#5E141B] transition cursor-pointer"
               >
                 Next Stop
                 <ChevronRight className="w-4 h-4" />
@@ -1348,11 +953,11 @@ export function LandingCameraRail() {
     );
   }
 
-  // Camera-on-a-Rail Continuous 3D Viewport with Synchronized Righteous Captions
+  // Camera-on-a-Rail Continuous 3D Viewport
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-[450vh] bg-[#FAFAFA]"
+      className="relative w-full h-[520vh] bg-[#FAFAFA]"
       aria-label="Interactive 3D Camera on a Rail Feature Showcase"
     >
       {/* Sticky 3D WebGL Canvas */}
@@ -1367,7 +972,7 @@ export function LandingCameraRail() {
         <div
           className="pointer-events-none absolute top-20 left-0 right-0 z-20 flex flex-col items-center text-center px-4 transition-opacity duration-300"
           style={{
-            opacity: Math.max(0, 1 - scrollProgress * 6.5),
+            opacity: Math.max(0, 1 - scrollProgress * 7.5),
             transform: `translateY(-${scrollProgress * 40}px)`,
           }}
         >
@@ -1379,89 +984,105 @@ export function LandingCameraRail() {
             Digitize Your Academic Realm
           </h1>
           <p className="text-xs sm:text-sm md:text-base text-zinc-600 mt-3 max-w-xl leading-relaxed">
-            Scroll down to ride the rail through real-time roll-call, categorized grading, student clearance, and institutional policy enforcement.
+            Scroll down to follow the rail past real-time roll-call, categorized grading, student clearance, and institutional policy enforcement.
           </p>
-
-          <div className="flex items-center gap-2 mt-5 text-xs text-[#7C1D26] font-bold animate-pulse">
-            <span>Scroll down to navigate the rail</span>
-            <ArrowRight className="w-4 h-4 rotate-90" />
-          </div>
         </div>
 
-        {/* 5 Synchronized Overlay Captions Fading in Sync with Progress */}
-        <div className="pointer-events-none absolute bottom-12 left-0 right-0 z-20 flex justify-center px-4">
-          {CAPTIONS.map((cap) => {
-            const [start, end] = cap.range;
-            const mid = (start + end) / 2;
-            const halfSpan = (end - start) / 2;
-            const dist = Math.abs(scrollProgress - mid);
-
-            // Compute opacity: peaks at 1 in middle, fades to 0 at edges
-            let opacity = 0;
-            if (scrollProgress >= start && scrollProgress <= end) {
-              opacity = Math.max(0, 1 - dist / halfSpan);
-            }
-
-            return (
-              <div
-                key={cap.id}
-                className="absolute max-w-xl w-full mx-auto p-6 rounded-3xl bg-white/92 backdrop-blur-md border border-zinc-200/90 shadow-xl transition-all duration-300 pointer-events-auto"
-                style={{
-                  opacity,
-                  visibility: opacity > 0.02 ? "visible" : "hidden",
-                  transform: `translateY(${(1 - opacity) * 18}px) scale(${
-                    0.96 + opacity * 0.04
-                  })`,
-                }}
-              >
-                <div className="flex items-center justify-between border-b border-zinc-100 pb-3 mb-3">
-                  <span className="px-2.5 py-1 rounded-lg bg-[#7C1D26] text-white text-[10px] font-bold tracking-wider uppercase">
-                    {cap.role}
+        {/* Animated Feature Explanations on OPPOSITE side of each 3D Card */}
+        <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+          {STEPS.map((step, idx) => (
+            <div
+              key={step.id}
+              ref={(el) => {
+                textRefs.current[idx] = el;
+              }}
+              className={`tx absolute top-1/2 -translate-y-1/2 w-full max-w-[88vw] sm:max-w-md md:max-w-lg transition-transform duration-75 pointer-events-auto ${
+                step.side === -1
+                  ? "right-[5%] md:right-[9%]" // 3D Card is on Left -> Text is on Right
+                  : "left-[5%] md:left-[9%]"  // 3D Card is on Right -> Text is on Left
+              }`}
+              style={{
+                opacity: "var(--o, 0)",
+                transform: "translate3d(0, calc(-50% + var(--y, 0px)), 0)",
+              }}
+            >
+              <div className="panel p-6 sm:p-7 rounded-3xl bg-white/94 backdrop-blur-md border border-zinc-200/90 shadow-xl space-y-3">
+                <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5">
+                  <span className="px-2.5 py-1 rounded-md bg-[#7C1D26] text-white text-[10px] font-bold tracking-wider uppercase font-mono">
+                    {step.role}
                   </span>
-                  <span className="text-[11px] font-mono text-zinc-400 font-bold">
-                    {cap.step}
+                  <span className="text-[11px] font-mono text-[#7C1D26] font-bold">
+                    {step.stepNumber}
                   </span>
                 </div>
 
-                <h3 className="text-xl sm:text-2xl font-bold font-righteous text-zinc-950 tracking-tight">
-                  {cap.title}
+                <h3 className="text-xl sm:text-2xl md:text-3xl font-bold font-righteous text-zinc-950 tracking-tight leading-tight">
+                  {step.title}
                 </h3>
-                <p className="text-xs sm:text-sm text-zinc-600 mt-1.5 leading-relaxed">
-                  {cap.body}
+
+                <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+                  {step.summary}
                 </p>
+
+                <div className="pt-2 border-t border-zinc-100/80 space-y-1.5">
+                  {step.highlights.map((h, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center gap-2 text-xs text-zinc-700 font-medium"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#7C1D26] shrink-0" />
+                      <span>{h}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
 
-        {/* Rail Progress Bar Indicator */}
-        <div className="absolute top-20 right-6 z-20 hidden md:flex flex-col items-center gap-2">
-          <div className="h-32 w-1.5 bg-zinc-200/80 rounded-full overflow-hidden">
+        {/* Side Rail Progress Track with Maroon Accent Dots */}
+        <div className="absolute right-4 md:right-6 top-1/2 -translate-y-1/2 z-20 hidden sm:flex flex-col items-center">
+          <div className="relative h-48 w-1 bg-zinc-200/90 rounded-full">
             <div
-              className="w-full bg-[#7C1D26] rounded-full transition-all duration-75"
-              style={{ height: `${scrollProgress * 100}%` }}
+              ref={railFillRef}
+              className="absolute inset-0 bg-[#7C1D26] rounded-full origin-top transition-transform duration-75"
+              style={{ transform: "scaleY(0)" }}
             />
+            {STEPS.map((_, i) => (
+              <span
+                key={i}
+                ref={(el) => {
+                  railDotsRef.current[i] = el;
+                }}
+                className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-white border border-[#7C1D26]/40 transition-all duration-300"
+                style={{ top: `${(i / (STEPS.length - 1)) * 100}%` }}
+              />
+            ))}
           </div>
-          <span className="text-[10px] font-mono font-bold text-zinc-400">
+          <span className="mt-3 text-[10px] font-mono font-bold text-[#7C1D26]">
             {Math.round(scrollProgress * 100)}%
           </span>
         </div>
 
-        {/* Direct Link to Login at Rail End */}
+        {/* Scroll-to-Top Floating Arrow Up Button */}
         <div
-          className="absolute bottom-6 right-6 z-20 transition-opacity duration-300"
+          className="absolute bottom-6 right-6 z-30 transition-all duration-300"
           style={{
-            opacity: scrollProgress > 0.85 ? 1 : 0,
-            pointerEvents: scrollProgress > 0.85 ? "auto" : "none",
+            opacity: scrollProgress > 0.08 ? 1 : 0,
+            pointerEvents: scrollProgress > 0.08 ? "auto" : "none",
+            transform: `scale(${scrollProgress > 0.08 ? 1 : 0.8})`,
           }}
         >
-          <Link
-            href="/login"
-            className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#7C1D26] text-white text-xs font-bold hover:bg-[#5E141B] shadow-md transition"
+          <button
+            type="button"
+            onClick={() => {
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            aria-label="Scroll page back to the top"
+            className="group flex items-center justify-center w-12 h-12 rounded-full bg-[#7C1D26] hover:bg-[#5E141B] text-white shadow-lg shadow-[#7C1D26]/30 transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer"
           >
-            <span>Proceed to Login</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
+            <ArrowUp className="w-5 h-5 stroke-[2.5] transition-transform duration-200 group-hover:-translate-y-0.5" />
+          </button>
         </div>
       </div>
     </div>
