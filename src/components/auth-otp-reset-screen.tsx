@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import { AuthShell, AuthField, AuthErrorBanner } from "./auth-shell";
 import { maskEmail, OTP_LENGTH } from "@/lib/auth/auth-engine";
@@ -21,9 +21,11 @@ type Step = "email" | "otp" | "password";
 
 export function AuthOtpResetScreen() {
   const {
+    supabase,
     requestPasswordReset,
     verifyPasswordResetOtp,
     resetPassword,
+    completePasswordReset,
     goToScreen,
   } = useAuth();
 
@@ -40,6 +42,37 @@ export function AuthOtpResetScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [shakingField, setShakingField] = useState<string | null>(null);
+
+  // Detect when user clicks the reset link in their email
+  useEffect(() => {
+    if (!supabase) return;
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setStep("password");
+        setNotice("Identity verified from reset link. Please set your new password.");
+      }
+    });
+
+    if (typeof window !== "undefined") {
+      queueMicrotask(() => {
+        const hash = window.location.hash;
+        const search = window.location.search;
+        if (
+          hash.includes("type=recovery") ||
+          search.includes("type=recovery") ||
+          search.includes("code=")
+        ) {
+          setStep("password");
+          setNotice("Identity verified from reset link. Please set your new password.");
+        }
+      });
+    }
+
+    return () => {
+      listener?.subscription.unsubscribe();
+    };
+  }, [supabase]);
 
   const triggerShake = (field: string) => {
     setShakingField(field);
@@ -69,7 +102,7 @@ export function AuthOtpResetScreen() {
 
     setError(null);
     setNotice(
-      `A ${OTP_LENGTH}-digit verification code was sent to ${maskEmail(cleanEmail)}.`
+      `A password reset email was sent to ${maskEmail(cleanEmail)}. You can enter the 6-digit verification code below or click the reset link in your email.`
     );
     setStep("otp");
   };
@@ -116,7 +149,12 @@ export function AuthOtpResetScreen() {
     }
 
     setIsSubmitting(true);
-    const result = await resetPassword(email.trim(), otp.trim(), password);
+    let result;
+    if (otp && email) {
+      result = await resetPassword(email.trim(), otp.trim(), password);
+    } else {
+      result = await completePasswordReset(password);
+    }
 
     if (!result.ok) {
       setError(result.error ?? "Unable to reset your password.");
@@ -279,6 +317,12 @@ export function AuthOtpResetScreen() {
               )}
             </div>
           </button>
+
+          <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200 text-center">
+            <p className="text-xs text-zinc-500 leading-relaxed">
+              Received a reset link in your email? Click the link directly to choose a new password without typing a code.
+            </p>
+          </div>
 
           <button
             type="button"

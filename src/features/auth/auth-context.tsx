@@ -412,8 +412,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!validateEmail(email)) {
       return { ok: false, error: "Please enter a valid email address." };
     }
+    const redirectTo =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/forgot-password`
+        : undefined;
+
     const { error } = await supabase.auth.resetPasswordForEmail(
-      normalizeEmail(email)
+      normalizeEmail(email),
+      redirectTo ? { redirectTo } : undefined
     );
     if (error) {
       return { ok: false, error: friendlyAuthError(error.message) };
