@@ -529,7 +529,7 @@ export function LandingCameraRail() {
   );
 
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mountRef = useRef<HTMLDivElement | null>(null);
   const textRefs = useRef<(HTMLDivElement | null)[]>([]);
   const railFillRef = useRef<HTMLDivElement | null>(null);
   const railDotsRef = useRef<(HTMLElement | null)[]>([]);
@@ -568,9 +568,15 @@ export function LandingCameraRail() {
 
   // Three.js Camera-on-a-Rail Scene (Following sample.md architecture)
   useEffect(() => {
-    if (isReducedMotion || !canvasRef.current || !containerRef.current) return;
+    if (isReducedMotion || !mountRef.current || !containerRef.current) return;
 
-    const canvas = canvasRef.current;
+    const host = mountRef.current;
+
+    // Remove any previous canvas instances in host
+    while (host.firstChild) {
+      host.removeChild(host.firstChild);
+    }
+
     const scene = new THREE.Scene();
 
     // Background color and Fog in page color (#FAFAFA)
@@ -578,21 +584,33 @@ export function LandingCameraRail() {
     scene.background = fogColor;
     scene.fog = new THREE.Fog(fogColor, 5, 22);
 
-    // Renderer
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      alpha: true,
-      powerPreference: "high-performance",
-    });
+    // Renderer created without static canvas; appends its own fresh canvas
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+      });
+    } catch (err) {
+      console.warn("WebGL context creation failed:", err);
+      return;
+    }
+
+    const initialW = host.clientWidth || window.innerWidth || 1;
+    const initialH = host.clientHeight || window.innerHeight || 1;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    renderer.setSize(initialW, initialH, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.domElement.style.display = "block";
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    host.appendChild(renderer.domElement);
 
     // Camera
     const camera = new THREE.PerspectiveCamera(
       36,
-      canvas.clientWidth / canvas.clientHeight,
+      initialW / initialH,
       0.1,
       140
     );
@@ -814,9 +832,9 @@ export function LandingCameraRail() {
 
     // Resize
     const handleResize = () => {
-      if (!canvas || !containerRef.current) return;
-      const w = canvas.clientWidth || 1;
-      const h = canvas.clientHeight || 1;
+      if (!host || !containerRef.current) return;
+      const w = host.clientWidth || window.innerWidth || 1;
+      const h = host.clientHeight || window.innerHeight || 1;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
@@ -844,7 +862,9 @@ export function LandingCameraRail() {
 
       texturesToDispose.forEach((tx) => tx.dispose());
       renderer.dispose();
-      renderer.forceContextLoss();
+      if (renderer.domElement && renderer.domElement.parentNode) {
+        renderer.domElement.parentNode.removeChild(renderer.domElement);
+      }
     };
   }, [isReducedMotion]);
 
@@ -960,12 +980,11 @@ export function LandingCameraRail() {
       className="relative w-full h-[520vh] bg-[#FAFAFA]"
       aria-label="Interactive 3D Camera on a Rail Feature Showcase"
     >
-      {/* Sticky 3D WebGL Canvas */}
+      {/* Sticky 3D WebGL Canvas Host */}
       <div className="sticky top-0 h-screen w-full overflow-hidden">
-        <canvas
-          ref={canvasRef}
-          className="w-full h-full block"
-          style={{ width: "100%", height: "100%" }}
+        <div
+          ref={mountRef}
+          className="absolute inset-0 w-full h-full pointer-events-none"
         />
 
         {/* Hero Overlay at Start of Rail */}
