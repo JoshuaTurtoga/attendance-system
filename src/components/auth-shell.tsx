@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { GraduationCap, AlertCircle, CheckCircle2 } from "lucide-react";
+import { GraduationCap, AlertCircle, CheckCircle2, ShieldCheck } from "lucide-react";
 
 export interface AuthShellProps {
   eyebrow?: string;
@@ -26,9 +26,9 @@ export function AuthShell({
   formWidth = "sm",
 }: AuthShellProps) {
   const widthClasses = {
-    sm: "max-w-[360px]",
-    md: "max-w-[420px]",
-    lg: "max-w-[460px]",
+    sm: "max-w-[400px]",
+    md: "max-w-[480px]",
+    lg: "max-w-[540px]",
   }[formWidth];
 
   return (
@@ -76,33 +76,31 @@ export function AuthShell({
                   AcademiaTrack
                 </span>
                 <span className="text-[10px] uppercase font-semibold tracking-wider text-white/70">
-                  University Academic Suite
+                  DIGITAL CLASS RECORD &amp; ATTENDANCE
                 </span>
               </div>
             </Link>
-
-            <span className="px-3 py-1 rounded-full text-[10px] font-bold tracking-wide uppercase bg-white/10 border border-white/15 text-white/90 backdrop-blur-xs">
-              Live Attendance
-            </span>
           </div>
 
-          {/* Brand Panel Middle: 3 Attendance Frosted Cards (floating on 7s loop) */}
-          <div className="relative z-10 my-auto py-6 space-y-4 max-w-[420px]">
-            {/* Card 1: Roll-Call Completed Toast */}
-            <div className="animate-auth-float-1 rounded-2xl p-4 bg-white/10 backdrop-blur-md border border-white/20 shadow-xl text-white space-y-2.5">
+          {/* Brand Panel Middle: Staggered Floating Cards (Zig-Zag Offset matching mockup) */}
+          <div className="relative z-10 my-auto py-6 flex flex-col gap-3.5 w-full">
+            {/* Card 1: Shifted Left (Roll-Call Completed Toast) */}
+            <div className="w-[84%] self-start animate-auth-float-1 rounded-2xl p-4 bg-white/10 backdrop-blur-md border border-white/20 shadow-xl text-white space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-lg bg-emerald-500/25 text-emerald-300 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-7 h-7 rounded-xl bg-emerald-500/25 text-emerald-300 border border-emerald-400/30 flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-4 h-4" />
                   </div>
-                  <span className="font-bold tracking-tight">Roll-Call Completed</span>
+                  <div className="min-w-0">
+                    <span className="font-bold tracking-tight block truncate">Roll-Call Completed</span>
+                    <span className="text-[10px] text-white/70 block truncate">CS 101 • Sec E106-R</span>
+                  </div>
                 </div>
-                <span className="text-[10px] font-mono text-white/60">09:42 AM</span>
+                <span className="text-[10px] font-mono font-bold text-emerald-300 bg-emerald-500/20 px-2 py-0.5 rounded-full border border-emerald-400/30 shrink-0">
+                  38 / 41
+                </span>
               </div>
-              <p className="text-xs text-white/90 font-medium">
-                CS 101 • Section E106-R (Room 402)
-              </p>
-              <div className="flex items-center gap-1.5 pt-0.5">
+              <div className="flex items-center gap-1.5 pt-1 border-t border-white/10">
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
                   38 Present
                 </span>
@@ -115,20 +113,23 @@ export function AuthShell({
               </div>
             </div>
 
-            {/* Card 2: Attendance Rate (7-bar breathing chart) */}
-            <div className="animate-auth-float-2 rounded-2xl p-4 bg-white/10 backdrop-blur-md border border-white/20 shadow-xl text-white space-y-2">
+            {/* Card 2: Shifted Right (Attendance Velocity with 7 Breathing Bars) */}
+            <div className="w-[88%] self-end ml-auto animate-auth-float-2 rounded-2xl p-4 bg-white/10 backdrop-blur-md border border-white/20 shadow-xl text-white space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-white/70 font-medium text-[11px] uppercase tracking-wider">
-                  Attendance Rate this Term
+                  Attendance Velocity
                 </span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-400/20 text-emerald-300 border border-emerald-400/30">
-                  ↑ 2.1% vs last term
+                  ↑ 2.4% this week
                 </span>
               </div>
-              <div className="text-3xl font-black tracking-tight">95.4%</div>
+              <div className="text-3xl font-black tracking-tight flex items-baseline gap-2">
+                <span>96.4%</span>
+                <span className="text-xs font-normal text-white/60">Term Average</span>
+              </div>
               <div className="flex items-end gap-2 h-10 pt-1">
                 {[
-                  { h: "70%", delay: "0s" },
+                  { h: "68%", delay: "0s" },
                   { h: "82%", delay: "-0.5s" },
                   { h: "94%", delay: "-1.0s" },
                   { h: "88%", delay: "-1.5s" },
@@ -148,10 +149,10 @@ export function AuthShell({
               </div>
             </div>
 
-            {/* Card 3: Live Session & Roster */}
-            <div className="animate-auth-float-3 rounded-2xl p-4 bg-white/10 backdrop-blur-md border border-white/20 shadow-xl text-white space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center -space-x-2">
+            {/* Card 3: Shifted Left (Active Roster & Online Sessions) */}
+            <div className="w-[82%] self-start animate-auth-float-3 rounded-2xl p-3.5 bg-white/10 backdrop-blur-md border border-white/20 shadow-xl text-white space-y-2">
+              <div className="flex items-center gap-3">
+                <div className="flex items-center -space-x-2 shrink-0">
                   {[
                     { text: "MR", bg: "bg-blue-500" },
                     { text: "JS", bg: "bg-emerald-500" },
@@ -169,28 +170,51 @@ export function AuthShell({
                     +38
                   </div>
                 </div>
-                <span className="text-xs font-semibold text-white/90">
-                  42 Students in Roster
-                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white leading-tight truncate">
+                    42 Students in Roster
+                  </p>
+                  <p className="text-[10px] text-white/70 truncate">
+                    Live Session Active • Room 402
+                  </p>
+                </div>
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-white/80 pt-1 border-t border-white/10">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                <span>Live Session Active • Room 402 • 1st Sem 2026-2027</span>
+            </div>
+
+            {/* Card 4: Shifted Right (FDA Rule Compliance & Gradebook Sync) */}
+            <div className="w-[86%] self-end ml-auto animate-auth-float-1 rounded-2xl p-3.5 bg-white/10 backdrop-blur-md border border-white/20 shadow-xl text-white space-y-1.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-xl bg-amber-500/25 text-amber-300 border border-amber-400/30 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-bold text-xs tracking-tight truncate">FDA Policy &amp; Grade Sync</p>
+                    <p className="text-[10px] text-white/70 truncate">3 Lates = 1 Absent • Auto Audit</p>
+                  </div>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-400/20 text-emerald-300 border border-emerald-400/30 shrink-0">
+                  Active
+                </span>
               </div>
             </div>
           </div>
 
-          {/* Brand Panel Bottom: Institutional Quote */}
+          {/* Brand Panel Bottom: Developer Quote & Credits */}
           <div className="relative z-10 pt-4 border-t border-white/10 space-y-2">
-            <p className="text-xs text-white/85 italic leading-relaxed">
-              &ldquo;AcademiaTrack removed every manual roll-call discrepancy and automated our
-              FDA compliance reporting across all sections.&rdquo;
+            <p className="text-xs text-white/90 italic leading-relaxed">
+              &ldquo;I engineered AcademiaTrack to eliminate manual roll-call discrepancies, automate institutional FDA compliance, and provide students and faculty complete real-time transparency over their academic records.&rdquo;
             </p>
-            <div className="flex items-center justify-between text-[11px] text-white/60">
-              <span className="font-semibold text-white/90">
-                Prof. Maria Santos • College of Computer Studies
-              </span>
-              <span>© 2026</span>
+            <div className="pt-0.5 space-y-0.5">
+              <p className="text-xs font-bold text-white tracking-wide">
+                Joshua Turtoga
+              </p>
+              <p className="text-[11px] text-white/75 font-medium">
+                System Creator &amp; Lead Developer
+              </p>
+              <p className="text-[10px] text-white/60 tracking-wider pt-0.5">
+                University of Bohol • College of Computer Studies • AcademiaTrack Suite &copy; 2026
+              </p>
             </div>
           </div>
         </div>
@@ -211,22 +235,22 @@ export function AuthShell({
                 AcademiaTrack
               </span>
               <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-                Digital Attendance Suite
+                DIGITAL CLASS RECORD &amp; ATTENDANCE
               </span>
             </div>
           </Link>
 
           {/* Heading and supporting text */}
-          <div className="mb-6">
+          <div className="mb-7">
             {eyebrow && (
-              <span className="text-[10px] font-bold uppercase tracking-widest text-[#7C1D26] block mb-1">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#7C1D26] block mb-1.5">
                 {eyebrow}
               </span>
             )}
-            <h1 className="text-2xl font-black text-zinc-950 tracking-tight">
+            <h1 className="text-3xl font-black text-zinc-950 tracking-tight">
               {title}
             </h1>
-            <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
+            <p className="text-sm text-zinc-500 mt-1.5 leading-relaxed">
               {subtitle}
             </p>
           </div>
@@ -236,7 +260,7 @@ export function AuthShell({
 
           {/* Footer link */}
           {footer && (
-            <div className="mt-6 text-center text-xs text-zinc-500">
+            <div className="mt-6 text-center text-sm text-zinc-500">
               {footer}
             </div>
           )}
@@ -273,7 +297,7 @@ export function AuthField({
   return (
     <div className={`block space-y-1.5 ${isShaking ? "animate-field-shake" : ""}`}>
       <div className="flex items-center justify-between text-xs">
-        <label htmlFor={inputId} className="font-bold text-zinc-800">
+        <label htmlFor={inputId} className="font-bold text-zinc-800 text-[13px]">
           {label}
         </label>
         {labelRight}
@@ -289,9 +313,9 @@ export function AuthField({
           id={inputId}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined}
-          className={`w-full ${icon ? "pl-10" : "pl-3.5"} ${
-            rightElement ? "pr-10" : "pr-3.5"
-          } py-2.5 rounded-xl border text-xs text-zinc-900 placeholder:text-zinc-400 bg-white transition-all ${
+          className={`w-full ${icon ? "pl-11" : "pl-4"} ${
+            rightElement ? "pr-11" : "pr-4"
+          } h-12 rounded-2xl border text-sm text-zinc-900 placeholder:text-zinc-400 bg-white transition-all ${
             error
               ? "border-rose-500 ring-2 ring-rose-500/20"
               : "border-zinc-200 focus:outline-none focus:border-[#7C1D26] focus:ring-[1.5px] focus:ring-[#7C1D26] focus:shadow-[0_0_0_4px_rgba(124,29,38,0.12)]"
@@ -299,18 +323,18 @@ export function AuthField({
           {...props}
         />
         {rightElement && (
-          <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+          <div className="absolute right-3 top-1/2 -translate-y-1/2">
             {rightElement}
           </div>
         )}
       </div>
 
       {error ? (
-        <p id={`${inputId}-error`} role="alert" className="text-[11px] font-semibold text-rose-600 mt-1">
+        <p id={`${inputId}-error`} role="alert" className="text-xs font-semibold text-rose-600 mt-1">
           {error}
         </p>
       ) : hint ? (
-        <p id={`${inputId}-hint`} className="text-[11px] text-zinc-400 mt-1">
+        <p id={`${inputId}-hint`} className="text-xs text-zinc-400 mt-1">
           {hint}
         </p>
       ) : null}
@@ -323,7 +347,7 @@ export function AuthErrorBanner({ message }: { message?: string | null }) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-2.5 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-medium animate-in fade-in"
+      className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-medium animate-in fade-in"
     >
       <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
       <span className="min-w-0 leading-relaxed">{message}</span>

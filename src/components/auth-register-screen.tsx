@@ -224,7 +224,7 @@ export function AuthRegisterScreen() {
           <button
             type="button"
             onClick={() => goToScreen("login")}
-            className="w-full flex items-center justify-center gap-2 h-11 px-5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
+            className="w-full flex items-center justify-center gap-2 h-12 px-6 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-sm font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
           >
             <span>Proceed to Sign In</span>
             <ArrowRight className="w-4 h-4" />
@@ -253,15 +253,15 @@ export function AuthRegisterScreen() {
         </span>
       }
     >
-      <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <AuthErrorBanner message={error} />
 
         {/* Name Fields (Two-Column on sm+) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <AuthField
             label="First Name *"
             placeholder="Sofia"
-            icon={<User className="w-4 h-4" />}
+            icon={<User className="w-5 h-5" />}
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
             isShaking={shakingField === "firstName"}
@@ -270,7 +270,7 @@ export function AuthRegisterScreen() {
           <AuthField
             label="Last Name *"
             placeholder="Aquino"
-            icon={<User className="w-4 h-4" />}
+            icon={<User className="w-5 h-5" />}
             value={lastName}
             onChange={(e) => setLastName(e.target.value)}
             isShaking={shakingField === "lastName"}
@@ -279,7 +279,7 @@ export function AuthRegisterScreen() {
         </div>
 
         {/* Middle Name & Student Number */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           <div>
             <AuthField
               label="Middle Name"
@@ -292,7 +292,7 @@ export function AuthRegisterScreen() {
             <AuthField
               label="Student Number *"
               placeholder="e.g. 2024-10492"
-              icon={<Hash className="w-4 h-4" />}
+              icon={<Hash className="w-5 h-5" />}
               value={studentNumber}
               onChange={(e) => setStudentNumber(e.target.value)}
               isShaking={shakingField === "studentNumber"}
@@ -309,7 +309,7 @@ export function AuthRegisterScreen() {
             autoComplete="email"
             placeholder={`you@${UNIVERSITY_EMAIL_DOMAIN}`}
             hint={`Must end with @${UNIVERSITY_EMAIL_DOMAIN}`}
-            icon={<Mail className="w-4 h-4" />}
+            icon={<Mail className="w-5 h-5" />}
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);
@@ -322,7 +322,7 @@ export function AuthRegisterScreen() {
           />
 
           {emailConflict && (
-            <div className="flex items-start justify-between gap-3 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs animate-in fade-in">
+            <div className="flex items-start justify-between gap-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs animate-in fade-in">
               <div className="flex items-start gap-2 min-w-0">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div className="min-w-0">
@@ -335,7 +335,7 @@ export function AuthRegisterScreen() {
               <button
                 type="button"
                 onClick={() => goToScreen("login")}
-                className="px-3 py-1.5 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shrink-0 transition cursor-pointer shadow-xs whitespace-nowrap self-center"
+                className="px-3.5 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shrink-0 transition cursor-pointer shadow-xs whitespace-nowrap self-center"
               >
                 Sign In &rarr;
               </button>
@@ -345,17 +345,17 @@ export function AuthRegisterScreen() {
 
         {/* Academic Department */}
         <div className="space-y-1.5">
-          <label className="block text-xs font-bold text-zinc-800">
+          <label className="block text-[13px] font-bold text-zinc-800">
             Academic Department *
           </label>
           <div className="relative">
             <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none">
-              <Building2 className="w-4 h-4" />
+              <Building2 className="w-5 h-5" />
             </span>
             <select
               value={department}
               onChange={(e) => setDepartment(e.target.value)}
-              className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:border-[#7C1D26] focus:ring-[1.5px] focus:ring-[#7C1D26] focus:shadow-[0_0_0_4px_rgba(124,29,38,0.12)] transition-all cursor-pointer"
+              className="w-full h-12 pl-11 pr-4 rounded-2xl border border-zinc-200 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#7C1D26] focus:ring-[1.5px] focus:ring-[#7C1D26] focus:shadow-[0_0_0_4px_rgba(124,29,38,0.12)] transition-all cursor-pointer"
             >
               {UNIVERSITY_DEPARTMENTS.map((d) => (
                 <option key={d.code} value={`${d.name}: ${d.code}`}>
@@ -367,13 +367,13 @@ export function AuthRegisterScreen() {
         </div>
 
         {/* Passwords */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <AuthField
             label="Password *"
             type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             placeholder="Min. 8 characters"
-            icon={<Lock className="w-4 h-4" />}
+            icon={<Lock className="w-5 h-5" />}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             isShaking={shakingField === "password"}
@@ -381,11 +381,11 @@ export function AuthRegisterScreen() {
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                className="p-1 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+                className="p-1.5 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 aria-pressed={showPassword}
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
             }
             required
@@ -395,7 +395,7 @@ export function AuthRegisterScreen() {
             type={showConfirmPassword ? "text" : "password"}
             autoComplete="new-password"
             placeholder="Re-enter password"
-            icon={<Lock className="w-4 h-4" />}
+            icon={<Lock className="w-5 h-5" />}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             isShaking={shakingField === "confirmPassword"}
@@ -403,11 +403,11 @@ export function AuthRegisterScreen() {
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword((v) => !v)}
-                className="p-1 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+                className="p-1.5 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
                 aria-label={showConfirmPassword ? "Hide password" : "Show password"}
                 aria-pressed={showConfirmPassword}
               >
-                {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
             }
             required
@@ -418,7 +418,7 @@ export function AuthRegisterScreen() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className={`relative w-full overflow-hidden flex items-center justify-center h-11 px-5 mt-2 rounded-2xl text-xs font-bold shadow-md transition-all cursor-pointer select-none ${
+          className={`relative w-full overflow-hidden flex items-center justify-center h-12 px-6 mt-2 rounded-2xl text-sm font-bold shadow-md transition-all cursor-pointer select-none ${
             isSubmitting
               ? "bg-[#7C1D26] text-white opacity-95 cursor-wait"
               : "bg-[#7C1D26] hover:bg-[#5E141B] text-white shadow-[#7C1D26]/20 active:scale-[0.99]"
@@ -431,16 +431,16 @@ export function AuthRegisterScreen() {
             />
           )}
 
-          <div className="relative h-4 overflow-hidden w-full flex items-center justify-center">
+          <div className="relative h-5 overflow-hidden w-full flex items-center justify-center">
             {isSubmitting ? (
               <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
-                <div className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
+                <div className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
                 <span>Creating Account...</span>
               </span>
             ) : (
               <span className="flex items-center gap-1.5 transition-transform duration-200">
                 <span>Create Account</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-4 h-4" />
               </span>
             )}
           </div>
@@ -450,7 +450,7 @@ export function AuthRegisterScreen() {
         <button
           type="button"
           onClick={() => goToScreen("landing")}
-          className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-700 transition cursor-pointer pt-1"
+          className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-700 transition cursor-pointer pt-2"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to home</span>

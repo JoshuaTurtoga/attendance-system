@@ -118,7 +118,7 @@ export function AuthLoginScreen() {
 
   return (
     <AuthShell
-      eyebrow="Secure Portal"
+      eyebrow="Student Portal"
       title="Welcome back"
       subtitle="Sign in with your university account to access your classes and records."
       formWidth="sm"
@@ -139,7 +139,7 @@ export function AuthLoginScreen() {
         <AuthErrorBanner message={formError} />
 
         {authNotice && (
-          <div className="flex items-start gap-2 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+          <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
             <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{authNotice}</span>
           </div>
@@ -151,7 +151,7 @@ export function AuthLoginScreen() {
           type="email"
           autoComplete="email"
           placeholder={`you@${UNIVERSITY_EMAIL_DOMAIN}`}
-          icon={<Mail className="w-4 h-4" />}
+          icon={<Mail className="w-5 h-5" />}
           value={email}
           onChange={(e) => {
             setEmail(e.target.value);
@@ -169,7 +169,7 @@ export function AuthLoginScreen() {
           type={showPassword ? "text" : "password"}
           autoComplete="current-password"
           placeholder="Enter your password"
-          icon={<Lock className="w-4 h-4" />}
+          icon={<Lock className="w-5 h-5" />}
           value={password}
           onChange={(e) => {
             setPassword(e.target.value);
@@ -182,7 +182,7 @@ export function AuthLoginScreen() {
             <button
               type="button"
               onClick={() => goToScreen("forgot")}
-              className="text-xs font-semibold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap"
+              className="text-xs font-bold text-[#7C1D26] hover:underline cursor-pointer whitespace-nowrap"
             >
               Forgot password?
             </button>
@@ -191,14 +191,14 @@ export function AuthLoginScreen() {
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
-              className="p-1 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+              className="p-1.5 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
               aria-label={showPassword ? "Hide password" : "Show password"}
               aria-pressed={showPassword}
             >
               {showPassword ? (
-                <EyeOff className="w-4 h-4" />
+                <EyeOff className="w-5 h-5" />
               ) : (
-                <Eye className="w-4 h-4" />
+                <Eye className="w-5 h-5" />
               )}
             </button>
           }
@@ -207,12 +207,12 @@ export function AuthLoginScreen() {
 
         {/* Keep Me Signed In Checkbox */}
         <div className="flex items-center justify-between pt-1">
-          <label className="flex items-center gap-2 text-xs font-semibold text-zinc-600 cursor-pointer select-none">
+          <label className="flex items-center gap-2.5 text-sm font-medium text-zinc-700 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={keepSignedIn}
               onChange={(e) => setKeepSignedIn(e.target.checked)}
-              className="rounded border-zinc-300 text-[#7C1D26] focus:ring-[#7C1D26]/40 cursor-pointer"
+              className="w-4 h-4 rounded border-zinc-300 text-[#7C1D26] focus:ring-[#7C1D26]/40 cursor-pointer"
             />
             <span>Keep me signed in</span>
           </label>
@@ -222,7 +222,7 @@ export function AuthLoginScreen() {
         <button
           type="submit"
           disabled={isSubmitting || isSuccess}
-          className={`relative w-full overflow-hidden flex items-center justify-center h-11 px-5 rounded-2xl text-xs font-bold shadow-md transition-all cursor-pointer select-none ${
+          className={`relative w-full overflow-hidden flex items-center justify-center h-12 px-6 rounded-2xl text-sm font-bold shadow-md transition-all cursor-pointer select-none ${
             isSuccess
               ? "bg-emerald-600 text-white shadow-emerald-600/20"
               : isSubmitting
@@ -239,7 +239,7 @@ export function AuthLoginScreen() {
           )}
 
           {/* Vertical Slide Label Swap */}
-          <div className="relative h-4 overflow-hidden w-full flex items-center justify-center">
+          <div className="relative h-5 overflow-hidden w-full flex items-center justify-center">
             {isSuccess ? (
               <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
                 <Check className="w-4 h-4 stroke-[2.5]" />
@@ -247,13 +247,13 @@ export function AuthLoginScreen() {
               </span>
             ) : isSubmitting ? (
               <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
-                <div className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
+                <div className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
                 <span>Signing In...</span>
               </span>
             ) : (
               <span className="flex items-center gap-1.5 transition-transform duration-200">
                 <span>Sign In</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-4 h-4" />
               </span>
             )}
           </div>
@@ -263,7 +263,7 @@ export function AuthLoginScreen() {
         <button
           type="button"
           onClick={() => goToScreen("landing")}
-          className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-700 transition cursor-pointer pt-1"
+          className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-700 transition cursor-pointer pt-2"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to home</span>

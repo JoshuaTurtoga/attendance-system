@@ -194,7 +194,7 @@ export function AuthOtpResetScreen() {
             type="email"
             autoComplete="email"
             placeholder="you@universityofbohol.edu.ph"
-            icon={<Mail className="w-4 h-4" />}
+            icon={<Mail className="w-5 h-5" />}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             isShaking={shakingField === "email"}
@@ -204,7 +204,7 @@ export function AuthOtpResetScreen() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className={`relative w-full overflow-hidden flex items-center justify-center h-11 px-5 rounded-2xl text-xs font-bold shadow-md transition-all cursor-pointer select-none ${
+            className={`relative w-full overflow-hidden flex items-center justify-center h-12 px-6 rounded-2xl text-sm font-bold shadow-md transition-all cursor-pointer select-none ${
               isSubmitting
                 ? "bg-[#7C1D26] text-white opacity-95 cursor-wait"
                 : "bg-[#7C1D26] hover:bg-[#5E141B] text-white shadow-[#7C1D26]/20 active:scale-[0.99]"
@@ -217,16 +217,16 @@ export function AuthOtpResetScreen() {
               />
             )}
 
-            <div className="relative h-4 overflow-hidden w-full flex items-center justify-center">
+            <div className="relative h-5 overflow-hidden w-full flex items-center justify-center">
               {isSubmitting ? (
                 <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
-                  <div className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
+                  <div className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
                   <span>Sending Code...</span>
                 </span>
               ) : (
                 <span className="flex items-center gap-1.5 transition-transform duration-200">
                   <span>Send Verification Code</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-4 h-4" />
                 </span>
               )}
             </div>
@@ -242,7 +242,7 @@ export function AuthOtpResetScreen() {
             inputMode="numeric"
             maxLength={OTP_LENGTH}
             placeholder={"0".repeat(OTP_LENGTH)}
-            icon={<KeyRound className="w-4 h-4" />}
+            icon={<KeyRound className="w-5 h-5" />}
             value={otp}
             onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
             isShaking={shakingField === "otp"}
@@ -252,7 +252,7 @@ export function AuthOtpResetScreen() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className={`relative w-full overflow-hidden flex items-center justify-center h-11 px-5 rounded-2xl text-xs font-bold shadow-md transition-all cursor-pointer select-none ${
+            className={`relative w-full overflow-hidden flex items-center justify-center h-12 px-6 rounded-2xl text-sm font-bold shadow-md transition-all cursor-pointer select-none ${
               isSubmitting
                 ? "bg-[#7C1D26] text-white opacity-95 cursor-wait"
                 : "bg-[#7C1D26] hover:bg-[#5E141B] text-white shadow-[#7C1D26]/20 active:scale-[0.99]"
@@ -265,16 +265,16 @@ export function AuthOtpResetScreen() {
               />
             )}
 
-            <div className="relative h-4 overflow-hidden w-full flex items-center justify-center">
+            <div className="relative h-5 overflow-hidden w-full flex items-center justify-center">
               {isSubmitting ? (
                 <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
-                  <div className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
+                  <div className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
                   <span>Verifying Code...</span>
                 </span>
               ) : (
                 <span className="flex items-center gap-1.5 transition-transform duration-200">
                   <span>Verify Code</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-4 h-4" />
                 </span>
               )}
             </div>
@@ -288,7 +288,7 @@ export function AuthOtpResetScreen() {
               setNotice(null);
               setError(null);
             }}
-            className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-700 transition cursor-pointer pt-1"
+            className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-700 transition cursor-pointer pt-2"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Use a different email</span>
@@ -304,7 +304,7 @@ export function AuthOtpResetScreen() {
             type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             placeholder="Min. 8 characters"
-            icon={<Lock className="w-4 h-4" />}
+            icon={<Lock className="w-5 h-5" />}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             isShaking={shakingField === "password"}
@@ -312,11 +312,11 @@ export function AuthOtpResetScreen() {
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                className="p-1 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+                className="p-1.5 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 aria-pressed={showPassword}
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
             }
             required
@@ -327,7 +327,7 @@ export function AuthOtpResetScreen() {
             type={showConfirmPassword ? "text" : "password"}
             autoComplete="new-password"
             placeholder="Re-enter new password"
-            icon={<Lock className="w-4 h-4" />}
+            icon={<Lock className="w-5 h-5" />}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             isShaking={shakingField === "confirmPassword"}
@@ -335,11 +335,11 @@ export function AuthOtpResetScreen() {
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword((v) => !v)}
-                className="p-1 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+                className="p-1.5 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
                 aria-label={showConfirmPassword ? "Hide password" : "Show password"}
                 aria-pressed={showConfirmPassword}
               >
-                {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
             }
             required
@@ -348,7 +348,7 @@ export function AuthOtpResetScreen() {
           <button
             type="submit"
             disabled={isSubmitting || isSuccess}
-            className={`relative w-full overflow-hidden flex items-center justify-center h-11 px-5 rounded-2xl text-xs font-bold shadow-md transition-all cursor-pointer select-none ${
+            className={`relative w-full overflow-hidden flex items-center justify-center h-12 px-6 rounded-2xl text-sm font-bold shadow-md transition-all cursor-pointer select-none ${
               isSuccess
                 ? "bg-emerald-600 text-white shadow-emerald-600/20"
                 : isSubmitting
@@ -363,7 +363,7 @@ export function AuthOtpResetScreen() {
               />
             )}
 
-            <div className="relative h-4 overflow-hidden w-full flex items-center justify-center">
+            <div className="relative h-5 overflow-hidden w-full flex items-center justify-center">
               {isSuccess ? (
                 <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
                   <Check className="w-4 h-4 stroke-[2.5]" />
@@ -371,7 +371,7 @@ export function AuthOtpResetScreen() {
                 </span>
               ) : isSubmitting ? (
                 <span className="flex items-center gap-1.5 animate-in slide-in-from-bottom-2 duration-200">
-                  <div className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
+                  <div className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin mr-1" />
                   <span>Updating Password...</span>
                 </span>
               ) : (
