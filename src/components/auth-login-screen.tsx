@@ -138,7 +138,7 @@ export function AuthLoginScreen() {
 
   return (
     <AuthShell
-      eyebrow="Student Portal"
+      eyebrow="Login Portal"
       title="Welcome back"
       subtitle="Sign in with your university account to access your classes and records."
       formWidth="sm"

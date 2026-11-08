@@ -345,32 +345,6 @@ export function LandingPage() {
               </div>
             ))}
           </div>
-
-          <div className="mt-12 rounded-3xl bg-zinc-900 text-white p-8 md:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-md">
-            <div className="max-w-xl">
-              <h2 className="text-xl md:text-2xl font-bold tracking-tight">
-                Ready to start your academic term?
-              </h2>
-              <p className="text-sm text-zinc-400 mt-2 leading-relaxed">
-                Sign in with your university account or register as a student to
-                join your first class.
-              </p>
-            </div>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
-              <Link
-                href="/login"
-                className="px-5 py-3 rounded-2xl bg-white text-zinc-900 text-sm font-bold hover:bg-zinc-100 transition whitespace-nowrap cursor-pointer text-center"
-              >
-                Sign In
-              </Link>
-              <Link
-                href="/register"
-                className="px-5 py-3 rounded-2xl bg-[#7C1D26] text-white text-sm font-bold hover:bg-[#5E141B] transition whitespace-nowrap cursor-pointer text-center"
-              >
-                Student Registration
-              </Link>
-            </div>
-          </div>
         </section>
       </main>
 
@@ -411,16 +385,16 @@ export function LandingPage() {
             transform: `translateY(${effectiveParallaxY}px)`,
           }}
         >
-          {/* Top Row: System Identity, Academic Portals, Features & Operational Status */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 mb-8">
-            {/* Identity & Mission (5 Cols) */}
-            <div className="lg:col-span-5 space-y-3.5">
+          {/* Top Row: System Identity & Ready to Start CTA */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center mb-8">
+            {/* Identity & Mission (6 Cols) */}
+            <div className="lg:col-span-6 space-y-4">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-white text-[#7C1D26] flex items-center justify-center shadow-sm shrink-0">
-                  <GraduationCap className="w-5 h-5 stroke-[2.2]" />
+                <div className="w-10 h-10 rounded-2xl bg-white text-[#7C1D26] flex items-center justify-center shadow-sm shrink-0">
+                  <GraduationCap className="w-6 h-6 stroke-[2.2]" />
                 </div>
                 <div>
-                  <span className="font-bold text-white tracking-tight text-lg block leading-none">
+                  <span className="font-bold text-white tracking-tight text-xl block leading-none">
                     AcademiaTrack
                   </span>
                   <span className="text-[10px] text-white/70 tracking-widest uppercase font-semibold">
@@ -429,110 +403,40 @@ export function LandingPage() {
                 </div>
               </div>
 
-              <p className="text-xs text-white/80 leading-relaxed max-w-sm">
+              <p className="text-xs md:text-sm text-white/80 leading-relaxed max-w-md">
                 University Academic Suite engineered to eliminate manual roll-call
                 discrepancies, automate institutional FDA compliance, and provide
                 students and faculty complete real-time transparency.
               </p>
 
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="px-2 py-0.5 rounded-md bg-white/10 text-white/90 text-[10px] font-medium border border-white/15">
-                  Rapid Roll-Call (P/L/E/A)
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-white/10 text-white/90 text-[10px] font-medium border border-white/15">
-                  Categorized Gradebook
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-white/10 text-white/90 text-[10px] font-medium border border-white/15">
-                  FDA Clearance Engine
-                </span>
+              {/* Minimal Poppins All-Caps Features (No container) */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-[10px] md:text-[11px] font-poppins font-medium uppercase tracking-widest text-white/80">
+                <span>RAPID ROLL-CALL (P/L/E/A)</span>
+                <span className="text-white/30" aria-hidden="true">•</span>
+                <span>CATEGORIZED GRADEBOOK</span>
+                <span className="text-white/30" aria-hidden="true">•</span>
+                <span>FDA CLEARANCE ENGINE</span>
               </div>
             </div>
 
-            {/* Academic Portals (3 Cols) */}
-            <div className="lg:col-span-3 space-y-3">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-white/90 block">
-                Academic Portals
-              </span>
-              <ul className="space-y-2 text-xs text-white/75">
-                <li>
-                  <Link
-                    href="/login"
-                    className="hover:text-white hover:underline transition-colors flex items-center gap-1.5"
-                  >
-                    <span>Student &amp; Faculty Sign In</span>
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/register"
-                    className="hover:text-white hover:underline transition-colors flex items-center gap-1.5"
-                  >
-                    <span>Student Registration</span>
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/student"
-                    className="hover:text-white hover:underline transition-colors flex items-center gap-1.5"
-                  >
-                    <span>Student Portal &amp; Clearance</span>
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/instructor"
-                    className="hover:text-white hover:underline transition-colors flex items-center gap-1.5"
-                  >
-                    <span>Instructor Hub &amp; Roll-Call</span>
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/admin"
-                    className="hover:text-white hover:underline transition-colors flex items-center gap-1.5"
-                  >
-                    <span>Admin Policies &amp; Users</span>
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            {/* Core Attendance Capabilities (4 Cols) */}
-            <div className="lg:col-span-4 space-y-3">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-white/90 block">
-                Operational Status
-              </span>
-
-              <div className="p-4 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-xs space-y-3">
-                <div className="flex items-center gap-2 text-xs text-white/95 font-medium">
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
-                  </span>
-                  <span>Active Term: 2nd Semester AY 2025–2026</span>
-                </div>
-
-                <p className="text-[11px] text-white/70 leading-relaxed">
-                  Institutional attendance and gradebook records are isolated and
-                  synchronized in real time.
+            {/* Right side: Ready to start CTA + Big Get Started Button (6 Cols) */}
+            <div className="lg:col-span-6 flex flex-col justify-center space-y-4 lg:pl-4">
+              <div>
+                <h2 className="text-2xl md:text-3xl lg:text-4xl font-black text-white tracking-tight leading-tight">
+                  Ready to start your academic term?
+                </h2>
+                <p className="text-xs md:text-sm text-white/80 leading-relaxed mt-2 max-w-lg">
+                  Sign in with your university account or register as a student to join your first class.
                 </p>
-
-                <div className="pt-1 flex items-center gap-2">
-                  <Link
-                    href="/login"
-                    className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white text-[#7C1D26] text-xs font-bold hover:bg-zinc-100 transition shadow-xs"
-                  >
-                    <span>Launch Portal</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                  <Link
-                    href="/register"
-                    className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/20 transition"
-                  >
-                    Enroll
-                  </Link>
-                </div>
               </div>
+
+              <Link
+                href="/login"
+                className="w-full flex items-center justify-center gap-3 px-8 py-4 md:py-5 rounded-2xl bg-white text-[#7C1D26] text-base md:text-lg font-bold hover:bg-zinc-100 hover:shadow-2xl transition duration-200 active:scale-[0.99] cursor-pointer group shadow-lg"
+              >
+                <span>Get Started</span>
+                <ArrowRight className="w-5 h-5 transition-transform duration-200 group-hover:translate-x-1.5" />
+              </Link>
             </div>
           </div>
 
