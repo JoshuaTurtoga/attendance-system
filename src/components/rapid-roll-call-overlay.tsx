@@ -1,5 +1,7 @@
 "use client";
 
+import { ClientPortal } from "./client-portal";
+
 import React, { useState, useEffect, useRef } from "react";
 import type { RosterStudent, AttendanceStatus, AttendanceRecord } from "@/types";
 import {
@@ -150,7 +152,8 @@ export function RapidRollCallOverlay({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-zinc-950/65 backdrop-blur-md overflow-hidden animate-in fade-in duration-200">
+    <ClientPortal>
+      <div className="fixed inset-0 z-[60] flex flex-col bg-zinc-950/70 backdrop-blur-md overflow-hidden animate-in fade-in duration-200">
       {/* Top Glass Bar */}
       <div className="shrink-0 bg-white/90 backdrop-blur-lg border-b border-zinc-200 px-6 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-4">
         {/* Left: Class Badge & Title */}
@@ -681,5 +684,6 @@ export function RapidRollCallOverlay({
         </div>
       )}
     </div>
+    </ClientPortal>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { ClientPortal } from "./client-portal";
+
 import React, { useState } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import type { ExcuseRequest, AttendanceRecord } from "@/types";
@@ -98,7 +100,8 @@ export function ExcuseSlipResolutionModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md animate-in fade-in duration-200">
+    <ClientPortal>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md animate-in fade-in duration-200">
       <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-zinc-200 overflow-hidden flex flex-col max-h-[88vh]">
         {/* Header */}
         <div className="p-6 border-b border-zinc-200 flex items-center justify-between bg-zinc-50/80">
@@ -432,5 +435,6 @@ export function ExcuseSlipResolutionModal({
         </div>
       )}
     </div>
+    </ClientPortal>
   );
 }

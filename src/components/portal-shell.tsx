@@ -13,6 +13,7 @@ import type { AcademicClass } from "@/types";
 import { useAuth } from "@/features/auth/auth-context";
 import { Sidebar, type SidebarNavItem } from "@/components/sidebar";
 import { StaggeredView } from "@/components/staggered-view";
+import Footer from "@/components/shared/Footer";
 import {
   InstructorHub,
   type InstructorViewTab,
@@ -401,12 +402,7 @@ export function PortalShell({ children }: PortalShellProps) {
             </div>
           </main>
 
-          <footer className="w-full border-t border-zinc-100 py-6 px-4 md:px-8 text-center text-xs text-zinc-400">
-            <p className="truncate">
-              AcademiaTrack • Digital Class Record &amp; Attendance System •
-              University Academic Suite
-            </p>
-          </footer>
+          <Footer />
         </div>
 
         {currentUser?.mustResetPassword && (

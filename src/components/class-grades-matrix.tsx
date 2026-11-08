@@ -440,30 +440,36 @@ export function ClassGradesMatrix({
             <tbody className="divide-y divide-zinc-100">
               {filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan={sharedGradeItems.length + 6} className="py-12 px-4">
-                    <EmptyState
-                      icon={<Users className="w-6 h-6" />}
-                      title="No students on roster"
-                      description="Populate your class roster first to start recording grades."
-                    />
+                  <td colSpan={sharedGradeItems.length + 9} className="py-12 px-4">
+                    <div className="w-full flex items-center justify-center">
+                      <EmptyState
+                        icon={<Users className="w-6 h-6" />}
+                        title="No students on roster"
+                        description="Populate your class roster first to start recording grades."
+                        className="w-full max-w-xl mx-auto"
+                      />
+                    </div>
                   </td>
                 </tr>
               ) : sharedGradeItems.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 px-4">
-                    <EmptyState
-                      icon={<TrendingUp className="w-6 h-6" />}
-                      title="No assessments created"
-                      description="You haven't added any quizzes, performance tasks, or exams for this class yet."
-                      action={
-                        <button
-                          onClick={() => setIsAddModalOpen(true)}
-                          className="px-4 py-2 rounded-xl bg-[#7C1D26] text-white text-xs font-semibold hover:bg-[#5E141B] transition cursor-pointer"
-                        >
-                          Add Your First Assessment
-                        </button>
-                      }
-                    />
+                  <td colSpan={sharedGradeItems.length + 9} className="py-12 px-4">
+                    <div className="w-full flex items-center justify-center">
+                      <EmptyState
+                        icon={<TrendingUp className="w-6 h-6" />}
+                        title="No assessments created"
+                        description="You haven't added any quizzes, performance tasks, or exams for this class yet."
+                        className="w-full max-w-xl mx-auto"
+                        action={
+                          <button
+                            onClick={() => setIsAddModalOpen(true)}
+                            className="px-4 py-2 rounded-xl bg-[#7C1D26] text-white text-xs font-semibold hover:bg-[#5E141B] transition cursor-pointer"
+                          >
+                            Add Your First Assessment
+                          </button>
+                        }
+                      />
+                    </div>
                   </td>
                 </tr>
               ) : (

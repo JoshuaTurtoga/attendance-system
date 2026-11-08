@@ -1,5 +1,7 @@
 "use client";
 
+import { ClientPortal } from "./client-portal";
+
 import React, { useState } from "react";
 import type { GradeCategory, GradeItem } from "@/types";
 import {
@@ -78,7 +80,8 @@ export function CreateGradeItemModal({
   };
 
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md animate-in fade-in duration-200">
+    <ClientPortal>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md animate-in fade-in duration-200">
       <div className="w-full max-w-lg bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-zinc-100 pb-4">
@@ -253,5 +256,6 @@ export function CreateGradeItemModal({
         </div>
       </div>
     </div>
+    </ClientPortal>
   );
 }
