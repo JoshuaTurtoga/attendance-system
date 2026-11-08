@@ -4,6 +4,17 @@ import fs from "node:fs";
 import path from "node:path";
 
 describe("Landing Camera Rail Specification", () => {
+  it("Landing hero particles component source exists and avoids em dashes", () => {
+    const heroFilePath = path.join(process.cwd(), "src/components/landing-hero-particles.tsx");
+    assert.ok(fs.existsSync(heroFilePath), "landing-hero-particles.tsx must exist");
+
+    const content = fs.readFileSync(heroFilePath, "utf8");
+    assert.strictEqual(content.includes("\u2014"), false, "Must not contain em dash (\\u2014)");
+    assert.strictEqual(content.includes("\u2013"), false, "Must not contain en dash (\\u2013)");
+    assert.ok(content.includes("DIGITALIZE YOUR"), "Must sample DIGITALIZE YOUR text targets");
+    assert.ok(content.includes("ACADEMIC REALM"), "Must sample ACADEMIC REALM text targets");
+  });
+
   it("Landing camera rail component source exists and avoids em dashes", () => {
     const railFilePath = path.join(process.cwd(), "src/components/landing-camera-rail.tsx");
     assert.ok(fs.existsSync(railFilePath), "landing-camera-rail.tsx must exist");
@@ -11,6 +22,10 @@ describe("Landing Camera Rail Specification", () => {
     const content = fs.readFileSync(railFilePath, "utf8");
     assert.strictEqual(content.includes("\u2014"), false, "Must not contain em dash (\\u2014)");
     assert.strictEqual(content.includes("\u2013"), false, "Must not contain en dash (\\u2013)");
+    assert.ok(
+      content.includes("prog < 0.05"),
+      "Must suppress step 0 explanation text at start / hero section"
+    );
   });
 
   it("Landing page component source exists and avoids em dashes", () => {
@@ -22,11 +37,13 @@ describe("Landing Camera Rail Specification", () => {
     assert.strictEqual(content.includes("\u2013"), false, "Must not contain en dash (\\u2013)");
   });
 
-  it("Landing page imports and mounts LandingCameraRail inside main", () => {
+  it("Landing page imports and mounts LandingHeroParticles and LandingCameraRail inside main", () => {
     const pageContent = fs.readFileSync(
       path.join(process.cwd(), "src/components/landing-page.tsx"),
       "utf8"
     );
+    assert.ok(pageContent.includes("LandingHeroParticles"), "Must import LandingHeroParticles");
+    assert.ok(pageContent.includes("<LandingHeroParticles />"), "Must render <LandingHeroParticles />");
     assert.ok(pageContent.includes("LandingCameraRail"), "Must import and include LandingCameraRail");
     assert.ok(pageContent.includes("<LandingCameraRail />"), "Must render <LandingCameraRail />");
   });

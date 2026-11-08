@@ -36,6 +36,7 @@ interface RailFeatureStep {
   subtitle: string;   // Clean 1-line description
   side: -1 | 1;       // 3D card position side
   u: number;          // Parameter along curve
+  sideOffset?: number; // Sideways offset distance from rail
 }
 
 const STEPS: RailFeatureStep[] = [
@@ -45,7 +46,8 @@ const STEPS: RailFeatureStep[] = [
     title: "Attendance in a single keystroke.",
     subtitle: "P, L, E, and A shortcuts record presence instantly.",
     side: -1, // Card on Left -> Text on Bottom Right
-    u: 0.12,  // Visible ahead of camera at start (uc = 0.02)
+    u: 0.095,  // Visible completely as a whole card close to the front POV at start
+    sideOffset: 0.82,
   },
   {
     id: "step-1",
@@ -53,7 +55,8 @@ const STEPS: RailFeatureStep[] = [
     title: "Categorized without zero penalties.",
     subtitle: "Weighted percentages preserve unrecorded scores.",
     side: 1, // Card on Right -> Text on Bottom Left
-    u: 0.23,
+    u: 0.21,
+    sideOffset: 1.05,
   },
   {
     id: "step-2",
@@ -61,7 +64,8 @@ const STEPS: RailFeatureStep[] = [
     title: "Live marks at your fingertips.",
     subtitle: "Real-time attendance rates and Dean's honor eligibility.",
     side: -1, // Card on Left -> Text on Bottom Right
-    u: 0.34,
+    u: 0.32,
+    sideOffset: 1.05,
   },
   {
     id: "step-3",
@@ -69,7 +73,8 @@ const STEPS: RailFeatureStep[] = [
     title: "Digital medical excuse filing.",
     subtitle: "Instructor approvals deduct penalized absences.",
     side: 1, // Card on Right -> Text on Bottom Left
-    u: 0.45,
+    u: 0.44,
+    sideOffset: 1.05,
   },
   {
     id: "step-4",
@@ -77,7 +82,8 @@ const STEPS: RailFeatureStep[] = [
     title: "Schedules with zero room conflicts.",
     subtitle: "Coordinated weekly periods across all courses.",
     side: -1, // Card on Left -> Text on Bottom Right
-    u: 0.56,
+    u: 0.55,
+    sideOffset: 1.05,
   },
   {
     id: "step-5",
@@ -86,6 +92,7 @@ const STEPS: RailFeatureStep[] = [
     subtitle: "Institutional tardy ratios applied across campus.",
     side: 1, // Card on Right -> Text on Bottom Left
     u: 0.67,
+    sideOffset: 1.05,
   },
   {
     id: "step-6",
@@ -94,6 +101,7 @@ const STEPS: RailFeatureStep[] = [
     subtitle: "Database kernel locks admins from editing scores.",
     side: -1, // Card on Left -> Text on Bottom Right
     u: 0.78,
+    sideOffset: 1.05,
   },
   {
     id: "step-7",
@@ -102,6 +110,7 @@ const STEPS: RailFeatureStep[] = [
     subtitle: "Multi-sheet records formatted for university registrar submission.",
     side: 1, // Card on Right -> Text on Bottom Left
     u: 0.89,
+    sideOffset: 1.05,
   },
 ];
 
@@ -656,11 +665,12 @@ export function LandingCameraRail() {
         })
       );
 
-      // Offset sideways alternating left and right
+      // Offset sideways alternating left and right with customized distance
+      const offsetDist = step.sideOffset ?? 1.05;
       m.position.set(
-        P.x + Nn.x * step.side * 1.15,
+        P.x + Nn.x * step.side * offsetDist,
         P.y + 0.1,
-        P.z + Nn.z * step.side * 1.15
+        P.z + Nn.z * step.side * offsetDist
       );
 
       // Look back toward the oncoming camera
@@ -736,7 +746,11 @@ export function LandingCameraRail() {
 
       // Animate short explanation texts on OPPOSITE side of card at the bottom
       for (let i = 0; i < N; i++) {
-        const o = 1 - sm(0.12, 0.52, Math.abs(idx - i));
+        let o = 1 - sm(0.12, 0.52, Math.abs(idx - i));
+        // Suppress step 0 explanation text in hero section / rail entry until user scrolls
+        if (i === 0 && prog < 0.05) {
+          o = Math.max(0, (prog - 0.01) / 0.04) * o;
+        }
         const el = textRefs.current[i];
         if (el) {
           el.style.setProperty("--o", o.toFixed(3));

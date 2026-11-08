@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { GraduationCap, ArrowRight } from "lucide-react";
+import { LandingHeroParticles } from "./landing-hero-particles";
 import { LandingCameraRail } from "./landing-camera-rail";
 
 function subscribeToReducedMotion(callback: () => void) {
@@ -172,6 +173,11 @@ export function LandingPage() {
             </div>
           </div>
         </header>
+
+        {/* ========================================================
+            HERO SECTION: 3D PARTICLES "DIGITALIZE YOUR ACADEMIC REALM"
+            ======================================================== */}
+        <LandingHeroParticles />
 
         {/* ========================================================
             3D CAMERA-ON-A-RAIL INTERACTIVE FEATURE SCENE
