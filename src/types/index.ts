@@ -143,3 +143,13 @@ export interface Notification {
   isRead: boolean;
   createdAt: string;
 }
+export interface ClassNote {
+  id: string;
+  classId: string;
+  authorId: string;
+  title: string;
+  content: string;
+  isPinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+}

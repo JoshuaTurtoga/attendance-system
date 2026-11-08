@@ -7,6 +7,7 @@ import type {
   ExcuseRequest,
   GradeItem,
   StudentGrade,
+  ClassNote,
 } from "@/types";
 import {
   computeStudentPersonalSummary,
@@ -16,6 +17,7 @@ import {
 import { useAuth } from "@/features/auth/auth-context";
 import { EmptyState } from "./empty-state";
 import { CancelExcuseModal } from "@/components/cancel-excuse-modal";
+import { listClassNotes } from "@/lib/data/notes";
 import {
   X,
   Calendar,
@@ -35,6 +37,8 @@ import {
   Loader2,
   FileText,
   Eye,
+  BookOpen,
+  Pin,
 } from "lucide-react";
 
 const DAY_MAP: Record<string, number> = {
@@ -133,6 +137,7 @@ interface StudentClassDetailModalProps {
     updated: { date: string; reason: string; documentUrl?: string; oldDocumentUrl?: string }
   ) => void;
   onCancelExcuseRequest?: (requestId: string, documentUrl?: string) => void;
+  defaultTab?: "attendance" | "grades" | "notes";
 }
 
 const emptySubscribe = () => () => {};
@@ -151,6 +156,7 @@ export function StudentClassDetailModal({
   onFileExcuseRequest,
   onUpdateExcuseRequest,
   onCancelExcuseRequest,
+  defaultTab,
 }: StudentClassDetailModalProps) {
   const { supabase } = useAuth();
   const isMounted = React.useSyncExternalStore(
@@ -161,7 +167,31 @@ export function StudentClassDetailModal({
 
   const todayISO = isMounted ? toLocalISODate(new Date()) : "";
 
-  const [activeTab, setActiveTab] = useState<"attendance" | "grades">("attendance");
+  const [activeTab, setActiveTab] = useState<"attendance" | "grades" | "notes">(() => defaultTab || "attendance");
+  const [classNotes, setClassNotes] = useState<ClassNote[]>([]);
+  const [isLoadingNotes, setIsLoadingNotes] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !academicClass || !supabase) return;
+    let isCancelled = false;
+    queueMicrotask(() => {
+      if (isCancelled) return;
+      setIsLoadingNotes(true);
+      listClassNotes(supabase, academicClass.id)
+        .then((notes) => {
+          if (!isCancelled) setClassNotes(notes);
+        })
+        .catch((err) => {
+          console.warn("Failed to load class notes:", err);
+        })
+        .finally(() => {
+          if (!isCancelled) setIsLoadingNotes(false);
+        });
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [isOpen, academicClass, supabase]);
   const [isFilingExcuse, setIsFilingExcuse] = useState(false);
   const [editingExcuseId, setEditingExcuseId] = useState<string | null>(null);
   const [editingOldDocUrl, setEditingOldDocUrl] = useState<string | null>(null);
@@ -585,6 +615,18 @@ export function StudentClassDetailModal({
             <TrendingUp className="w-4 h-4" />
             <span>Categorized Assessment Scores</span>
           </button>
+
+          <button
+            onClick={() => setActiveTab("notes")}
+            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition cursor-pointer ${
+              activeTab === "notes"
+                ? "border-[#7C1D26] text-[#7C1D26] font-bold"
+                : "border-transparent text-zinc-500 hover:text-zinc-800"
+            }`}
+          >
+            <BookOpen className="w-4 h-4" />
+            <span>Class Notes &amp; Announcements{classNotes.length > 0 ? ` (${classNotes.length})` : ""}</span>
+          </button>
         </div>
 
         {/* Tab Content Panes */}
@@ -873,6 +915,78 @@ export function StudentClassDetailModal({
                 </div>
               </div>
               </>
+              )}
+            </div>
+          )}
+
+          {activeTab === "notes" && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="text-sm font-bold text-zinc-900">
+                    Instructor Notes &amp; Announcements
+                  </h4>
+                  <p className="text-[11px] text-zinc-500">
+                    Updates, reminders, and study materials posted by your course instructor
+                  </p>
+                </div>
+                {classNotes.length > 0 && (
+                  <span className="text-[11px] font-semibold text-zinc-500 bg-zinc-100 px-2.5 py-1 rounded-xl">
+                    {classNotes.length} note{classNotes.length === 1 ? "" : "s"}
+                  </span>
+                )}
+              </div>
+
+              {isLoadingNotes ? (
+                <div className="py-16 flex flex-col items-center justify-center gap-3 text-zinc-400">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#7C1D26]" />
+                  <p className="text-xs font-semibold">Loading class notes…</p>
+                </div>
+              ) : classNotes.length === 0 ? (
+                <EmptyState
+                  icon={<BookOpen className="w-6 h-6" />}
+                  title="No class notes yet"
+                  description="Your instructor hasn't posted any notes or announcements for this course yet."
+                />
+              ) : (
+                <div className="space-y-3.5">
+                  {classNotes.map((note) => (
+                    <div
+                      key={note.id}
+                      className={`p-5 rounded-2xl border transition shadow-xs ${
+                        note.isPinned
+                          ? "bg-amber-50/40 border-amber-200/90"
+                          : "bg-white border-zinc-200/80"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h5 className="text-sm font-bold text-zinc-950">
+                              {note.title}
+                            </h5>
+                            {note.isPinned && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1">
+                                <Pin className="w-3 h-3" />
+                                Pinned
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-zinc-400">
+                            Posted {new Date(note.createdAt).toLocaleString(undefined, {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 pt-3 border-t border-zinc-100 text-xs text-zinc-700 whitespace-pre-wrap leading-relaxed">
+                        {note.content}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           )}

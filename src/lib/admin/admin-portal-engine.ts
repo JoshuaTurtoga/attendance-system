@@ -18,6 +18,7 @@ export interface ProvisionInstructorResult {
 
 export interface SystemPolicyConfig {
   activeTerm: string;
+  academicTerms: string[];
   miniTerm?: string;
   lateToAbsentRatio: number;
   maxAbsenceThreshold: number;
@@ -430,4 +431,86 @@ export function countUsersInDepartment(users: UserProfile[], dept: string): numb
  */
 export function getUsersInDepartment(users: UserProfile[], dept: string): UserProfile[] {
   return users.filter((u) => isUserInDepartment(u, dept));
+}
+/**
+ * Adds a new academic term to the institutional terms list.
+ */
+export function addAcademicTerm(
+  terms: string[],
+  newTerm: string
+): { success: boolean; error?: string; terms: string[] } {
+  const clean = newTerm.trim();
+  if (!clean) {
+    return { success: false, error: "Academic term title cannot be empty.", terms };
+  }
+
+  const exists = terms.some((t) => t.trim().toLowerCase() === clean.toLowerCase());
+  if (exists) {
+    return {
+      success: false,
+      error: `An academic term named "${clean}" already exists.`,
+      terms,
+    };
+  }
+
+  return {
+    success: true,
+    terms: [...terms, clean],
+  };
+}
+
+/**
+ * Removes an academic term from the institutional terms list.
+ * Enforces rule: Cannot remove the active term or leave the list empty.
+ */
+export function removeAcademicTerm(
+  terms: string[],
+  termToRemove: string,
+  activeTerm: string
+): { success: boolean; error?: string; terms: string[] } {
+  const cleanToRemove = termToRemove.trim().toLowerCase();
+  const cleanActive = activeTerm.trim().toLowerCase();
+
+  if (cleanToRemove === cleanActive) {
+    return {
+      success: false,
+      error: "Cannot delete the currently active term. Set another term as active first.",
+      terms,
+    };
+  }
+
+  if (terms.length <= 1) {
+    return {
+      success: false,
+      error: "The institution must maintain at least one academic term.",
+      terms,
+    };
+  }
+
+  const filtered = terms.filter((t) => t.trim().toLowerCase() !== cleanToRemove);
+  if (filtered.length === terms.length) {
+    return { success: false, error: "Academic term not found.", terms };
+  }
+
+  return { success: true, terms: filtered };
+}
+
+/**
+ * Sets a target term as the active term.
+ */
+export function setActiveAcademicTerm(
+  terms: string[],
+  targetTerm: string
+): { success: boolean; error?: string; activeTerm: string } {
+  const clean = targetTerm.trim();
+  const found = terms.find((t) => t.trim().toLowerCase() === clean.toLowerCase());
+  if (!found) {
+    return {
+      success: false,
+      error: `Term "${targetTerm}" is not in the list of academic terms.`,
+      activeTerm: "",
+    };
+  }
+
+  return { success: true, activeTerm: found };
 }

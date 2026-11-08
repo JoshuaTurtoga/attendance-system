@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useState, useCallback, useSyncExternalStore } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import type {
   AcademicClass,
@@ -11,11 +11,18 @@ import type {
   JoinRequest,
   RosterStudent,
   StudentGrade,
+  ClassNote,
 } from "@/types";
 import { formatTime12Hour } from "@/lib/schedule/timetable-engine";
 import { listRoster, listJoinRequests } from "@/lib/data/roster";
 import { listAttendance, listSessions, listExcuses } from "@/lib/data/attendance";
 import { listGradeItems, listStudentGrades } from "@/lib/data/grades";
+import {
+  listClassNotes,
+  createClassNote,
+  updateClassNote,
+  deleteClassNote,
+} from "@/lib/data/notes";
 import { downloadExcelWorkbook } from "@/lib/export/excel-export";
 import { detectCrossModuleDiscrepancies } from "@/lib/sync/cross-module-sync";
 import { appCache } from "@/lib/cache/data-cache";
@@ -33,6 +40,11 @@ import {
   AlertTriangle,
   Lock,
   Trash2,
+  BookOpen,
+  Pin,
+  Plus,
+  Pencil,
+  X,
 } from "lucide-react";
 import { DeleteClassModal } from "./delete-class-modal";
 
@@ -86,6 +98,114 @@ export function ClassWorkspace({
   const [gradeItems, setGradeItems] = useState<GradeItem[]>([]);
   const [studentGrades, setStudentGrades] = useState<StudentGrade[]>([]);
   const [excuseRequests, setExcuseRequests] = useState<ExcuseRequest[]>([]);
+
+  // Class Notes state
+  const [classNotes, setClassNotes] = useState<ClassNote[]>([]);
+  const [isLoadingNotes, setIsLoadingNotes] = useState(false);
+  const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
+  const [editingNote, setEditingNote] = useState<ClassNote | null>(null);
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteContent, setNoteContent] = useState("");
+  const [noteIsPinned, setNoteIsPinned] = useState(false);
+  const [noteSaving, setNoteSaving] = useState(false);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const loadNotes = useCallback(async () => {
+    if (!supabase || !academicClass.id) return;
+    setIsLoadingNotes(true);
+    try {
+      const notes = await listClassNotes(supabase, academicClass.id);
+      setClassNotes(notes);
+    } catch (e) {
+      console.warn("Failed to load notes:", e);
+    } finally {
+      setIsLoadingNotes(false);
+    }
+  }, [supabase, academicClass.id]);
+
+  useEffect(() => {
+    if (activeTab === "notes") {
+      queueMicrotask(() => {
+        void loadNotes();
+      });
+    }
+  }, [activeTab, loadNotes]);
+
+  const handleOpenCreateNote = () => {
+    setEditingNote(null);
+    setNoteTitle("");
+    setNoteContent("");
+    setNoteIsPinned(false);
+    setIsNoteModalOpen(true);
+  };
+
+  const handleOpenEditNote = (note: ClassNote) => {
+    setEditingNote(note);
+    setNoteTitle(note.title);
+    setNoteContent(note.content);
+    setNoteIsPinned(note.isPinned);
+    setIsNoteModalOpen(true);
+  };
+
+  const handleSaveNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !currentUser || !noteTitle.trim() || !noteContent.trim()) return;
+    setNoteSaving(true);
+    try {
+      if (editingNote) {
+        await updateClassNote(supabase, editingNote.id, academicClass.id, {
+          title: noteTitle.trim(),
+          content: noteContent.trim(),
+          isPinned: noteIsPinned,
+        });
+        showToast("Class note updated successfully.");
+      } else {
+        await createClassNote(supabase, {
+          classId: academicClass.id,
+          authorId: currentUser.id,
+          title: noteTitle.trim(),
+          content: noteContent.trim(),
+          isPinned: noteIsPinned,
+        });
+        showToast("Class note published and students notified.");
+      }
+      setIsNoteModalOpen(false);
+      await loadNotes();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save class note.");
+    } finally {
+      setNoteSaving(false);
+    }
+  };
+
+  const handleDeleteNote = async (noteId: string) => {
+    if (!supabase) return;
+    if (!confirm("Are you sure you want to delete this class note?")) return;
+    try {
+      await deleteClassNote(supabase, noteId, academicClass.id);
+      showToast("Class note removed.");
+      await loadNotes();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to delete note.");
+    }
+  };
+
+  const handleTogglePin = async (note: ClassNote) => {
+    if (!supabase) return;
+    try {
+      await updateClassNote(supabase, note.id, academicClass.id, {
+        isPinned: !note.isPinned,
+      });
+      showToast(note.isPinned ? "Note unpinned." : "Note pinned to top.");
+      await loadNotes();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to update pin.");
+    }
+  };
 
   const today = isMounted ? new Date() : null;
   const todayIso = today ? toLocalISODate(today) : "";
@@ -468,17 +588,218 @@ export function ClassWorkspace({
           )}
 
           {activeTab === "notes" && (
-            <div className="space-y-4">
-              <h3 className="text-base font-bold text-zinc-900 tracking-tight">
-                Class Notes & Syllabus
-              </h3>
-              <p className="text-xs text-zinc-500">
-                Instructor notes, lesson outlines, and institutional notices.
-              </p>
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-base font-bold text-zinc-900 tracking-tight flex items-center gap-2">
+                    <BookOpen className="w-5 h-5 text-[#7C1D26]" />
+                    <span>Class Notes &amp; Announcements</span>
+                  </h3>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    Post study guides, syllabus notices, and assignments. Enrolled students are notified immediately.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenCreateNote}
+                  disabled={Boolean(currentUser?.isSuspended)}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer shadow-md shadow-[#7C1D26]/20 self-start sm:self-auto"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Post New Note</span>
+                </button>
+              </div>
+
+              {isLoadingNotes ? (
+                <div className="py-16 flex flex-col items-center justify-center gap-3 text-zinc-400">
+                  <div className="w-6 h-6 rounded-full border-2 border-zinc-300 border-t-[#7C1D26] animate-spin" />
+                  <p className="text-xs font-semibold">Loading class notes…</p>
+                </div>
+              ) : classNotes.length === 0 ? (
+                <div className="p-12 rounded-3xl border border-dashed border-zinc-200 bg-zinc-50/50 flex flex-col items-center justify-center text-center">
+                  <div className="w-12 h-12 rounded-2xl bg-zinc-100 flex items-center justify-center text-zinc-400 mb-3">
+                    <BookOpen className="w-6 h-6" />
+                  </div>
+                  <h4 className="text-sm font-bold text-zinc-900">No notes posted yet</h4>
+                  <p className="text-xs text-zinc-500 max-w-sm mt-1">
+                    Keep your enrolled students aligned by posting announcements, weekly lesson outlines, or important deadlines.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleOpenCreateNote}
+                    disabled={Boolean(currentUser?.isSuspended)}
+                    className="mt-4 px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold transition cursor-pointer"
+                  >
+                    Post First Note
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {classNotes.map((note) => (
+                    <div
+                      key={note.id}
+                      className={`p-5 rounded-3xl border transition shadow-xs ${
+                        note.isPinned
+                          ? "bg-amber-50/40 border-amber-200/90"
+                          : "bg-white border-zinc-200/80"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="text-sm font-bold text-zinc-950">
+                              {note.title}
+                            </h4>
+                            {note.isPinned && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1">
+                                <Pin className="w-3 h-3" />
+                                Pinned Note
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-zinc-400">
+                            Posted {new Date(note.createdAt).toLocaleString(undefined, {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePin(note)}
+                            title={note.isPinned ? "Unpin note" : "Pin to top"}
+                            className={`p-2 rounded-xl transition cursor-pointer ${
+                              note.isPinned
+                                ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
+                                : "hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700"
+                            }`}
+                          >
+                            <Pin className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditNote(note)}
+                            className="p-2 rounded-xl hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+                            title="Edit note"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteNote(note.id)}
+                            className="p-2 rounded-xl hover:bg-rose-50 text-zinc-400 hover:text-rose-600 transition cursor-pointer"
+                            title="Delete note"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 pt-3 border-t border-zinc-100 text-xs text-zinc-700 whitespace-pre-wrap leading-relaxed">
+                        {note.content}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
       </div>
+
+      {/* Note Creation / Editing Modal */}
+      {isNoteModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-md animate-in fade-in">
+          <div className="w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-[#7C1D26]/10 text-[#7C1D26] flex items-center justify-center">
+                  <BookOpen className="w-4 h-4" />
+                </div>
+                <h3 className="text-sm font-bold text-zinc-950">
+                  {editingNote ? "Edit Class Note" : "Post New Class Note"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsNoteModalOpen(false)}
+                className="p-1.5 rounded-xl hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveNote} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-zinc-700 mb-1">
+                  Note Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={noteTitle}
+                  onChange={(e) => setNoteTitle(e.target.value)}
+                  placeholder="e.g. Midterm Coverage & Schedule"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-zinc-700 mb-1">
+                  Content & Details *
+                </label>
+                <textarea
+                  required
+                  rows={6}
+                  value={noteContent}
+                  onChange={(e) => setNoteContent(e.target.value)}
+                  placeholder="Write instructions, lecture notes, syllabus pointers..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26] resize-none"
+                />
+              </div>
+
+              <label className="flex items-center gap-2.5 text-xs font-semibold text-zinc-700 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={noteIsPinned}
+                  onChange={(e) => setNoteIsPinned(e.target.checked)}
+                  className="rounded border-zinc-300 text-[#7C1D26] focus:ring-[#7C1D26]/40 cursor-pointer"
+                />
+                <span className="flex items-center gap-1.5">
+                  <Pin className="w-3.5 h-3.5 text-amber-600" />
+                  Pin this note to the top of the feed
+                </span>
+              </label>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
+                <button
+                  type="button"
+                  onClick={() => setIsNoteModalOpen(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-medium text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={noteSaving || !noteTitle.trim() || !noteContent.trim()}
+                  className="px-5 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] disabled:opacity-50 text-white text-xs font-bold transition cursor-pointer flex items-center gap-2"
+                >
+                  {noteSaving ? (
+                    <>
+                      <div className="w-3.5 h-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                      <span>Saving…</span>
+                    </>
+                  ) : (
+                    <span>{editingNote ? "Update Note" : "Publish Note"}</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Delete Class Safeguard Modal */}
       <DeleteClassModal

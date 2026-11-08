@@ -13,6 +13,9 @@ import {
   deleteDepartment,
   countUsersInDepartment,
   isUserInDepartment,
+  addAcademicTerm,
+  removeAcademicTerm,
+  setActiveAcademicTerm,
   type SystemPolicyConfig,
   type ProvisionInstructorParams,
 } from "../src/lib/admin/admin-portal-engine.ts";
@@ -348,4 +351,57 @@ test("Admin Portal: countUsersInDepartment and isUserInDepartment identifies ass
   const countLaw = countUsersInDepartment(mockUsers, "College of Law: COL");
   assert.equal(countLaw, 0);
 });
+
+test("Admin Portal: Academic terms management (add, remove, setActive)", () => {
+  const initialTerms = ["1st Semester 2026-2027"];
+
+  // Add a new term
+  const addRes = addAcademicTerm(initialTerms, "2nd Semester 2026-2027");
+  assert.equal(addRes.success, true);
+  assert.deepEqual(addRes.terms, [
+    "1st Semester 2026-2027",
+    "2nd Semester 2026-2027",
+  ]);
+
+  // Reject duplicate term
+  const dupRes = addAcademicTerm(addRes.terms, "  1st semester 2026-2027  ");
+  assert.equal(dupRes.success, false);
+  assert.ok(dupRes.error?.includes("already exists"));
+
+  // Reject empty term
+  const emptyRes = addAcademicTerm(addRes.terms, "   ");
+  assert.equal(emptyRes.success, false);
+
+  // Set active academic term
+  const setActiveRes = setActiveAcademicTerm(addRes.terms, "2nd Semester 2026-2027");
+  assert.equal(setActiveRes.success, true);
+  assert.equal(setActiveRes.activeTerm, "2nd Semester 2026-2027");
+
+  // Cannot remove active term
+  const removeActiveRes = removeAcademicTerm(
+    addRes.terms,
+    "2nd Semester 2026-2027",
+    "2nd Semester 2026-2027"
+  );
+  assert.equal(removeActiveRes.success, false);
+  assert.ok(removeActiveRes.error?.includes("active term"));
+
+  // Successfully remove non-active term
+  const removeRes = removeAcademicTerm(
+    addRes.terms,
+    "1st Semester 2026-2027",
+    "2nd Semester 2026-2027"
+  );
+  assert.equal(removeRes.success, true);
+  assert.deepEqual(removeRes.terms, ["2nd Semester 2026-2027"]);
+
+  // Cannot remove the only remaining term
+  const removeLastRes = removeAcademicTerm(
+    removeRes.terms,
+    "2nd Semester 2026-2027",
+    "2nd Semester 2026-2027"
+  );
+  assert.equal(removeLastRes.success, false);
+});
+
 

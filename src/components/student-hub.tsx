@@ -67,6 +67,7 @@ import {
   X,
   XCircle,
   AlertTriangle,
+  BookOpen,
 } from "lucide-react";
 
 export type StudentTab = "today" | "classes" | "timetable" | "requests";
@@ -122,6 +123,13 @@ function attendanceStatusLabel(status: AttendanceRecord["status"]): string {
 
 function getNotificationIcon(kind: string, title: string) {
   const t = title.toLowerCase();
+  if (kind === "class_note" || t.includes("class note")) {
+    return (
+      <div className="w-7 h-7 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center shrink-0">
+        <BookOpen className="w-3.5 h-3.5" />
+      </div>
+    );
+  }
   if (kind === "grade" || t.includes("grade")) {
     return (
       <div className="w-7 h-7 rounded-xl bg-purple-50 text-purple-700 border border-purple-100 flex items-center justify-center shrink-0">
@@ -224,6 +232,24 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
 
   // Modals state
   const [selectedClassForDetail, setSelectedClassForDetail] = useState<AcademicClass | null>(null);
+  const [detailModalDefaultTab, setDetailModalDefaultTab] = useState<"attendance" | "grades" | "notes">("attendance");
+
+  const handleNotificationClick = (n: Notification) => {
+    if (n.classId) {
+      const cls = enrolledClasses.find((c) => c.id === n.classId);
+      if (cls) {
+        if (n.kind === "class_note" || n.title.toLowerCase().includes("class note")) {
+          setDetailModalDefaultTab("notes");
+        } else if (n.kind === "grade" || n.title.toLowerCase().includes("grade")) {
+          setDetailModalDefaultTab("grades");
+        } else {
+          setDetailModalDefaultTab("attendance");
+        }
+        setSelectedClassForDetail(cls);
+        setIsNotificationOpen(false);
+      }
+    }
+  };
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [isExternalModalOpen, setIsExternalModalOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -598,7 +624,11 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                   ) : (
                     <div className="divide-y divide-zinc-100 max-h-80 overflow-y-auto space-y-2.5">
                       {notifications.map((n) => (
-                        <div key={n.id} className="pt-2.5 flex items-start gap-2.5">
+                        <div
+                          key={n.id}
+                          onClick={() => handleNotificationClick(n)}
+                          className="p-2 rounded-xl flex items-start gap-2.5 hover:bg-zinc-50 transition cursor-pointer"
+                        >
                           {getNotificationIcon(n.kind, n.title)}
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-bold text-zinc-900 leading-snug">
@@ -1351,6 +1381,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
           isOpen={true}
           onClose={() => setSelectedClassForDetail(null)}
           academicClass={selectedClassForDetail}
+          defaultTab={detailModalDefaultTab}
           studentId={rosterIdForClass(selectedClassForDetail.id)}
           studentName={studentName}
           studentNumber={studentNumber}

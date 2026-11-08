@@ -9,6 +9,9 @@ import {
   updateDepartment,
   deleteDepartment,
   countUsersInDepartment,
+  addAcademicTerm,
+  removeAcademicTerm,
+  setActiveAcademicTerm,
 } from "@/lib/admin/admin-portal-engine";
 import {
   Settings,
@@ -46,6 +49,57 @@ export function AdminTermConfigModal({
   existingUsers = [],
 }: AdminTermConfigModalProps) {
   const [activeTerm, setActiveTerm] = useState(initialConfig.activeTerm);
+  const [academicTerms, setAcademicTerms] = useState<string[]>(() => {
+    if (initialConfig.academicTerms && initialConfig.academicTerms.length > 0) {
+      return initialConfig.academicTerms;
+    }
+    return initialConfig.activeTerm ? [initialConfig.activeTerm] : ["1st Semester 2026-2027"];
+  });
+  const [newTermInput, setNewTermInput] = useState("");
+  const [confirmTermChange, setConfirmTermChange] = useState<string | null>(null);
+
+  const handleAddTerm = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    const result = addAcademicTerm(academicTerms, newTermInput);
+    if (!result.success) {
+      setErrorMsg(result.error || "Failed to add academic term.");
+      return;
+    }
+    setAcademicTerms(result.terms);
+    setNewTermInput("");
+    if (!activeTerm || activeTerm === "No term configured") {
+      setActiveTerm(result.terms[0]);
+    }
+  };
+
+  const handleRequestSetActiveTerm = (targetTerm: string) => {
+    setErrorMsg(null);
+    if (targetTerm === activeTerm) return;
+    setConfirmTermChange(targetTerm);
+  };
+
+  const handleConfirmSetActiveTerm = () => {
+    if (!confirmTermChange) return;
+    const result = setActiveAcademicTerm(academicTerms, confirmTermChange);
+    if (!result.success) {
+      setErrorMsg(result.error || "Failed to set active term.");
+      setConfirmTermChange(null);
+      return;
+    }
+    setActiveTerm(result.activeTerm);
+    setConfirmTermChange(null);
+  };
+
+  const handleRemoveTerm = (termToRemove: string) => {
+    setErrorMsg(null);
+    const result = removeAcademicTerm(academicTerms, termToRemove, activeTerm);
+    if (!result.success) {
+      setErrorMsg(result.error || "Failed to remove academic term.");
+      return;
+    }
+    setAcademicTerms(result.terms);
+  };
   const [miniTerm, setMiniTerm] = useState(initialConfig.miniTerm || "");
   const [lateToAbsentRatio, setLateToAbsentRatio] = useState(
     initialConfig.lateToAbsentRatio
@@ -160,6 +214,7 @@ export function AdminTermConfigModal({
 
     const proposedConfig: SystemPolicyConfig = {
       activeTerm: activeTerm.trim(),
+      academicTerms,
       miniTerm: miniTerm.trim() || undefined,
       lateToAbsentRatio,
       maxAbsenceThreshold,
@@ -219,41 +274,147 @@ export function AdminTermConfigModal({
           </div>
         )}
 
+        {confirmTermChange && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-3 animate-in fade-in">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-900 space-y-1">
+                <p className="font-bold">Switch Active Academic Term?</p>
+                <p>
+                  You are switching the active institutional term from{" "}
+                  <strong>{activeTerm}</strong> to{" "}
+                  <strong>{confirmTermChange}</strong>.
+                </p>
+                <p className="text-[11px] text-amber-800">
+                  Existing classes, enrolled students, and attendance records from previous terms remain preserved in the database. You and instructors can still access previous terms through term filters.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmTermChange(null)}
+                className="px-3 py-1.5 text-xs font-medium rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSetActiveTerm}
+                className="px-3 py-1.5 text-xs font-bold rounded-xl bg-amber-600 text-white hover:bg-amber-700 transition cursor-pointer"
+              >
+                Confirm Switch
+              </button>
+            </div>
+          </div>
+        )}
+
         <form onSubmit={handleSave} className="space-y-6">
           {/* Academic Term Configuration */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-[#7C1D26]" />
-              Academic Term & Cycle
-            </h4>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-[#7C1D26]" />
+                Institutional Academic Terms
+              </h4>
+              <span className="text-[11px] text-zinc-400 font-medium">
+                Active term sets the default for new classes
+              </span>
+            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 mb-1">
-                  Active Term Title:
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={activeTerm}
-                  onChange={(e) => setActiveTerm(e.target.value)}
-                  placeholder="e.g. 1st Semester 2026-2027"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
-                />
-              </div>
+            {/* List of Academic Terms */}
+            <div className="space-y-2">
+              {academicTerms.map((t) => {
+                const isActive = t === activeTerm;
+                return (
+                  <div
+                    key={t}
+                    className={`flex items-center justify-between p-3 rounded-2xl border transition ${
+                      isActive
+                        ? "bg-[#7C1D26]/5 border-[#7C1D26]/30 shadow-xs"
+                        : "bg-zinc-50/80 border-zinc-200/80"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Calendar className={`w-4 h-4 ${isActive ? "text-[#7C1D26]" : "text-zinc-400"}`} />
+                      <span className={`text-xs font-semibold ${isActive ? "text-[#7C1D26] font-bold" : "text-zinc-800"}`}>
+                        {t}
+                      </span>
+                      {isActive && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Active
+                        </span>
+                      )}
+                    </div>
 
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 mb-1">
-                  Term Sub-Cycles:
-                </label>
-                <input
-                  type="text"
-                  value={miniTerm}
-                  onChange={(e) => setMiniTerm(e.target.value)}
-                  placeholder="e.g. Prelim - Midterm - Finals"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
-                />
-              </div>
+                    <div className="flex items-center gap-2">
+                      {!isActive && (
+                        <button
+                          type="button"
+                          onClick={() => handleRequestSetActiveTerm(t)}
+                          className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100 hover:border-zinc-300 transition cursor-pointer"
+                        >
+                          Set as Active
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveTerm(t)}
+                        disabled={isActive || academicTerms.length <= 1}
+                        title={
+                          isActive
+                            ? "Active term cannot be deleted. Change active term first."
+                            : academicTerms.length <= 1
+                            ? "At least one academic term must be retained."
+                            : "Delete this term"
+                        }
+                        className={`p-1.5 rounded-lg transition ${
+                          isActive || academicTerms.length <= 1
+                            ? "text-zinc-300 cursor-not-allowed"
+                            : "text-zinc-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        }`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Add Term Form */}
+            <div className="flex items-center gap-2 pt-1">
+              <input
+                type="text"
+                value={newTermInput}
+                onChange={(e) => setNewTermInput(e.target.value)}
+                placeholder="Add new term (e.g. 2nd Semester 2026-2027)"
+                className="flex-1 px-3 py-2 text-xs rounded-xl border border-zinc-200 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
+              />
+              <button
+                type="button"
+                onClick={handleAddTerm}
+                disabled={!newTermInput.trim()}
+                className="px-3 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 disabled:opacity-50 transition flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Term</span>
+              </button>
+            </div>
+
+            {/* Sub-cycles input */}
+            <div className="pt-2">
+              <label className="block text-xs font-bold text-zinc-700 mb-1">
+                Term Sub-Cycles (Mini-terms):
+              </label>
+              <input
+                type="text"
+                value={miniTerm}
+                onChange={(e) => setMiniTerm(e.target.value)}
+                placeholder="e.g. Prelim - Midterm - Finals"
+                className="w-full px-3.5 py-2 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
+              />
             </div>
           </div>
 

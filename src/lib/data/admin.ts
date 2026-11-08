@@ -4,6 +4,7 @@ import { parseDepartment } from "@/lib/auth/auth-engine";
 
 export interface SystemPolicyRow {
   active_term: string;
+  academic_terms?: string[] | null;
   mini_term: string | null;
   late_to_absent_ratio: number;
   max_absence_threshold: number;
@@ -16,15 +17,41 @@ export async function fetchSystemPolicy(
 ): Promise<SystemPolicyConfig | null> {
   const { data, error } = await client
     .from("system_policies")
-    .select("active_term,mini_term,late_to_absent_ratio,max_absence_threshold,departments")
+    .select("active_term,academic_terms,mini_term,late_to_absent_ratio,max_absence_threshold,departments")
     .eq("id", 1)
     .maybeSingle();
-  if (error) throw error;
+
+  if (error) {
+    // If academic_terms column is not created yet, fall back safely
+    const fallback = await client
+      .from("system_policies")
+      .select("active_term,mini_term,late_to_absent_ratio,max_absence_threshold,departments")
+      .eq("id", 1)
+      .maybeSingle();
+    if (fallback.error) throw fallback.error;
+    if (!fallback.data) return null;
+    const fb = fallback.data as SystemPolicyRow;
+    return {
+      activeTerm: fb.active_term,
+      academicTerms: [fb.active_term],
+      miniTerm: fb.mini_term ?? undefined,
+      lateToAbsentRatio: fb.late_to_absent_ratio,
+      maxAbsenceThreshold: fb.max_absence_threshold,
+      departments: fb.departments,
+    };
+  }
+
   if (!data) return null;
 
   const row = data as SystemPolicyRow;
+  const terms =
+    Array.isArray(row.academic_terms) && row.academic_terms.length > 0
+      ? row.academic_terms
+      : [row.active_term];
+
   return {
     activeTerm: row.active_term,
+    academicTerms: terms,
     miniTerm: row.mini_term ?? undefined,
     lateToAbsentRatio: row.late_to_absent_ratio,
     maxAbsenceThreshold: row.max_absence_threshold,
@@ -36,18 +63,25 @@ export async function saveSystemPolicy(
   client: SupabaseClient,
   config: SystemPolicyConfig
 ): Promise<void> {
-  const { error } = await client.from("system_policies").upsert(
-    {
-      id: 1,
-      active_term: config.activeTerm,
-      mini_term: config.miniTerm ?? null,
-      late_to_absent_ratio: config.lateToAbsentRatio,
-      max_absence_threshold: config.maxAbsenceThreshold,
-      departments: config.departments,
-    },
-    { onConflict: "id" }
-  );
-  if (error) throw error;
+  const payload: Record<string, unknown> = {
+    id: 1,
+    active_term: config.activeTerm,
+    academic_terms:
+      config.academicTerms && config.academicTerms.length > 0
+        ? config.academicTerms
+        : [config.activeTerm],
+    mini_term: config.miniTerm ?? null,
+    late_to_absent_ratio: config.lateToAbsentRatio,
+    max_absence_threshold: config.maxAbsenceThreshold,
+    departments: config.departments,
+  };
+
+  const { error } = await client.from("system_policies").upsert(payload, { onConflict: "id" });
+  if (error) {
+    delete payload.academic_terms;
+    const retry = await client.from("system_policies").upsert(payload, { onConflict: "id" });
+    if (retry.error) throw retry.error;
+  }
 }
 
 /**

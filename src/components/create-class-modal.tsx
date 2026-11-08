@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useAuth } from "@/features/auth/auth-context";
+import { fetchSystemPolicy } from "@/lib/data/admin";
 import type { ClassType, ScheduleBlock } from "@/types";
 import type { CreateClassInput } from "@/lib/data/classes";
 import { generateClassCode } from "@/lib/attendance/attendance-engine";
@@ -25,12 +27,33 @@ export function CreateClassModal({
   onClose,
   onClassCreated,
 }: CreateClassModalProps) {
+  const { supabase } = useAuth();
   const [courseCode, setCourseCode] = useState("");
   const [courseTitle, setCourseTitle] = useState("");
   const [section, setSection] = useState("");
   const [classType, setClassType] = useState<ClassType>("Lecture");
   const [units, setUnits] = useState(3);
   const [term, setTerm] = useState("1st Semester 2026-2027");
+  const [availableTerms, setAvailableTerms] = useState<string[]>([
+    "1st Semester 2026-2027",
+    "2nd Semester 2026-2027",
+    "Summer 2027",
+  ]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    void fetchSystemPolicy(supabase).then((policy) => {
+      if (policy?.academicTerms && policy.academicTerms.length > 0) {
+        setAvailableTerms(policy.academicTerms);
+        if (policy.activeTerm) {
+          setTerm(policy.activeTerm);
+        }
+      } else if (policy?.activeTerm) {
+        setAvailableTerms([policy.activeTerm]);
+        setTerm(policy.activeTerm);
+      }
+    });
+  }, [supabase]);
 
   // Client-safe initial join code without calling Math.random during SSR prerender
   const [generatedCode, setGeneratedCode] = useState(() =>
@@ -44,11 +67,11 @@ export function CreateClassModal({
   const [standardDays, setStandardDays] = useState<DayOfWeek[]>(["Monday", "Wednesday"]);
   const [standardStartTime, setStandardStartTime] = useState("09:00");
   const [standardEndTime, setStandardEndTime] = useState("10:30");
-  const [standardRoom, setStandardRoom] = useState("Room 402");
+  const [standardRoom, setStandardRoom] = useState("TBA");
 
   // Dynamic schedule state (custom block per day)
   const [dynamicBlocks, setDynamicBlocks] = useState<ScheduleBlock[]>([
-    { dayOfWeek: "Monday", startTime: "09:00", endTime: "10:30", room: "Room 402" },
+    { dayOfWeek: "Monday", startTime: "09:00", endTime: "10:30", room: "TBA" },
     { dayOfWeek: "Wednesday", startTime: "13:00", endTime: "15:00", room: "Lab 3" },
   ]);
 
@@ -242,12 +265,17 @@ export function CreateClassModal({
               <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
                 Academic Term
               </label>
-              <input
-                type="text"
+              <select
                 value={term}
                 onChange={(e) => setTerm(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-[#7C1D26]/30 font-medium"
-              />
+                className="w-full px-3 py-2 text-xs rounded-xl border border-zinc-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]/30 font-medium cursor-pointer"
+              >
+                {availableTerms.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -353,7 +381,7 @@ export function CreateClassModal({
                       type="text"
                       value={standardRoom}
                       onChange={(e) => setStandardRoom(e.target.value)}
-                      placeholder="e.g. Room 402"
+                      placeholder="e.g. TBA"
                       className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-zinc-200 bg-white font-medium"
                     />
                   </div>

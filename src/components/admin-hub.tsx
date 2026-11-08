@@ -68,10 +68,12 @@ interface AdminClassOverview {
   schedule: string;
   room: string;
   joinCode: string;
+  term: string;
 }
 
 const EMPTY_POLICY: SystemPolicyConfig = {
   activeTerm: "No term configured",
+  academicTerms: ["No term configured"],
   miniTerm: undefined,
   lateToAbsentRatio: 0,
   maxAbsenceThreshold: 0,
@@ -110,6 +112,7 @@ function toClassOverview(
     schedule,
     room: primary?.room ?? "TBA",
     joinCode: cls.joinCode,
+    term: cls.term,
   };
 }
 
@@ -134,6 +137,9 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
 
   // Search for Classes
   const [classSearchQuery, setClassSearchQuery] = useState("");
+
+  // Term Filter for Admin View
+  const [selectedTermFilter, setSelectedTermFilter] = useState<string>("all");
 
   // Modals state
   const [isProvisionModalOpen, setIsProvisionModalOpen] = useState(false);
@@ -345,9 +351,28 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
     [users]
   );
 
+  const availableTerms = useMemo(() => {
+    const set = new Set<string>();
+    if (systemConfig.academicTerms && systemConfig.academicTerms.length > 0) {
+      systemConfig.academicTerms.forEach((t) => set.add(t));
+    }
+    if (systemConfig.activeTerm && systemConfig.activeTerm !== "No term configured") {
+      set.add(systemConfig.activeTerm);
+    }
+    classes.forEach((c) => {
+      if (c.term) set.add(c.term);
+    });
+    return Array.from(set);
+  }, [systemConfig, classes]);
+
+  const termFilteredClasses = useMemo(() => {
+    if (selectedTermFilter === "all") return classes;
+    return classes.filter((c) => c.term === selectedTermFilter);
+  }, [classes, selectedTermFilter]);
+
   const classOverviews = useMemo(
-    () => classes.map((cls) => toClassOverview(cls, usersById, rosterCounts)),
-    [classes, usersById, rosterCounts]
+    () => termFilteredClasses.map((cls) => toClassOverview(cls, usersById, rosterCounts)),
+    [termFilteredClasses, usersById, rosterCounts]
   );
 
   // Filtered Classes list
@@ -359,7 +384,8 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
       c.courseTitle.toLowerCase().includes(q) ||
       c.instructorName.toLowerCase().includes(q) ||
       c.department.toLowerCase().includes(q) ||
-      c.section.toLowerCase().includes(q)
+      c.section.toLowerCase().includes(q) ||
+      c.term.toLowerCase().includes(q)
     );
   });
 
@@ -409,6 +435,39 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
       {/* TAB 1: SYSTEM OVERSIGHT */}
       {activeTab === "overview" && (
         <div className="space-y-8">
+          {/* Overview Term Selector */}
+          <div
+            className="stagger-block flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-3xl bg-white border border-zinc-200/80 shadow-xs"
+            style={{ "--i": 1 } as React.CSSProperties}
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-[#7C1D26]/10 text-[#7C1D26] flex items-center justify-center">
+                <Calendar className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-zinc-900">Dashboard Term Scope</p>
+                <p className="text-[11px] text-zinc-500">
+                  Filter dashboard metrics and classes by specific academic term
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-semibold text-zinc-600 hidden sm:inline">Scope:</label>
+              <select
+                value={selectedTermFilter}
+                onChange={(e) => setSelectedTermFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-800 focus:outline-none focus:ring-2 focus:ring-[#7C1D26] cursor-pointer"
+              >
+                <option value="all">All Academic Terms ({classes.length} classes)</option>
+                {availableTerms.map((t) => (
+                  <option key={t} value={t}>
+                    {t} {t === systemConfig.activeTerm ? "(Active Term)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           {/* Admin Stat Cards */}
           <div
             className="stagger-block grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
@@ -445,14 +504,16 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
             <div className="p-5 rounded-3xl bg-white border border-zinc-200/80 shadow-xs">
               <div className="flex items-center justify-between text-zinc-400">
                 <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">
-                  Active Classes
+                  {selectedTermFilter === "all" ? "Total Classes" : "Term Classes"}
                 </span>
                 <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
                   <BookOpen className="w-4 h-4" />
                 </div>
               </div>
-              <p className="text-3xl font-black text-zinc-950 mt-3">{classes.length}</p>
-              <p className="text-xs text-zinc-500 mt-1">{systemConfig.activeTerm}</p>
+              <p className="text-3xl font-black text-zinc-950 mt-3">{termFilteredClasses.length}</p>
+              <p className="text-xs text-zinc-500 mt-1">
+                {selectedTermFilter === "all" ? `Across all terms (Active: ${systemConfig.activeTerm})` : selectedTermFilter}
+              </p>
             </div>
 
             <div className="p-5 rounded-3xl bg-white border border-zinc-200/80 shadow-xs">
@@ -730,8 +791,34 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
               </span>
             </div>
             <span className="text-[11px] text-zinc-500 font-mono font-semibold whitespace-nowrap self-start sm:self-auto shrink-0">
-              Term: {systemConfig.activeTerm}
+              Active Term: {systemConfig.activeTerm}
             </span>
+          </div>
+
+          {/* Term Filter Bar & Search */}
+          <div
+            className="stagger-block flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-3xl bg-white border border-zinc-200/80 shadow-xs"
+            style={{ "--i": 3 } as React.CSSProperties}
+          >
+            <div className="flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-[#7C1D26]" />
+              <span className="text-xs font-bold text-zinc-900">Term Filter:</span>
+              <select
+                value={selectedTermFilter}
+                onChange={(e) => setSelectedTermFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-800 focus:outline-none focus:ring-2 focus:ring-[#7C1D26] cursor-pointer"
+              >
+                <option value="all">All Academic Terms ({classes.length} classes)</option>
+                {availableTerms.map((t) => (
+                  <option key={t} value={t}>
+                    {t} {t === systemConfig.activeTerm ? "(Active Term)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="text-[11px] text-zinc-500 font-medium">
+              Showing {filteredClasses.length} of {termFilteredClasses.length} classes
+            </div>
           </div>
 
           {/* Class Search Bar */}
@@ -771,6 +858,7 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
                 <thead>
                   <tr className="border-b border-zinc-200 bg-zinc-50/60 text-zinc-500 font-bold uppercase tracking-wider text-[10px]">
                     <th className="py-3.5 px-4">Course</th>
+                    <th className="py-3.5 px-4">Academic Term</th>
                     <th className="py-3.5 px-4">Faculty Assigned</th>
                     <th className="py-3.5 px-4">Department</th>
                     <th className="py-3.5 px-4">Schedule & Venue</th>
@@ -781,7 +869,7 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
                 <tbody className="divide-y divide-zinc-100 text-zinc-700">
                   {filteredClasses.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-zinc-400">
+                      <td colSpan={7} className="py-12 text-center text-zinc-400">
                         No university classes match your search query.
                       </td>
                     </tr>
@@ -794,6 +882,18 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
                             <span className="text-zinc-500 font-normal">({cls.section})</span>
                           </p>
                           <p className="text-[11px] text-zinc-500">{cls.courseTitle}</p>
+                        </td>
+
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-block px-2.5 py-1 rounded-xl text-[11px] font-semibold border ${
+                              cls.term === systemConfig.activeTerm
+                                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                : "bg-zinc-100 text-zinc-700 border-zinc-200"
+                            }`}
+                          >
+                            {cls.term}
+                          </span>
                         </td>
 
                         <td className="py-3 px-4">
