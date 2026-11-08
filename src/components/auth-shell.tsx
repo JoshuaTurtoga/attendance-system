@@ -215,7 +215,7 @@ export function AuthShell({
                 </p>
               </div>
               <span className="text-[11px] text-white/60 font-medium">
-                Credits 2026
+                &copy; 2026
               </span>
             </div>
           </div>
