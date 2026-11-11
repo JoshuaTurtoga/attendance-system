@@ -56,14 +56,6 @@ export const metadata: Metadata = {
     siteName: "Koalify",
     images: [
       {
-        url: "https://koalify.joshuaturtoga.dev/banner.png",
-        secureUrl: "https://koalify.joshuaturtoga.dev/banner.png",
-        width: 1200,
-        height: 630,
-        alt: "Koalify | Digital Class Record & Attendance Management",
-        type: "image/png",
-      },
-      {
         url: "https://koalify.joshuaturtoga.dev/koalify-images/banner.png",
         secureUrl: "https://koalify.joshuaturtoga.dev/koalify-images/banner.png",
         width: 1254,
@@ -80,7 +72,7 @@ export const metadata: Metadata = {
     title: "Koalify | Digital Class Record & Attendance Management",
     description:
       "Multi-role university academic records, attendance roll-call, and grading system.",
-    images: ["https://koalify.joshuaturtoga.dev/banner.png"],
+    images: ["https://koalify.joshuaturtoga.dev/koalify-images/banner.png"],
   },
 };
 
