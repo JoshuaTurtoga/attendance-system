@@ -220,3 +220,24 @@ test("Feature 1: Bulk Upsert Grade Row Validation and Filtering", async () => {
   assert.equal(uuidRegex.test("gi_1731342890"), false);
 });
 
+test("Department Abbreviation Display: formats raw long department to short abbreviation", async () => {
+  const { formatDepartment } = await import("../src/lib/auth/auth-engine.ts");
+
+  // Colon-separated department
+  const rawColon = "College of Engineering, Technology, Architecture, and Fine Arts: CETAFA";
+  assert.equal(formatDepartment(rawColon, "short"), "CETAFA");
+
+  // Parentheses-formatted department
+  const rawParen = "College of Engineering, Technology, Architecture, and Fine Arts (CETAFA)";
+  assert.equal(formatDepartment(rawParen, "short"), "CETAFA");
+
+  // Full name only matching known official departments
+  const rawFull = "College of Engineering, Technology, Architecture, and Fine Arts";
+  assert.equal(formatDepartment(rawFull, "short"), "CETAFA");
+
+  // Plain program code remains unchanged
+  assert.equal(formatDepartment("BSCS", "short"), "BSCS");
+  assert.equal(formatDepartment("BSIT", "short"), "BSIT");
+});
+
+

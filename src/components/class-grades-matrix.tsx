@@ -15,6 +15,7 @@ import {
   calculateStudentStanding,
   validateScoreInput,
 } from "@/lib/grades/gradebook-engine";
+import { formatDepartment } from "@/lib/auth/auth-engine";
 import { detectCrossModuleDiscrepancies } from "@/lib/sync/cross-module-sync";
 import { CreateGradeItemModal } from "./create-grade-item-modal";
 import { RapidGradingOverlay } from "./rapid-grading-overlay";
@@ -537,7 +538,12 @@ export function ClassGradesMatrix({
 
                     {/* Program */}
                     <td className="py-3 px-3 text-zinc-500 font-medium">
-                      {student.program}
+                      <span
+                        className="px-2 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-[11px] whitespace-nowrap"
+                        title={formatDepartment(student.program, "full") || student.program}
+                      >
+                        {formatDepartment(student.program, "short") || student.program}
+                      </span>
                     </td>
 
                     {/* Quizzes Cells */}

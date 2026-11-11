@@ -17,6 +17,7 @@ import {
   calculateEffectiveAbsencesWithSessions,
   isSessionExemptFromFDA,
 } from "@/lib/attendance/session-engine";
+import { formatDepartment } from "@/lib/auth/auth-engine";
 import { detectCrossModuleDiscrepancies } from "@/lib/sync/cross-module-sync";
 import { RapidRollCallOverlay } from "./rapid-roll-call-overlay";
 import { ExcuseSlipResolutionModal } from "./excuse-slip-resolution-modal";
@@ -886,7 +887,10 @@ export function ClassAttendanceSheet({
 
                     {/* Program */}
                     <td className="py-3.5 px-3 text-zinc-600 font-medium">
-                      {student.program} · {student.academicLevel.split(" ")[0]}
+                      <span title={formatDepartment(student.program, "full") || student.program}>
+                        {formatDepartment(student.program, "short") || student.program}
+                      </span>{" "}
+                      · {student.academicLevel.split(" ")[0]}
                     </td>
 
                     {/* Dynamic Date Session Cells */}

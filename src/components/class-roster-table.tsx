@@ -9,6 +9,7 @@ import {
   parseStudentName,
   SequencedStudent,
 } from "@/lib/roster/roster-engine";
+import { formatDepartment } from "@/lib/auth/auth-engine";
 import { JoinRequestQueue } from "./join-request-queue";
 import {
   deleteRosterStudent,
@@ -472,8 +473,11 @@ export function ClassRosterTable({
 
                         {/* Col 4: Program */}
                         <td className="py-3 px-4 font-mono text-zinc-600">
-                          <span className="px-2 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-[11px]">
-                            {student.program}
+                          <span
+                            className="px-2 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-[11px] whitespace-nowrap"
+                            title={formatDepartment(student.program, "full") || student.program}
+                          >
+                            {formatDepartment(student.program, "short") || student.program}
                           </span>
                         </td>
 
@@ -589,7 +593,9 @@ export function ClassRosterTable({
                           <td className="py-1.5 px-3">
                             {s.lastName}, {s.firstName} {s.middleInitial || ""}
                           </td>
-                          <td className="py-1.5 px-3">{s.program}</td>
+                          <td className="py-1.5 px-3 whitespace-nowrap" title={formatDepartment(s.program, "full") || s.program}>
+                            {formatDepartment(s.program, "short") || s.program}
+                          </td>
                           <td className="py-1.5 px-3 text-zinc-500">{s.academicLevel}</td>
                         </tr>
                       ))}
