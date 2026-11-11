@@ -512,14 +512,70 @@ body {
   animation: buttonSheen 1.8s ease-in-out infinite;
 }
 
+/* Splash Screen Intro Animations */
+@keyframes splashIconPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.78) translateY(6px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.05) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes splashWordmarkSlide {
+  0% {
+    opacity: 0;
+    transform: translateX(-18px);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes splashAuraPulse {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(1.08);
+  }
+}
+
+.animate-splash-icon {
+  animation: splashIconPop 800ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-splash-wordmark {
+  animation: splashWordmarkSlide 800ms cubic-bezier(0.16, 1, 0.3, 1) 160ms backwards;
+}
+
+.animate-splash-aura {
+  animation: splashAuraPulse 2.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-auth-float-1,
   .animate-auth-float-2,
   .animate-auth-float-3,
   .animate-bar-breathe,
   .animate-field-shake,
-  .animate-button-sheen {
+  .animate-button-sheen,
+  .animate-splash-icon,
+  .animate-splash-wordmark,
+  .animate-splash-aura {
     animation: none !important;
     transform: none !important;
+    filter: none !important;
   }
 }
