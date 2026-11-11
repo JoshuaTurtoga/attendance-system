@@ -24,6 +24,8 @@ import {
   countUsersInDepartment,
   isUserInDepartment,
   type SystemPolicyConfig,
+  DEFAULT_SYSTEM_POLICY,
+  parseMiniTermCycles,
 } from "@/lib/admin/admin-portal-engine";
 import { parseDepartment } from "@/lib/auth/auth-engine";
 import { AdminProvisionModal } from "./admin-provision-modal";
@@ -71,14 +73,7 @@ interface AdminClassOverview {
   term: string;
 }
 
-const EMPTY_POLICY: SystemPolicyConfig = {
-  activeTerm: "No term configured",
-  academicTerms: ["No term configured"],
-  miniTerm: undefined,
-  lateToAbsentRatio: 0,
-  maxAbsenceThreshold: 0,
-  departments: [],
-};
+const EMPTY_POLICY: SystemPolicyConfig = DEFAULT_SYSTEM_POLICY;
 
 /** Projects a stored class + its instructor + headcount into the admin table row. */
 function toClassOverview(
@@ -962,62 +957,172 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
           </div>
 
           <div
-            className="stagger-block grid grid-cols-1 md:grid-cols-2 gap-6"
+            className="stagger-block grid grid-cols-1 lg:grid-cols-3 gap-6"
             style={{ "--i": 3 } as React.CSSProperties}
           >
-            {/* Term & Calendar Card */}
-            <div className="p-6 rounded-3xl bg-white border border-zinc-200/80 shadow-xs space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-rose-50 text-[#7C1D26] flex items-center justify-center">
-                  <Calendar className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-zinc-950 text-sm">Active Academic Term</h4>
-                  <p className="text-[11px] text-zinc-400">Current calendar cycle</p>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80 space-y-2">
+            {/* 1. Term & Calendar Card */}
+            <div className="p-6 rounded-3xl bg-white border border-zinc-200/80 shadow-xs space-y-4 flex flex-col justify-between">
+              <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-zinc-500">Term Title:</span>
-                  <span className="font-bold text-zinc-900 text-xs">
-                    {systemConfig.activeTerm}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-rose-50 text-[#7C1D26] flex items-center justify-center">
+                      <Calendar className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-zinc-950 text-sm">Academic Terms</h4>
+                      <p className="text-[11px] text-zinc-400">Institutional calendar cycle</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setIsTermConfigModalOpen(true)}
+                    className="p-1.5 rounded-lg text-zinc-400 hover:text-[#7C1D26] hover:bg-zinc-100 transition cursor-pointer"
+                    title="Configure Terms"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
                 </div>
-                {systemConfig.miniTerm && (
-                  <div className="flex items-center justify-between pt-2 border-t border-zinc-200/60">
-                    <span className="text-xs text-zinc-500">Grading Cycles:</span>
-                    <span className="font-semibold text-zinc-700 text-xs">
-                      {systemConfig.miniTerm}
+
+                <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-zinc-500 font-medium">Active Academic Term:</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
+                      <Check className="w-3 h-3" />
+                      Active
                     </span>
                   </div>
-                )}
+                  <p className="font-bold text-zinc-950 text-sm">{systemConfig.activeTerm}</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="text-[11px] text-zinc-400 font-semibold uppercase tracking-wider block">
+                    Configured Terms ({systemConfig.academicTerms?.length || 1}):
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(systemConfig.academicTerms && systemConfig.academicTerms.length > 0
+                      ? systemConfig.academicTerms
+                      : [systemConfig.activeTerm]
+                    ).map((t) => {
+                      const isActive =
+                        t.trim().toLowerCase() === systemConfig.activeTerm.trim().toLowerCase();
+                      return (
+                        <span
+                          key={t}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold border transition ${
+                            isActive
+                              ? "bg-[#7C1D26]/10 text-[#7C1D26] border-[#7C1D26]/30 font-bold"
+                              : "bg-zinc-50 text-zinc-700 border-zinc-200"
+                          }`}
+                        >
+                          {isActive && <Check className="w-3 h-3 text-[#7C1D26]" />}
+                          {t}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Attendance & FDA Policy Card */}
-            <div className="p-6 rounded-3xl bg-white border border-zinc-200/80 shadow-xs space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center">
-                  <Clock className="w-5 h-5" />
+            {/* 2. Term Sub-Cycles (Mini-terms) Card */}
+            <div className="p-6 rounded-3xl bg-white border border-zinc-200/80 shadow-xs space-y-4 flex flex-col justify-between">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-700 flex items-center justify-center">
+                      <BookOpen className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-zinc-950 text-sm">Term Sub-Cycles</h4>
+                      <p className="text-[11px] text-zinc-400">Grading periods &amp; intervals</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setIsTermConfigModalOpen(true)}
+                    className="p-1.5 rounded-lg text-zinc-400 hover:text-sky-700 hover:bg-zinc-100 transition cursor-pointer"
+                    title="Configure Sub-Cycles"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
                 </div>
-                <div>
-                  <h4 className="font-bold text-zinc-950 text-sm">Attendance & FDA Rules</h4>
-                  <p className="text-[11px] text-zinc-400">University standard cut-limits</p>
+
+                <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80 space-y-1.5">
+                  <span className="text-xs text-zinc-500 font-medium">Active Sub-Cycles:</span>
+                  <p className="font-bold text-zinc-950 text-sm">
+                    {systemConfig.miniTerm || "Prelim, Midterm, Semi-Final, Final"}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="text-[11px] text-zinc-400 font-semibold uppercase tracking-wider block">
+                    Grading Period Sequence:
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {parseMiniTermCycles(
+                      systemConfig.miniTerm || "Prelim, Midterm, Semi-Final, Final"
+                    ).map((cycle, i) => (
+                      <span
+                        key={cycle + i}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200"
+                      >
+                        <span className="text-sky-400 font-normal">{i + 1}.</span>
+                        {cycle}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-zinc-400 pt-1 leading-relaxed">
+                    Faculty gradebooks and Rapid Grading utilize these periods for assessment classification.
+                  </p>
                 </div>
               </div>
+            </div>
 
-              <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80 space-y-2">
+            {/* 3. Attendance & FDA Policy Card */}
+            <div className="p-6 rounded-3xl bg-white border border-zinc-200/80 shadow-xs space-y-4 flex flex-col justify-between">
+              <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-zinc-500">Late-to-Absent Ratio:</span>
-                  <span className="font-bold text-zinc-900 text-xs">
-                    {systemConfig.lateToAbsentRatio} Lates = 1 Absent
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                      <Clock className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-zinc-950 text-sm">Attendance &amp; FDA Rules</h4>
+                      <p className="text-[11px] text-zinc-400">University standard cut-limits</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setIsTermConfigModalOpen(true)}
+                    className="p-1.5 rounded-lg text-zinc-400 hover:text-amber-700 hover:bg-zinc-100 transition cursor-pointer"
+                    title="Configure Rules"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
                 </div>
-                <div className="flex items-center justify-between pt-2 border-t border-zinc-200/60">
-                  <span className="text-xs text-zinc-500">FDA Cut-Limit Threshold:</span>
-                  <span className="font-bold text-rose-700 text-xs">
-                    Max {systemConfig.maxAbsenceThreshold} Absences
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/80 space-y-1">
+                    <span className="text-[11px] text-zinc-500 font-medium block">Late-to-Absent:</span>
+                    <span className="font-bold text-zinc-900 text-xs block">
+                      {systemConfig.lateToAbsentRatio} Lates = 1 Absent
+                    </span>
+                    <span className="text-[10px] text-zinc-400 block leading-tight">
+                      Standard cut-limit ratio
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200/80 space-y-1">
+                    <span className="text-[11px] text-zinc-500 font-medium block">FDA Threshold:</span>
+                    <span className="font-bold text-rose-700 text-xs block">
+                      Max {systemConfig.maxAbsenceThreshold} Absences
+                    </span>
+                    <span className="text-[10px] text-zinc-400 block leading-tight">
+                      Failure Due to Absences
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/70 text-[11px] text-amber-900 flex items-start gap-2">
+                  <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Excuse Policy:</strong> Official medical and approved excuses do not count toward FDA cut-limits.
                   </span>
                 </div>
               </div>
@@ -1127,13 +1232,15 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
         onInstructorProvisioned={handleInstructorProvisioned}
       />
 
-      <AdminTermConfigModal
-        isOpen={isTermConfigModalOpen}
-        onClose={() => setIsTermConfigModalOpen(false)}
-        initialConfig={systemConfig}
-        onSaveConfig={handleSaveConfig}
-        existingUsers={users}
-      />
+      {isTermConfigModalOpen && (
+        <AdminTermConfigModal
+          isOpen={isTermConfigModalOpen}
+          onClose={() => setIsTermConfigModalOpen(false)}
+          initialConfig={systemConfig}
+          onSaveConfig={handleSaveConfig}
+          existingUsers={users}
+        />
+      )}
 
       <AdminDepartmentModal
         isOpen={isDeptModalOpen}

@@ -1,5 +1,5 @@
 import type { Role, UserProfile } from "../../types/index.ts";
-import { parseDepartment } from "../auth/auth-engine.ts";
+import { parseDepartment, DEPARTMENTS } from "../auth/auth-engine.ts";
 
 export interface ProvisionInstructorParams {
   firstName: string;
@@ -18,7 +18,7 @@ export interface ProvisionInstructorResult {
 
 export interface SystemPolicyConfig {
   activeTerm: string;
-  academicTerms: string[];
+  academicTerms?: string[];
   miniTerm?: string;
   lateToAbsentRatio: number;
   maxAbsenceThreshold: number;
@@ -28,6 +28,31 @@ export interface SystemPolicyConfig {
 export interface PolicyValidationResult {
   valid: boolean;
   error?: string;
+}
+
+export const DEFAULT_SYSTEM_POLICY: SystemPolicyConfig = {
+  activeTerm: "1st Semester 2026-2027",
+  academicTerms: [
+    "1st Semester 2026-2027",
+    "2nd Semester 2026-2027",
+    "Summer Term 2026-2027",
+  ],
+  miniTerm: "Prelim, Midterm, Semi-Final, Final",
+  lateToAbsentRatio: 3,
+  maxAbsenceThreshold: 4,
+  departments: [...DEPARTMENTS],
+};
+
+/**
+ * Parses a mini-term/sub-cycle string (e.g. "Prelim, Midterm, Semi-Final, Final" or
+ * "Prelim - Midterm - Finals") into clean individual cycle labels.
+ */
+export function parseMiniTermCycles(miniTerm?: string | null): string[] {
+  if (!miniTerm || !miniTerm.trim()) return [];
+  return miniTerm
+    .split(/\s*[,/•|]\s*|\s+[-–—]\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 /**
@@ -202,6 +227,18 @@ export function validateSystemPolicyConfig(
 
   if (!config.departments || config.departments.length === 0) {
     return { valid: false, error: "At least one active university department is required." };
+  }
+
+  if (config.academicTerms && config.academicTerms.length > 0) {
+    const hasActive = config.academicTerms.some(
+      (t) => t.trim().toLowerCase() === config.activeTerm.trim().toLowerCase()
+    );
+    if (!hasActive) {
+      return {
+        valid: false,
+        error: "The active term must be included within the configured academic terms.",
+      };
+    }
   }
 
   return { valid: true };

@@ -12,6 +12,8 @@ import {
   addAcademicTerm,
   removeAcademicTerm,
   setActiveAcademicTerm,
+  DEFAULT_SYSTEM_POLICY,
+  parseMiniTermCycles,
 } from "@/lib/admin/admin-portal-engine";
 import {
   Settings,
@@ -41,22 +43,75 @@ interface AdminTermConfigModalProps {
   existingUsers?: UserProfile[];
 }
 
-export function AdminTermConfigModal({
-  isOpen,
+const SUB_CYCLE_PRESETS = [
+  { label: "4 Cycles", value: "Prelim, Midterm, Semi-Final, Final" },
+  { label: "3 Cycles", value: "Prelim, Midterm, Final" },
+  { label: "2 Cycles", value: "Midterm, Final" },
+];
+
+function AdminTermConfigModalInner({
   onClose,
   initialConfig,
   onSaveConfig,
   existingUsers = [],
-}: AdminTermConfigModalProps) {
-  const [activeTerm, setActiveTerm] = useState(initialConfig.activeTerm);
+}: Omit<AdminTermConfigModalProps, "isOpen">) {
+  const resolvedActive =
+    initialConfig.activeTerm && initialConfig.activeTerm !== "No term configured"
+      ? initialConfig.activeTerm
+      : DEFAULT_SYSTEM_POLICY.activeTerm;
+
+  const [activeTerm, setActiveTerm] = useState(resolvedActive);
   const [academicTerms, setAcademicTerms] = useState<string[]>(() => {
-    if (initialConfig.academicTerms && initialConfig.academicTerms.length > 0) {
+    if (
+      initialConfig.academicTerms &&
+      initialConfig.academicTerms.length > 0 &&
+      initialConfig.academicTerms[0] !== "No term configured"
+    ) {
       return initialConfig.academicTerms;
     }
-    return initialConfig.activeTerm ? [initialConfig.activeTerm] : ["1st Semester 2026-2027"];
+    return DEFAULT_SYSTEM_POLICY.academicTerms || [resolvedActive];
   });
+
   const [newTermInput, setNewTermInput] = useState("");
   const [confirmTermChange, setConfirmTermChange] = useState<string | null>(null);
+  const [confirmDeleteTerm, setConfirmDeleteTerm] = useState<string | null>(null);
+
+  const [miniTerm, setMiniTerm] = useState(
+    initialConfig.miniTerm?.trim() || DEFAULT_SYSTEM_POLICY.miniTerm || ""
+  );
+  const [confirmMiniTermChange, setConfirmMiniTermChange] = useState<string | null>(null);
+
+  const [lateToAbsentRatio, setLateToAbsentRatio] = useState(
+    initialConfig.lateToAbsentRatio && initialConfig.lateToAbsentRatio > 0
+      ? initialConfig.lateToAbsentRatio
+      : DEFAULT_SYSTEM_POLICY.lateToAbsentRatio
+  );
+  const [maxAbsenceThreshold, setMaxAbsenceThreshold] = useState(
+    initialConfig.maxAbsenceThreshold && initialConfig.maxAbsenceThreshold > 0
+      ? initialConfig.maxAbsenceThreshold
+      : DEFAULT_SYSTEM_POLICY.maxAbsenceThreshold
+  );
+
+  const [departments, setDepartments] = useState<string[]>(() => {
+    if (initialConfig.departments && initialConfig.departments.length > 0) {
+      return [...initialConfig.departments];
+    }
+    return [...DEFAULT_SYSTEM_POLICY.departments];
+  });
+
+  const [newDeptName, setNewDeptName] = useState("");
+  const [newDeptCode, setNewDeptCode] = useState("");
+  const [editingDept, setEditingDept] = useState<string | null>(null);
+  const [editDeptName, setEditDeptName] = useState("");
+  const [editDeptCode, setEditDeptCode] = useState("");
+  const [renames, setRenames] = useState<Array<{ oldDept: string; newDept: string }>>([]);
+  const [deletions, setDeletions] = useState<string[]>([]);
+  const [confirmDeleteDept, setConfirmDeleteDept] = useState<{
+    dept: string;
+    count: number;
+  } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [saveSuccess, setSaveSuccess] = useState(false);
 
   const handleAddTerm = (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,40 +146,30 @@ export function AdminTermConfigModal({
     setConfirmTermChange(null);
   };
 
-  const handleRemoveTerm = (termToRemove: string) => {
+  const handleRequestRemoveTerm = (termToRemove: string) => {
     setErrorMsg(null);
-    const result = removeAcademicTerm(academicTerms, termToRemove, activeTerm);
+    if (termToRemove.trim().toLowerCase() === activeTerm.trim().toLowerCase()) {
+      setErrorMsg("Cannot delete the currently active term. Set another term as active first.");
+      return;
+    }
+    if (academicTerms.length <= 1) {
+      setErrorMsg("The institution must maintain at least one academic term.");
+      return;
+    }
+    setConfirmDeleteTerm(termToRemove);
+  };
+
+  const handleConfirmDeleteTerm = () => {
+    if (!confirmDeleteTerm) return;
+    const result = removeAcademicTerm(academicTerms, confirmDeleteTerm, activeTerm);
     if (!result.success) {
       setErrorMsg(result.error || "Failed to remove academic term.");
+      setConfirmDeleteTerm(null);
       return;
     }
     setAcademicTerms(result.terms);
+    setConfirmDeleteTerm(null);
   };
-  const [miniTerm, setMiniTerm] = useState(initialConfig.miniTerm || "");
-  const [lateToAbsentRatio, setLateToAbsentRatio] = useState(
-    initialConfig.lateToAbsentRatio
-  );
-  const [maxAbsenceThreshold, setMaxAbsenceThreshold] = useState(
-    initialConfig.maxAbsenceThreshold
-  );
-  const [departments, setDepartments] = useState<string[]>([
-    ...initialConfig.departments,
-  ]);
-  const [newDeptName, setNewDeptName] = useState("");
-  const [newDeptCode, setNewDeptCode] = useState("");
-  const [editingDept, setEditingDept] = useState<string | null>(null);
-  const [editDeptName, setEditDeptName] = useState("");
-  const [editDeptCode, setEditDeptCode] = useState("");
-  const [renames, setRenames] = useState<Array<{ oldDept: string; newDept: string }>>([]);
-  const [deletions, setDeletions] = useState<string[]>([]);
-  const [confirmDeleteDept, setConfirmDeleteDept] = useState<{
-    dept: string;
-    count: number;
-  } | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [saveSuccess, setSaveSuccess] = useState(false);
-
-  if (!isOpen) return null;
 
   const handleAddDepartment = (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,10 +253,7 @@ export function AdminTermConfigModal({
     }
   };
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-
+  const executeSave = () => {
     const proposedConfig: SystemPolicyConfig = {
       activeTerm: activeTerm.trim(),
       academicTerms,
@@ -229,10 +271,27 @@ export function AdminTermConfigModal({
 
     onSaveConfig(proposedConfig, renames, deletions);
     setSaveSuccess(true);
+    setConfirmMiniTermChange(null);
     setTimeout(() => {
       setSaveSuccess(false);
       onClose();
     }, 900);
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    // If the mini-term sub-cycles changed, prompt confirmation first
+    const prevMini = (initialConfig.miniTerm || DEFAULT_SYSTEM_POLICY.miniTerm || "").trim();
+    const currentMini = miniTerm.trim();
+
+    if (currentMini !== prevMini && confirmMiniTermChange !== currentMini) {
+      setConfirmMiniTermChange(currentMini);
+      return;
+    }
+
+    executeSave();
   };
 
   return (
@@ -245,10 +304,10 @@ export function AdminTermConfigModal({
             </div>
             <div>
               <h3 className="text-base font-bold text-zinc-950">
-                Institutional Policy & Term Settings
+                Institutional Policy &amp; Term Settings
               </h3>
               <p className="text-[11px] text-zinc-400">
-                Global attendance policies & academic calendar
+                Global attendance policies &amp; academic calendar
               </p>
             </div>
           </div>
@@ -274,36 +333,126 @@ export function AdminTermConfigModal({
           </div>
         )}
 
+        {/* ACTIVE TERM SWITCH CONFIRMATION BANNER */}
         {confirmTermChange && (
           <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-3 animate-in fade-in">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div className="text-xs text-amber-900 space-y-1">
-                <p className="font-bold">Switch Active Academic Term?</p>
+              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-950 space-y-1.5">
+                <p className="font-bold text-sm text-amber-900">Switch Active Academic Term?</p>
                 <p>
                   You are switching the active institutional term from{" "}
                   <strong>{activeTerm}</strong> to{" "}
                   <strong>{confirmTermChange}</strong>.
                 </p>
-                <p className="text-[11px] text-amber-800">
-                  Existing classes, enrolled students, and attendance records from previous terms remain preserved in the database. You and instructors can still access previous terms through term filters.
-                </p>
+                <div className="p-2.5 rounded-xl bg-white/80 border border-amber-200/80 text-[11px] text-amber-900 space-y-1">
+                  <p className="font-semibold">What will happen:</p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-zinc-700">
+                    <li>New classes created by faculty will automatically default to <strong>{confirmTermChange}</strong>.</li>
+                    <li>Existing classes, enrolled students, and attendance records from previous terms remain safely preserved in the database.</li>
+                    <li>You and instructors can still access and filter previous terms at any time.</li>
+                  </ul>
+                </div>
               </div>
             </div>
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setConfirmTermChange(null)}
-                className="px-3 py-1.5 text-xs font-medium rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmSetActiveTerm}
-                className="px-3 py-1.5 text-xs font-bold rounded-xl bg-amber-600 text-white hover:bg-amber-700 transition cursor-pointer"
+                className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-amber-600 text-white hover:bg-amber-700 transition cursor-pointer flex items-center gap-1.5 shadow-xs"
               >
+                <CheckCircle2 className="w-3.5 h-3.5" />
                 Confirm Switch
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* TERM DELETION CONFIRMATION BANNER */}
+        {confirmDeleteTerm && (
+          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 space-y-3 animate-in fade-in">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-rose-950 space-y-1.5">
+                <p className="font-bold text-sm text-rose-900">Confirm Academic Term Deletion</p>
+                <p>
+                  Are you sure you want to delete <strong>{confirmDeleteTerm}</strong> from the institutional calendar?
+                </p>
+                <div className="p-2.5 rounded-xl bg-white/80 border border-rose-200/80 text-[11px] text-rose-900 space-y-1">
+                  <p className="font-semibold">What will happen if deleting this term:</p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-zinc-700">
+                    <li>This term will be permanently removed from institutional term selection dropdowns.</li>
+                    <li>Faculty will no longer be able to select this term when creating new classes.</li>
+                    <li>Any existing classes, schedules, and attendance records created under this term in the past will remain preserved in the database history.</li>
+                    <li>You can re-add this term title in the future if needed.</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteTerm(null)}
+                className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteTerm}
+                className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-rose-600 text-white hover:bg-rose-700 transition cursor-pointer flex items-center gap-1.5 shadow-xs"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Yes, Delete Term
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* SUB-CYCLES CHANGE CONFIRMATION BANNER */}
+        {confirmMiniTermChange !== null && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-3 animate-in fade-in">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-950 space-y-1.5">
+                <p className="font-bold text-sm text-amber-900">Confirm Term Sub-Cycles (Mini-terms) Update</p>
+                <p>
+                  You are updating the institutional Term Sub-Cycles from{" "}
+                  <strong>&quot;{initialConfig.miniTerm || DEFAULT_SYSTEM_POLICY.miniTerm || "None"}&quot;</strong> to{" "}
+                  <strong>&quot;{confirmMiniTermChange || "None"}&quot;</strong>.
+                </p>
+                <div className="p-2.5 rounded-xl bg-white/80 border border-amber-200/80 text-[11px] text-amber-900 space-y-1">
+                  <p className="font-semibold">What will happen across the system:</p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-zinc-700">
+                    <li>The updated grading cycles will automatically reflect across the entire university portal upon saving.</li>
+                    <li>Faculty gradebooks and Rapid Grading dialogs will display these periods ({parseMiniTermCycles(confirmMiniTermChange).join(", ") || "None"}) for assessment categorization.</li>
+                    <li>Existing assessment scores and student grades are preserved safely in the database and will align under the updated sequence.</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmMiniTermChange(null)}
+                className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeSave}
+                className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-[#7C1D26] text-white hover:bg-[#5E141B] transition cursor-pointer flex items-center gap-1.5 shadow-xs"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Confirm &amp; Apply Update
               </button>
             </div>
           </div>
@@ -325,7 +474,8 @@ export function AdminTermConfigModal({
             {/* List of Academic Terms */}
             <div className="space-y-2">
               {academicTerms.map((t) => {
-                const isActive = t === activeTerm;
+                const isActive = t.trim().toLowerCase() === activeTerm.trim().toLowerCase();
+                const isOnlyOne = academicTerms.length <= 1;
                 return (
                   <div
                     key={t}
@@ -360,18 +510,18 @@ export function AdminTermConfigModal({
                       )}
                       <button
                         type="button"
-                        onClick={() => handleRemoveTerm(t)}
-                        disabled={isActive || academicTerms.length <= 1}
+                        onClick={() => handleRequestRemoveTerm(t)}
+                        disabled={isActive || isOnlyOne}
                         title={
                           isActive
-                            ? "Active term cannot be deleted. Change active term first."
-                            : academicTerms.length <= 1
+                            ? "Active term cannot be deleted. Set another term as active first."
+                            : isOnlyOne
                             ? "At least one academic term must be retained."
-                            : "Delete this term"
+                            : `Delete term "${t}"`
                         }
                         className={`p-1.5 rounded-lg transition ${
-                          isActive || academicTerms.length <= 1
-                            ? "text-zinc-300 cursor-not-allowed"
+                          isActive || isOnlyOne
+                            ? "text-zinc-300 cursor-not-allowed opacity-40"
                             : "text-zinc-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                         }`}
                       >
@@ -404,17 +554,52 @@ export function AdminTermConfigModal({
             </div>
 
             {/* Sub-cycles input */}
-            <div className="pt-2">
-              <label className="block text-xs font-bold text-zinc-700 mb-1">
-                Term Sub-Cycles (Mini-terms):
-              </label>
+            <div className="pt-2 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-zinc-700">
+                  Term Sub-Cycles (Mini-terms):
+                </label>
+                <span className="text-[11px] text-zinc-400">
+                  Grading periods &amp; assessment intervals
+                </span>
+              </div>
               <input
                 type="text"
                 value={miniTerm}
                 onChange={(e) => setMiniTerm(e.target.value)}
-                placeholder="e.g. Prelim - Midterm - Finals"
+                placeholder="e.g. Prelim, Midterm, Semi-Final, Final"
                 className="w-full px-3.5 py-2 rounded-xl border border-zinc-200 text-xs text-zinc-900 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
               />
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[10px] text-zinc-400 font-medium mr-1">Presets:</span>
+                {SUB_CYCLE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setMiniTerm(preset.value)}
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${
+                      miniTerm.trim() === preset.value
+                        ? "bg-[#7C1D26]/10 text-[#7C1D26] border-[#7C1D26]/30 font-bold"
+                        : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50"
+                    }`}
+                  >
+                    {preset.label}: {preset.value}
+                  </button>
+                ))}
+              </div>
+              {miniTerm.trim() && (
+                <div className="flex items-center gap-1.5 pt-1 flex-wrap">
+                  <span className="text-[10px] text-zinc-400 font-medium">Active Sequence:</span>
+                  {parseMiniTermCycles(miniTerm).map((cycle, i) => (
+                    <span
+                      key={cycle + i}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-100 border border-zinc-200 text-[10px] font-bold text-zinc-700"
+                    >
+                      <span className="text-zinc-400 font-normal">{i + 1}.</span> {cycle}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -422,7 +607,7 @@ export function AdminTermConfigModal({
           <div className="space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-[#7C1D26]" />
-              University Attendance Rules & FDA
+              University Attendance Rules &amp; FDA
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -632,7 +817,7 @@ export function AdminTermConfigModal({
           <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200/90 text-amber-900 text-xs flex items-start gap-2.5">
             <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
             <p className="text-[11px] leading-relaxed">
-              Updates to the FDA cut-limit or late-to-absent ratios take effect across all faculty attendance matrices instantly upon saving.
+              Updates to the FDA cut-limit, late-to-absent ratios, or term sub-cycles take effect across all faculty attendance matrices instantly upon saving.
             </p>
           </div>
 
@@ -655,5 +840,19 @@ export function AdminTermConfigModal({
         </form>
       </div>
     </div>
+  );
+}
+
+export function AdminTermConfigModal(props: AdminTermConfigModalProps) {
+  if (!props.isOpen) return null;
+  return (
+    <AdminTermConfigModalInner
+      key={
+        props.initialConfig.activeTerm +
+        (props.initialConfig.miniTerm ?? "") +
+        (props.initialConfig.departments?.length ?? 0)
+      }
+      {...props}
+    />
   );
 }

@@ -16,6 +16,8 @@ import {
   addAcademicTerm,
   removeAcademicTerm,
   setActiveAcademicTerm,
+  DEFAULT_SYSTEM_POLICY,
+  parseMiniTermCycles,
   type SystemPolicyConfig,
   type ProvisionInstructorParams,
 } from "../src/lib/admin/admin-portal-engine.ts";
@@ -403,5 +405,61 @@ test("Admin Portal: Academic terms management (add, remove, setActive)", () => {
   );
   assert.equal(removeLastRes.success, false);
 });
+
+test("Admin Portal: DEFAULT_SYSTEM_POLICY contains complete institutional baseline", () => {
+  assert.equal(DEFAULT_SYSTEM_POLICY.activeTerm, "1st Semester 2026-2027");
+  assert.ok(Array.isArray(DEFAULT_SYSTEM_POLICY.academicTerms));
+  assert.ok((DEFAULT_SYSTEM_POLICY.academicTerms?.length ?? 0) >= 3);
+  assert.equal(DEFAULT_SYSTEM_POLICY.miniTerm, "Prelim, Midterm, Semi-Final, Final");
+  assert.equal(DEFAULT_SYSTEM_POLICY.lateToAbsentRatio, 3);
+  assert.equal(DEFAULT_SYSTEM_POLICY.maxAbsenceThreshold, 4);
+  assert.equal(DEFAULT_SYSTEM_POLICY.departments.length, 11);
+  assert.ok(DEFAULT_SYSTEM_POLICY.departments.some((d) => d.includes("CETAFA")));
+  assert.ok(DEFAULT_SYSTEM_POLICY.departments.some((d) => d.includes("COL")));
+  assert.ok(DEFAULT_SYSTEM_POLICY.departments.some((d) => d.includes("GS")));
+});
+
+test("Admin Portal: parseMiniTermCycles correctly parses cycle sequences", () => {
+  assert.deepEqual(
+    parseMiniTermCycles("Prelim, Midterm, Semi-Final, Final"),
+    ["Prelim", "Midterm", "Semi-Final", "Final"]
+  );
+
+  assert.deepEqual(
+    parseMiniTermCycles("Prelim - Midterm - Finals"),
+    ["Prelim", "Midterm", "Finals"]
+  );
+
+  assert.deepEqual(
+    parseMiniTermCycles("Midterm / Final"),
+    ["Midterm", "Final"]
+  );
+
+  assert.deepEqual(parseMiniTermCycles(""), []);
+  assert.deepEqual(parseMiniTermCycles(undefined), []);
+});
+
+test("Admin Portal: validateSystemPolicyConfig ensures activeTerm is among academicTerms", () => {
+  const invalidPolicy: SystemPolicyConfig = {
+    activeTerm: "Non Existent Term",
+    academicTerms: ["1st Semester 2026-2027", "2nd Semester 2026-2027"],
+    miniTerm: "Prelim, Midterm, Final",
+    lateToAbsentRatio: 3,
+    maxAbsenceThreshold: 4,
+    departments: ["College of Law: COL"],
+  };
+
+  const validation = validateSystemPolicyConfig(invalidPolicy);
+  assert.equal(validation.valid, false);
+  assert.ok(validation.error?.includes("active term must be included"));
+
+  const validPolicy: SystemPolicyConfig = {
+    ...invalidPolicy,
+    activeTerm: "1st Semester 2026-2027",
+  };
+  const validCheck = validateSystemPolicyConfig(validPolicy);
+  assert.equal(validCheck.valid, true);
+});
+
 
 

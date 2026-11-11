@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { SystemPolicyConfig } from "@/lib/admin/admin-portal-engine";
+import {
+  type SystemPolicyConfig,
+  DEFAULT_SYSTEM_POLICY,
+} from "@/lib/admin/admin-portal-engine";
 import { parseDepartment } from "@/lib/auth/auth-engine";
 
 export interface SystemPolicyRow {
@@ -29,33 +32,39 @@ export async function fetchSystemPolicy(
       .eq("id", 1)
       .maybeSingle();
     if (fallback.error) throw fallback.error;
-    if (!fallback.data) return null;
+    if (!fallback.data) return { ...DEFAULT_SYSTEM_POLICY };
     const fb = fallback.data as SystemPolicyRow;
     return {
-      activeTerm: fb.active_term,
-      academicTerms: [fb.active_term],
-      miniTerm: fb.mini_term ?? undefined,
-      lateToAbsentRatio: fb.late_to_absent_ratio,
-      maxAbsenceThreshold: fb.max_absence_threshold,
-      departments: fb.departments,
+      activeTerm: fb.active_term || DEFAULT_SYSTEM_POLICY.activeTerm,
+      academicTerms: [fb.active_term || DEFAULT_SYSTEM_POLICY.activeTerm],
+      miniTerm: fb.mini_term?.trim() ? fb.mini_term.trim() : DEFAULT_SYSTEM_POLICY.miniTerm,
+      lateToAbsentRatio: fb.late_to_absent_ratio || DEFAULT_SYSTEM_POLICY.lateToAbsentRatio,
+      maxAbsenceThreshold: fb.max_absence_threshold || DEFAULT_SYSTEM_POLICY.maxAbsenceThreshold,
+      departments:
+        Array.isArray(fb.departments) && fb.departments.length > 0
+          ? fb.departments
+          : [...DEFAULT_SYSTEM_POLICY.departments],
     };
   }
 
-  if (!data) return null;
+  if (!data) return { ...DEFAULT_SYSTEM_POLICY };
 
   const row = data as SystemPolicyRow;
   const terms =
     Array.isArray(row.academic_terms) && row.academic_terms.length > 0
       ? row.academic_terms
-      : [row.active_term];
+      : [row.active_term || DEFAULT_SYSTEM_POLICY.activeTerm];
 
   return {
-    activeTerm: row.active_term,
+    activeTerm: row.active_term || DEFAULT_SYSTEM_POLICY.activeTerm,
     academicTerms: terms,
-    miniTerm: row.mini_term ?? undefined,
-    lateToAbsentRatio: row.late_to_absent_ratio,
-    maxAbsenceThreshold: row.max_absence_threshold,
-    departments: row.departments,
+    miniTerm: row.mini_term?.trim() ? row.mini_term.trim() : DEFAULT_SYSTEM_POLICY.miniTerm,
+    lateToAbsentRatio: row.late_to_absent_ratio || DEFAULT_SYSTEM_POLICY.lateToAbsentRatio,
+    maxAbsenceThreshold: row.max_absence_threshold || DEFAULT_SYSTEM_POLICY.maxAbsenceThreshold,
+    departments:
+      Array.isArray(row.departments) && row.departments.length > 0
+        ? row.departments
+        : [...DEFAULT_SYSTEM_POLICY.departments],
   };
 }
 
