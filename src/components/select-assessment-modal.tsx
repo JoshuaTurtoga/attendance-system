@@ -1,7 +1,7 @@
 "use client";
 
 import { ClientPortal } from "./client-portal";
-import React, { useState } from "react";
+import React, { useEffect } from "react";
 import type { GradeCategory, GradeItem, RosterStudent, StudentGrade } from "@/types";
 import {
   Sparkles,
@@ -30,7 +30,18 @@ export function SelectAssessmentModal({
   students,
   studentGrades,
 }: SelectAssessmentModalProps) {
-  const [showCompleted, setShowCompleted] = useState(false);
+  // Keyboard Escape listener
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -59,7 +70,6 @@ export function SelectAssessmentModal({
 
   // Filter out assessments where all students from roster have recorded grades
   const pendingItems = itemsWithStats.filter((i) => !i.isCompleted);
-  const completedItems = itemsWithStats.filter((i) => i.isCompleted);
 
   // Category badge formatting
   const getCategoryBadge = (cat: GradeCategory) => {
@@ -89,8 +99,14 @@ export function SelectAssessmentModal({
 
   return (
     <ClientPortal>
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md animate-in fade-in duration-200">
-        <div className="w-full max-w-lg bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-6 max-h-[90vh] flex flex-col">
+      <div
+        className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md animate-in fade-in duration-200"
+        onClick={onClose}
+      >
+        <div
+          className="w-full max-w-lg bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-6 max-h-[90vh] flex flex-col"
+          onClick={(e) => e.stopPropagation()}
+        >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-zinc-100 pb-4 shrink-0">
             <div className="flex items-center gap-3">
@@ -110,6 +126,7 @@ export function SelectAssessmentModal({
               type="button"
               onClick={onClose}
               className="p-1.5 rounded-xl text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition cursor-pointer"
+              title="Close (Esc)"
             >
               <X className="w-5 h-5" />
             </button>
@@ -117,9 +134,9 @@ export function SelectAssessmentModal({
 
           {/* Body List */}
           <div className="space-y-4 overflow-y-auto flex-1 pr-1">
-            {/* If no pending items */}
+            {/* If all assessments are completed */}
             {pendingItems.length === 0 ? (
-              <div className="text-center py-6 px-4 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-3">
+              <div className="text-center py-6 px-4 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-4">
                 <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
                   <CheckCircle2 className="w-5 h-5" />
                 </div>
@@ -131,31 +148,22 @@ export function SelectAssessmentModal({
                     All existing assessments already have grades recorded for all {totalStudents} students on the roster.
                   </p>
                 </div>
-                <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
+                <div className="pt-2 flex items-center justify-center">
                   <button
                     type="button"
                     onClick={() => {
                       onClose();
                       onCreateNew();
                     }}
-                    className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C1D26] text-white text-xs font-bold hover:bg-[#5E141B] transition cursor-pointer"
+                    className="flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#7C1D26] text-white text-xs font-bold hover:bg-[#5E141B] transition cursor-pointer shadow-sm shadow-[#7C1D26]/20"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Create New Assessment</span>
                   </button>
-                  {completedItems.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowCompleted(!showCompleted)}
-                      className="w-full sm:w-auto px-4 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 transition cursor-pointer"
-                    >
-                      {showCompleted ? "Hide Completed" : "Review Completed"}
-                    </button>
-                  )}
                 </div>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider px-1">
                   Assessments Needing Grades ({pendingItems.length})
                 </div>
@@ -216,92 +224,26 @@ export function SelectAssessmentModal({
                     );
                   })}
                 </div>
+
+                {/* Option to create a new assessment item instead of picking an existing pending one */}
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onCreateNew();
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-2xl border border-dashed border-zinc-300 hover:border-[#7C1D26]/50 hover:bg-[#7C1D26]/[0.03] text-xs font-bold text-zinc-700 hover:text-[#7C1D26] transition cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-[#7C1D26]" />
+                    <span>Create New Assessment Column</span>
+                  </button>
+                </div>
               </div>
             )}
-
-            {/* Toggle to view already completed assessments */}
-            {completedItems.length > 0 && pendingItems.length > 0 && (
-              <div className="pt-2 border-t border-zinc-100">
-                <button
-                  type="button"
-                  onClick={() => setShowCompleted(!showCompleted)}
-                  className="flex items-center justify-between w-full py-1 text-xs font-semibold text-zinc-500 hover:text-zinc-800 transition cursor-pointer"
-                >
-                  <span>Already Completed Assessments ({completedItems.length})</span>
-                  <span className="text-[11px] underline">
-                    {showCompleted ? "Hide" : "Show"}
-                  </span>
-                </button>
-
-                {showCompleted && (
-                  <div className="space-y-2 mt-2">
-                    {completedItems.map(({ item, gradedCount }) => {
-                      const badge = getCategoryBadge(item.category);
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onSelect(item);
-                          }}
-                          className="w-full text-left p-3.5 rounded-2xl border border-zinc-200/80 bg-zinc-50/60 hover:bg-zinc-100 transition group cursor-pointer"
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2 mb-0.5">
-                                <span
-                                  className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded border ${badge.className}`}
-                                >
-                                  {badge.label}
-                                </span>
-                                <span className="text-[10px] font-mono text-zinc-400">
-                                  {item.date}
-                                </span>
-                              </div>
-                              <h4 className="text-xs font-bold text-zinc-800 truncate">
-                                {item.title}
-                              </h4>
-                            </div>
-                            <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-semibold bg-emerald-50 px-2 py-1 rounded-xl border border-emerald-200 shrink-0">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                              <span>All {gradedCount} Graded</span>
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Footer Actions */}
-          <div className="flex items-center justify-between pt-4 border-t border-zinc-100 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onCreateNew();
-              }}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 text-[#7C1D26]" />
-              <span>Add New Assessment</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 transition cursor-pointer"
-            >
-              Cancel
-            </button>
           </div>
         </div>
       </div>
     </ClientPortal>
   );
 }
-
