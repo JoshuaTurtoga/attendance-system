@@ -30,7 +30,7 @@ const righteous = Righteous({
 export const metadata: Metadata = {
   metadataBase: new URL("https://academiatrack.joshuaturtoga.dev"),
   title: {
-    default: "Koalify",
+    default: "Koalify | Digital Class Record & Attendance Management",
     template: "%s | Koalify",
   },
   description:
@@ -49,7 +49,7 @@ export const metadata: Metadata = {
     ],
   },
   openGraph: {
-    title: "Koalify",
+    title: "Koalify | Digital Class Record & Attendance Management",
     description:
       "Multi-role university academic records, attendance roll-call, and grading system.",
     url: "https://academiatrack.joshuaturtoga.dev",
@@ -59,7 +59,7 @@ export const metadata: Metadata = {
         url: "/koalify-images/banner.png",
         width: 1254,
         height: 1254,
-        alt: "Koalify",
+        alt: "Koalify | Digital Class Record & Attendance Management",
       },
     ],
     locale: "en_US",
@@ -67,7 +67,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Koalify",
+    title: "Koalify | Digital Class Record & Attendance Management",
     description:
       "Multi-role university academic records, attendance roll-call, and grading system.",
     images: ["/koalify-images/banner.png"],
