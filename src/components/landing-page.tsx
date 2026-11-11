@@ -267,7 +267,7 @@ export function LandingPage() {
             <div className="lg:col-span-6 space-y-4">
               <BrandLogo
                 variant="dark"
-                size="md"
+                size="lg"
                 href="/"
               />
 

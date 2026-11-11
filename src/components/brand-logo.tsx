@@ -49,6 +49,7 @@ export function BrandLogo({
       wordmarkHeight: 28,
       wordmarkWidth: 86,
       wordmarkClass: "h-[28px] w-auto",
+      gapClass: "gap-2.5",
     },
     md: {
       iconDimension: 43,
@@ -56,18 +57,20 @@ export function BrandLogo({
       wordmarkHeight: 34,
       wordmarkWidth: 104,
       wordmarkClass: "h-[34px] w-auto",
+      gapClass: "gap-3",
     },
     lg: {
-      iconDimension: 48,
-      iconClass: "w-[48px] h-[48px] rounded-2xl",
-      wordmarkHeight: 38,
-      wordmarkWidth: 116,
-      wordmarkClass: "h-[38px] w-auto",
+      iconDimension: 58,
+      iconClass: "w-[58px] h-[58px] rounded-2xl",
+      wordmarkHeight: 46,
+      wordmarkWidth: 140,
+      wordmarkClass: "h-[46px] w-auto",
+      gapClass: "gap-4",
     },
   }[size];
 
   const content = (
-    <div className={`flex items-center gap-3 min-w-0 select-none ${className}`}>
+    <div className={`flex items-center ${sizeConfig.gapClass} min-w-0 select-none ${className}`}>
       {/* Koalify Icon (43x43 default) */}
       <div
         className={`${sizeConfig.iconClass} shrink-0 overflow-hidden flex items-center justify-center`}
