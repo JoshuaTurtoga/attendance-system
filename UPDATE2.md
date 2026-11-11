@@ -7,7 +7,7 @@
 10. **Supabase Full-Stack Integration & Production Deployment:**
     - Replace all mock/local state with Supabase PostgreSQL queries, Supabase Auth, Row-Level Security (strictly blocking Admins from mutating grades/attendance), Supabase Storage (student ID photos and excuse slip uploads), and Supabase Realtime (live grade/attendance notifications).
     - **Strict Domain Verification:** Student registration must be strictly limited to the official university email domain (`@universityofbohol.edu.ph`). Personal emails (e.g., Gmail, Yahoo) must be explicitly blocked with a clear UI error message during sign-up.
-    - Prepare environment variables, TypeScript build checks, and routing configuration for production deployment on https://academiatrack.joshuaturtoga.dev/.
+    - Prepare environment variables, TypeScript build checks, and routing configuration for production deployment on https://koalify.joshuaturtoga.dev/.
 
 ---
 
@@ -25,4 +25,4 @@
 5. **Test Real-Time Sync & Workflows:** 
    Using the test instructor account, verify that the "Record Grades Today" workflow functions properly and that notifications push in real-time to the student account.
 6. **Run Build Checks & Deploy:** 
-   Execute `npm run build` to ensure there are no TypeScript or ESLint errors, then trigger the production deployment to Vercel (or your hosting provider) mapped to `academiatrack.joshuaturtoga.dev`.
+   Execute `npm run build` to ensure there are no TypeScript or ESLint errors, then trigger the production deployment to Vercel (or your hosting provider) mapped to `koalify.joshuaturtoga.dev`.

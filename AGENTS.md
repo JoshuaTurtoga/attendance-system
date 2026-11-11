@@ -49,7 +49,7 @@ Next.js 15 (App Router) + TypeScript + Tailwind CSS 4 + Supabase (auth, database
 5. Commit locally only (never push automatically). Ask the user if they want to push to origin. That is "done". It is not "live".
 
 ## CI and deploy (ship skill)
-- Target: Vercel | Live: https://academiatrack.joshuaturtoga.dev/ | Server path / process: Vercel Next.js edge/serverless
+- Target: Vercel | Live: https://koalify.joshuaturtoga.dev/ | Server path / process: Vercel Next.js edge/serverless
 - Deploy command: Vercel Git integration on `main` | Rollback: Vercel instant rollback
 - CI (`.github/workflows/ci.yml`) runs a clean install, lint, test and build on Linux for every
   push to `main` and every PR.

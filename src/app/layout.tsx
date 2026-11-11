@@ -28,7 +28,7 @@ const righteous = Righteous({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://academiatrack.joshuaturtoga.dev"),
+  metadataBase: new URL("https://koalify.joshuaturtoga.dev"),
   title: {
     default: "Koalify | Digital Class Record & Attendance Management",
     template: "%s | Koalify",
@@ -52,20 +52,20 @@ export const metadata: Metadata = {
     title: "Koalify | Digital Class Record & Attendance Management",
     description:
       "Multi-role university academic records, attendance roll-call, and grading system.",
-    url: "https://academiatrack.joshuaturtoga.dev",
+    url: "https://koalify.joshuaturtoga.dev",
     siteName: "Koalify",
     images: [
       {
-        url: "https://academiatrack.joshuaturtoga.dev/banner.png",
-        secureUrl: "https://academiatrack.joshuaturtoga.dev/banner.png",
+        url: "https://koalify.joshuaturtoga.dev/banner.png",
+        secureUrl: "https://koalify.joshuaturtoga.dev/banner.png",
         width: 1200,
         height: 630,
         alt: "Koalify | Digital Class Record & Attendance Management",
         type: "image/png",
       },
       {
-        url: "https://academiatrack.joshuaturtoga.dev/koalify-images/banner.png",
-        secureUrl: "https://academiatrack.joshuaturtoga.dev/koalify-images/banner.png",
+        url: "https://koalify.joshuaturtoga.dev/koalify-images/banner.png",
+        secureUrl: "https://koalify.joshuaturtoga.dev/koalify-images/banner.png",
         width: 1254,
         height: 1254,
         alt: "Koalify | Digital Class Record & Attendance Management",
@@ -80,7 +80,7 @@ export const metadata: Metadata = {
     title: "Koalify | Digital Class Record & Attendance Management",
     description:
       "Multi-role university academic records, attendance roll-call, and grading system.",
-    images: ["https://academiatrack.joshuaturtoga.dev/banner.png"],
+    images: ["https://koalify.joshuaturtoga.dev/banner.png"],
   },
 };
 
