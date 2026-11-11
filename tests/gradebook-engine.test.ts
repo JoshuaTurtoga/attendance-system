@@ -105,7 +105,7 @@ test("Gradebook Engine: determineEligibleStudentsForGrading detects absent stude
   assert.equal(result[1].isAbsentToday, true); // Should be flagged so grading workflow can auto-skip
 });
 
-test("Gradebook Engine: autoGenerateAttendanceFromGrades maps scored to Present and missing to Absent (Scenario B)", () => {
+test("Gradebook Engine: autoGenerateAttendanceFromGrades maps scored students to Present and omits unrecorded (Scenario B)", () => {
   const students: RosterStudent[] = [
     { id: "s1", classId: "cls_01", studentNumber: "101", lastName: "Aquino", firstName: "Sofia", program: "BSCS", academicLevel: "3rd" },
     { id: "s2", classId: "cls_01", studentNumber: "102", lastName: "Chen", firstName: "Marcus", program: "BSCS", academicLevel: "3rd" },
@@ -116,15 +116,20 @@ test("Gradebook Engine: autoGenerateAttendanceFromGrades maps scored to Present 
     { id: "g2", gradeItemId: "item_q1", studentId: "s2", score: null }, // Missing
   ];
 
+  // Default: strictly generates Present (P) only for scored students
   const records = autoGenerateAttendanceFromGrades("cls_01", "2026-10-16", students, activityGrades);
-  assert.equal(records.length, 2);
-
-  // Scored student -> Present (P)
+  assert.equal(records.length, 1);
   assert.equal(records[0].studentId, "s1");
   assert.equal(records[0].status, "P");
 
-  // Missing student -> Absent (A)
-  assert.equal(records[1].studentId, "s2");
-  assert.equal(records[1].status, "A");
-  assert.ok(records[1].note?.includes("Auto-generated"));
+  // With explicit includeUnrecordedAsAbsent option: maps missing student to Absent (A)
+  const recordsWithAbsent = autoGenerateAttendanceFromGrades("cls_01", "2026-10-16", students, activityGrades, {
+    includeUnrecordedAsAbsent: true,
+  });
+  assert.equal(recordsWithAbsent.length, 2);
+  assert.equal(recordsWithAbsent[0].studentId, "s1");
+  assert.equal(recordsWithAbsent[0].status, "P");
+  assert.equal(recordsWithAbsent[1].studentId, "s2");
+  assert.equal(recordsWithAbsent[1].status, "A");
+  assert.ok(recordsWithAbsent[1].note?.includes("Auto-generated"));
 });

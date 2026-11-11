@@ -240,4 +240,94 @@ test("Department Abbreviation Display: formats raw long department to short abbr
   assert.equal(formatDepartment("BSIT", "short"), "BSIT");
 });
 
+test("Rapid Grading: assessment selection skips completed assessments and identifies pending students", () => {
+  const students: RosterStudent[] = [
+    { id: "s1", classId: "cls_01", studentNumber: "2024-001", lastName: "Aquino", firstName: "Sofia", program: "BSCS", academicLevel: "3rd Year" },
+    { id: "s2", classId: "cls_01", studentNumber: "2024-002", lastName: "Chen", firstName: "Marcus", program: "BSCS", academicLevel: "3rd Year" },
+    { id: "s3", classId: "cls_01", studentNumber: "2024-003", lastName: "Dela Cruz", firstName: "Juan", program: "BSCS", academicLevel: "3rd Year" },
+  ];
+
+  const items = [
+    { id: "item_completed", classId: "cls_01", category: "quiz" as const, title: "Quiz 1", maxScore: 20, weightPercentage: 25, date: "2026-10-10" },
+    { id: "item_partial", classId: "cls_01", category: "performance_task" as const, title: "PT 1", maxScore: 50, weightPercentage: 45, date: "2026-10-15" },
+    { id: "item_new", classId: "cls_01", category: "exam" as const, title: "Midterm Exam", maxScore: 100, weightPercentage: 30, date: "2026-10-20" },
+  ];
+
+  const grades: StudentGrade[] = [
+    // Quiz 1 has all 3 students graded
+    { id: "g1", gradeItemId: "item_completed", studentId: "s1", score: 18 },
+    { id: "g2", gradeItemId: "item_completed", studentId: "s2", score: 20 },
+    { id: "g3", gradeItemId: "item_completed", studentId: "s3", score: 0 },
+    // PT 1 has 1 student graded, 2 pending
+    { id: "g4", gradeItemId: "item_partial", studentId: "s1", score: 45 },
+    { id: "g5", gradeItemId: "item_partial", studentId: "s2", score: null },
+    // Midterm Exam has 0 students graded
+  ];
+
+  // Helper calculating completed vs pending items (same logic as SelectAssessmentModal)
+  const isAssessmentCompleted = (itemId: string) => {
+    const gradedCount = students.filter((s) => {
+      const g = grades.find((gr) => gr.gradeItemId === itemId && gr.studentId === s.id);
+      return g?.score !== null && g?.score !== undefined;
+    }).length;
+    return gradedCount >= students.length;
+  };
+
+  assert.equal(isAssessmentCompleted("item_completed"), true); // Skipped from active options
+  assert.equal(isAssessmentCompleted("item_partial"), false); // Kept (2 pending)
+  assert.equal(isAssessmentCompleted("item_new"), false); // Kept (3 pending)
+
+  const pendingItems = items.filter((it) => !isAssessmentCompleted(it.id));
+  assert.equal(pendingItems.length, 2);
+  assert.equal(pendingItems[0].id, "item_partial");
+  assert.equal(pendingItems[1].id, "item_new");
+
+  // In Rapid Grading for item_partial, verify s1 (already graded) is skipped
+  const isStudentGradedForPartial = (studentId: string) => {
+    const g = grades.find((gr) => gr.gradeItemId === "item_partial" && gr.studentId === studentId);
+    return g?.score !== null && g?.score !== undefined;
+  };
+  const pendingStudentsForPartial = students.filter((s) => !isStudentGradedForPartial(s.id));
+  assert.equal(pendingStudentsForPartial.length, 2);
+  assert.equal(pendingStudentsForPartial.some((s) => s.id === "s1"), false);
+  assert.equal(pendingStudentsForPartial.some((s) => s.id === "s2"), true);
+  assert.equal(pendingStudentsForPartial.some((s) => s.id === "s3"), true);
+});
+
+test("Auto-Generate Attendance: strictly marks Present only for students with scores recorded", async () => {
+  const { autoGenerateAttendanceFromGrades } = await import("../src/lib/grades/gradebook-engine.ts");
+
+  const students: RosterStudent[] = [
+    { id: "s1", classId: "cls_01", studentNumber: "2024-001", lastName: "Aquino", firstName: "Sofia", program: "BSCS", academicLevel: "3rd Year" },
+    { id: "s2", classId: "cls_01", studentNumber: "2024-002", lastName: "Chen", firstName: "Marcus", program: "BSCS", academicLevel: "3rd Year" },
+    { id: "s3", classId: "cls_01", studentNumber: "2024-003", lastName: "Dela Cruz", firstName: "Juan", program: "BSCS", academicLevel: "3rd Year" },
+  ];
+
+  const grades: StudentGrade[] = [
+    { id: "g1", gradeItemId: "item_1", studentId: "s1", score: 18 }, // Scored -> Present
+    { id: "g2", gradeItemId: "item_1", studentId: "s2", score: 0 },  // Scored (0) -> Present (participated)
+    { id: "g3", gradeItemId: "item_1", studentId: "s3", score: null }, // Blank/Unrecorded -> NOT Present, omitted
+  ];
+
+  const records = autoGenerateAttendanceFromGrades("cls_01", "2026-10-25", students, grades);
+
+  // Exactly 2 records generated (s1 and s2)
+  assert.equal(records.length, 2);
+
+  const s1Rec = records.find((r) => r.studentId === "s1");
+  const s2Rec = records.find((r) => r.studentId === "s2");
+  const s3Rec = records.find((r) => r.studentId === "s3");
+
+  assert.ok(s1Rec);
+  assert.equal(s1Rec.status, "P");
+  assert.equal(s1Rec.date, "2026-10-25");
+
+  assert.ok(s2Rec);
+  assert.equal(s2Rec.status, "P");
+
+  // s3 has no score and MUST NOT be marked present or included
+  assert.equal(s3Rec, undefined);
+});
+
+
 

@@ -252,33 +252,52 @@ export function determineEligibleStudentsForGrading(
 
 /**
  * Cross-Module Helper (Scenario B):
- * If no attendance was recorded for today, auto-generates attendance from this assessment activity.
- * Students with a recorded score -> Present (P)
- * Students marked as missing -> Absent (A)
+ * Auto-generates attendance from an assessment activity.
+ * Strict Policy:
+ * - Students with a recorded score -> Present (P)
+ * - Students without recorded scores (null / unrecorded) -> Excluded from generation
+ *   by default so only scored students are marked present, preserving unrecorded state.
  */
 export function autoGenerateAttendanceFromGrades(
   classId: string,
   date: string,
   students: RosterStudent[],
-  gradesForActivity: StudentGrade[]
+  gradesForActivity: StudentGrade[],
+  options?: { includeUnrecordedAsAbsent?: boolean }
 ): AttendanceRecord[] {
-  return students.map((student) => {
+  const includeAbsent = options?.includeUnrecordedAsAbsent ?? false;
+  const records: AttendanceRecord[] = [];
+
+  for (const student of students) {
     const studentGrade = gradesForActivity.find((g) => g.studentId === student.id);
     const hasScore =
       studentGrade !== undefined &&
       studentGrade.score !== null &&
+      studentGrade.score !== undefined &&
       !isNaN(studentGrade.score);
 
-    return {
-      id: `att_${classId}_${student.id}_${date}`,
-      classId,
-      studentId: student.id,
-      date,
-      status: hasScore ? "P" : "A",
-      note: hasScore
-        ? "Auto-generated from activity score"
-        : "Auto-generated from unrecorded activity",
-      createdAt: new Date().toISOString(),
-    };
-  });
+    if (hasScore) {
+      records.push({
+        id: `att_${classId}_${student.id}_${date}`,
+        classId,
+        studentId: student.id,
+        date,
+        status: "P",
+        note: "Auto-generated from recorded assessment score",
+        createdAt: new Date().toISOString(),
+      });
+    } else if (includeAbsent) {
+      records.push({
+        id: `att_${classId}_${student.id}_${date}`,
+        classId,
+        studentId: student.id,
+        date,
+        status: "A",
+        note: "Auto-generated from unrecorded activity",
+        createdAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  return records;
 }
