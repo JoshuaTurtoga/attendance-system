@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { GraduationCap, ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
 import { LandingTerrainBackground } from "./landing-terrain-background";
 import { LandingHeroParticles } from "./landing-hero-particles";
 import { LandingCameraRail } from "./landing-camera-rail";
@@ -187,17 +188,13 @@ export function LandingPage() {
 
           <div className="w-full max-w-6xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-3">
             <div className="morph-header-logo flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[#7C1D26] text-white flex items-center justify-center shadow-sm shrink-0">
-                <GraduationCap className="w-5 h-5 stroke-[2.2]" />
-              </div>
-              <div className="min-w-0">
-                <span className="font-bold text-zinc-950 tracking-[0.06em] text-base truncate block leading-none font-righteous">
-                  AcademiaTrack
-                </span>
-                <span className="hidden sm:block text-[11px] text-zinc-500 truncate">
-                  Digital Class Record &amp; Attendance
-                </span>
-              </div>
+              <BrandLogo
+                variant="light"
+                size="md"
+                subtext="Digital Class Record & Attendance"
+                href="/"
+                priority
+              />
             </div>
 
             <div className="morph-header-cta flex items-center gap-2">
@@ -269,22 +266,15 @@ export function LandingPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center mb-8">
             {/* Identity & Mission (6 Cols) */}
             <div className="lg:col-span-6 space-y-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-white text-[#7C1D26] flex items-center justify-center shadow-sm shrink-0">
-                  <GraduationCap className="w-6 h-6 stroke-[2.2]" />
-                </div>
-                <div>
-                  <span className="font-bold text-white tracking-[0.06em] text-xl block leading-none font-righteous">
-                    AcademiaTrack
-                  </span>
-                  <span className="text-[10px] text-white/70 tracking-widest uppercase font-semibold">
-                    Digital Class Record &amp; Attendance
-                  </span>
-                </div>
-              </div>
+              <BrandLogo
+                variant="dark"
+                size="lg"
+                subtext="DIGITAL CLASS RECORD & ATTENDANCE"
+                href="/"
+              />
 
               <p className="text-xs md:text-sm text-white/85 leading-relaxed max-w-md italic">
-                &ldquo;We engineered AcademiaTrack to eliminate manual roll-call discrepancies, automate institutional FDA compliance, and provide students and faculty complete real-time transparency over their academic records.&rdquo;
+                &ldquo;We engineered Koalify to eliminate manual roll-call discrepancies, automate institutional FDA compliance, and provide students and faculty complete real-time transparency over their academic records.&rdquo;
               </p>
             </div>
 
@@ -356,7 +346,7 @@ export function LandingPage() {
 
               {/* Right group: Copyright */}
               <div className="text-white/65 text-[clamp(8px,2vw,10px)] font-medium">
-                &copy; 2026 AcademiaTrack. All rights reserved.
+                &copy; 2026 Koalify. All rights reserved.
               </div>
             </div>
           </div>

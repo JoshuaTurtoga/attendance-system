@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
-import { GraduationCap, AlertCircle, CheckCircle2, ShieldCheck } from "lucide-react";
+import { AlertCircle, CheckCircle2, ShieldCheck } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
 
 export interface AuthShellProps {
   eyebrow?: string;
@@ -18,7 +18,7 @@ export interface AuthShellProps {
  * 46% brand panel / 54% form layout on desktop; stacks gracefully on mobile.
  */
 export function AuthShell({
-  eyebrow = "AcademiaTrack",
+  eyebrow = "Koalify",
   title,
   subtitle,
   children,
@@ -67,19 +67,13 @@ export function AuthShell({
 
           {/* Brand Panel Top: Logo & System Tag */}
           <div className="relative z-10 flex items-center justify-between">
-            <Link href="/" className="flex items-center gap-3 group">
-              <div className="w-10 h-10 rounded-2xl bg-white text-[#7C1D26] flex items-center justify-center shadow-md shadow-black/10 shrink-0 group-hover:scale-105 transition-transform duration-200">
-                <GraduationCap className="w-5 h-5 stroke-[2.4]" />
-              </div>
-              <div>
-                <span className="font-extrabold tracking-tight text-lg block leading-none text-white">
-                  AcademiaTrack
-                </span>
-                <span className="text-[10px] uppercase font-semibold tracking-wider text-white/70">
-                  DIGITAL CLASS RECORD &amp; ATTENDANCE
-                </span>
-              </div>
-            </Link>
+            <BrandLogo
+              variant="dark"
+              size="md"
+              subtext="DIGITAL CLASS RECORD & ATTENDANCE"
+              href="/"
+              priority
+            />
           </div>
 
           {/* Brand Panel Middle: Staggered Floating Cards (Zig-Zag Offset matching mockup) */}
@@ -203,7 +197,7 @@ export function AuthShell({
           {/* Brand Panel Bottom: Developer Quote & Credits */}
           <div className="relative z-10 pt-4 border-t border-white/10 space-y-2.5">
             <p className="text-xs text-white/90 italic leading-relaxed">
-              &ldquo;We engineered AcademiaTrack to eliminate manual roll-call discrepancies, automate institutional FDA compliance, and provide students and faculty complete real-time transparency over their academic records.&rdquo;
+              &ldquo;We engineered Koalify to eliminate manual roll-call discrepancies, automate institutional FDA compliance, and provide students and faculty complete real-time transparency over their academic records.&rdquo;
             </p>
             <div className="pt-0.5 flex items-center justify-between text-xs">
               <div>
@@ -228,19 +222,15 @@ export function AuthShell({
       <main className="flex-1 flex flex-col justify-center items-center px-4 sm:px-8 py-10 lg:py-12">
         <div className={`w-full ${widthClasses}`}>
           {/* Mobile-only compact logo header (< 760px) */}
-          <Link href="/" className="lg:hidden flex items-center gap-2.5 mb-8 w-fit">
-            <div className="w-10 h-10 rounded-2xl bg-[#7C1D26] text-white flex items-center justify-center shadow-md shadow-[#7C1D26]/20 shrink-0">
-              <GraduationCap className="w-5 h-5 stroke-[2.2]" />
-            </div>
-            <div>
-              <span className="font-extrabold text-zinc-950 tracking-tight text-base block leading-none">
-                AcademiaTrack
-              </span>
-              <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-                DIGITAL CLASS RECORD &amp; ATTENDANCE
-              </span>
-            </div>
-          </Link>
+          <div className="lg:hidden mb-8">
+            <BrandLogo
+              variant="light"
+              size="md"
+              subtext="DIGITAL CLASS RECORD & ATTENDANCE"
+              href="/"
+              priority
+            />
+          </div>
 
           {/* Heading and supporting text */}
           <div className="mb-7">

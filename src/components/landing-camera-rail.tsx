@@ -840,7 +840,7 @@ export function LandingCameraRail() {
         <div className="text-center max-w-2xl mx-auto mb-10">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C1D26]/10 text-[#7C1D26] text-xs font-bold uppercase tracking-wider mb-4">
             <Sparkles className="w-3.5 h-3.5" />
-            AcademiaTrack System Tour
+            Koalify System Tour
           </span>
           <h2 className="text-3xl md:text-5xl font-bold font-righteous text-zinc-950 tracking-[0.04em]">
             Explore System Architecture

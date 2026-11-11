@@ -28,9 +28,46 @@ const righteous = Righteous({
 });
 
 export const metadata: Metadata = {
-  title: "AcademiaTrack: Digital Class Record & Attendance Management",
+  metadataBase: new URL("https://academiatrack.joshuaturtoga.dev"),
+  title: {
+    default: "Koalify: Digital Class Record & Attendance Management",
+    template: "%s | Koalify",
+  },
   description:
     "Multi-role university academic records, attendance roll-call, and grading system.",
+  icons: {
+    icon: [
+      { url: "/koalify-images/koalify-icon.png", type: "image/png" },
+    ],
+    shortcut: ["/koalify-images/koalify-icon.png"],
+    apple: [
+      { url: "/koalify-images/koalify-icon.png", type: "image/png" },
+    ],
+  },
+  openGraph: {
+    title: "Koalify: Digital Class Record & Attendance Management",
+    description:
+      "Multi-role university academic records, attendance roll-call, and grading system.",
+    url: "https://academiatrack.joshuaturtoga.dev",
+    siteName: "Koalify",
+    images: [
+      {
+        url: "/koalify-images/banner.png",
+        width: 1254,
+        height: 1254,
+        alt: "Koalify: Digital Class Record & Attendance Management",
+      },
+    ],
+    locale: "en_US",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Koalify: Digital Class Record & Attendance Management",
+    description:
+      "Multi-role university academic records, attendance roll-call, and grading system.",
+    images: ["/koalify-images/banner.png"],
+  },
 };
 
 export default function RootLayout({
