@@ -516,22 +516,22 @@ body {
 @keyframes splashIconPop {
   0% {
     opacity: 0;
-    transform: scale(0.78) translateY(6px);
+    transform: scale(0.84);
   }
   65% {
     opacity: 1;
-    transform: scale(1.05) translateY(0);
+    transform: scale(1.025);
   }
   100% {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: scale(1);
   }
 }
 
 @keyframes splashWordmarkSlide {
   0% {
     opacity: 0;
-    transform: translateX(-10px);
+    transform: translateX(-22px);
   }
   100% {
     opacity: 1;
@@ -540,11 +540,11 @@ body {
 }
 
 .animate-splash-icon {
-  animation: splashIconPop 800ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: splashIconPop 1100ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-splash-wordmark {
-  animation: splashWordmarkSlide 800ms cubic-bezier(0.16, 1, 0.3, 1) 160ms backwards;
+  animation: splashWordmarkSlide 1050ms cubic-bezier(0.22, 1, 0.36, 1) 360ms backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

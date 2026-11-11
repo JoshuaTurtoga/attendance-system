@@ -6,13 +6,13 @@ import Image from "next/image";
 export interface SplashScreenProps {
   /** Callback fired after the intro animation finishes and fades out */
   onComplete?: () => void;
-  /** Duration in ms to hold the splash screen before fading out (default: 1500) */
+  /** Duration in ms to hold the splash screen before fading out (default: 1950) */
   holdDurationMs?: number;
 }
 
 export function SplashScreen({
   onComplete,
-  holdDurationMs = 1500,
+  holdDurationMs = 1950,
 }: SplashScreenProps) {
   const [phase, setPhase] = useState<"enter" | "exit" | "hidden">("enter");
 
@@ -22,7 +22,7 @@ export function SplashScreen({
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const holdTime = prefersReducedMotion ? 400 : holdDurationMs;
-    const fadeDuration = prefersReducedMotion ? 200 : 600;
+    const fadeDuration = prefersReducedMotion ? 200 : 700;
 
     const holdTimer = setTimeout(() => {
       setPhase("exit");
