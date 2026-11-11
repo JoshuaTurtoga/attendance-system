@@ -199,3 +199,86 @@ export function friendlyAuthError(message: string): string {
   return message;
 }
 
+/**
+ * Normalizes Student IDs by stripping hyphens, spaces, and punctuation to uppercase alphanumeric.
+ * e.g. "2024-10492" -> "202410492"
+ */
+export function normalizeStudentId(id?: string | null): string {
+  if (!id) return "";
+  return id.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+}
+
+/**
+ * Account Duplication Resolution:
+ * Returns true if account A has verified official university email status
+ * and should take precedence over unverified account B.
+ */
+export function shouldPrioritizeVerifiedAccount(emailA: string, emailB: string): boolean {
+  const aIsUni = isUniversityEmail(emailA);
+  const bIsUni = isUniversityEmail(emailB);
+  if (aIsUni && !bIsUni) return true;
+  return false;
+}
+
+/**
+ * Finds an unverified duplicate student profile matching a verified profile by
+ * normalized student number or identical full name.
+ */
+export function findAccountMergeCandidate<T extends { id: string; email: string; studentNumber?: string; firstName: string; lastName: string }>(
+  targetProfile: T,
+  candidates: T[]
+): T | null {
+  const targetNormId = normalizeStudentId(targetProfile.studentNumber);
+
+  for (const candidate of candidates) {
+    if (candidate.id === targetProfile.id) continue;
+    // Candidate must be an unverified/external account
+    if (isUniversityEmail(candidate.email)) continue;
+
+    const candNormId = normalizeStudentId(candidate.studentNumber);
+    if (targetNormId && candNormId && targetNormId === candNormId) {
+      return candidate;
+    }
+
+    if (
+      targetProfile.firstName &&
+      targetProfile.lastName &&
+      candidate.firstName.toLowerCase() === targetProfile.firstName.toLowerCase() &&
+      candidate.lastName.toLowerCase() === targetProfile.lastName.toLowerCase()
+    ) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Merges data from an unverified student profile into a verified university profile,
+ * ensuring missing attributes (department, student number, avatar) are populated.
+ */
+export function mergeAccountProfiles<T extends {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  middleName?: string;
+  department?: string;
+  studentNumber?: string;
+  avatarUrl?: string;
+}>(
+  verified: T,
+  unverified: T
+): T {
+  return {
+    ...verified,
+    firstName: verified.firstName || unverified.firstName,
+    lastName: verified.lastName || unverified.lastName,
+    middleName: verified.middleName || unverified.middleName,
+    department: verified.department || unverified.department,
+    studentNumber: verified.studentNumber || unverified.studentNumber,
+    avatarUrl: verified.avatarUrl || unverified.avatarUrl,
+  };
+}
+
+

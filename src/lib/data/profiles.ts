@@ -158,3 +158,43 @@ export async function checkEmailRegistered(
   }
 }
 
+/**
+ * Merges an unverified duplicate student account into a verified university account.
+ * Reassigns all roster rows, join requests, excuse requests, and notifications to the verified account.
+ */
+export async function mergeStudentAccounts(
+  client: SupabaseClient,
+  verifiedId: string,
+  unverifiedId: string
+): Promise<void> {
+  const { error } = await client.rpc("merge_student_accounts", {
+    p_verified_id: verifiedId,
+    p_unverified_id: unverifiedId,
+  });
+  if (error) {
+    // If RPC is unavailable, fallback to manual foreign key updates
+    await client
+      .from("roster_students")
+      .update({ user_id: verifiedId })
+      .eq("user_id", unverifiedId);
+
+    await client
+      .from("join_requests")
+      .update({ requester_id: verifiedId })
+      .eq("requester_id", unverifiedId);
+
+    await client
+      .from("excuse_requests")
+      .update({ submitted_by: verifiedId })
+      .eq("submitted_by", unverifiedId);
+
+    await client
+      .from("notifications")
+      .update({ recipient_id: verifiedId })
+      .eq("recipient_id", unverifiedId);
+
+    await client.from("profiles").delete().eq("id", unverifiedId);
+  }
+}
+
+

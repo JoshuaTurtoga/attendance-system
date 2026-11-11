@@ -45,6 +45,8 @@ import {
   ChevronDown,
   X,
   Users,
+  Lock,
+  Info,
 } from "lucide-react";
 
 interface ClassAttendanceSheetProps {
@@ -251,6 +253,13 @@ export function ClassAttendanceSheet({
   // Toggle single student status on cell click
   const handleCellToggle = async (studentId: string, date: string) => {
     if (isSuspended) return;
+
+    // Feature 4: No-Class Days Protection
+    // Grayed out and locked days (holiday, suspension, faculty absence) cannot be modified,
+    // preserving existing attendance records intact.
+    const sType = sessionTypes[date] || "regular";
+    if (isSessionExemptFromFDA(sType)) return;
+
     if (!supabase || isProcessing) return;
 
     const existing = sharedRecords.find(
@@ -699,7 +708,21 @@ export function ClassAttendanceSheet({
       </div>
 
       {/* Master Grid Table View (DOCUMENTATION.md § 4.B.TAB 2) */}
-      <div className="rounded-3xl border border-zinc-200/80 bg-white overflow-hidden shadow-xs">
+      <div className="rounded-3xl border border-zinc-200/80 bg-white overflow-hidden shadow-xs space-y-2">
+        {/* Subtle Date Format & Table Status Explainer Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-5 pt-4 pb-1 text-xs text-zinc-500">
+          <span className="text-zinc-400">
+            Showing {filteredStudents.length} students · {sessionDates.length} recorded session dates
+          </span>
+          <div
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-zinc-50 border border-zinc-200/80 text-[11px] text-zinc-600 font-medium self-start sm:self-auto"
+            title="All session columns show dates in Month-Day (MM-DD) format"
+          >
+            <Info className="w-3.5 h-3.5 text-[#7C1D26] shrink-0" />
+            <span>Session column format: <strong className="font-semibold text-zinc-900">Month-Day</strong> (MM-DD)</span>
+          </div>
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -718,9 +741,12 @@ export function ClassAttendanceSheet({
                       className={`py-3 px-2 w-28 text-center font-mono cursor-pointer transition select-none hover:bg-zinc-100 ${
                         date === selectedDate ? "bg-[#7C1D26]/10 text-[#7C1D26] ring-1 ring-inset ring-[#7C1D26]/30 font-bold" : ""
                       }`}
-                      title={`Click to set ${date} as active session`}
+                      title={`Date: ${date} (Month-Day: ${date.slice(5)}) · Click to set active session`}
                     >
-                      <div>{date.slice(5)}</div>
+                      <div className="flex items-center justify-center gap-0.5">
+                        <span>{date.slice(5)}</span>
+                        <span className="text-[8px] font-mono text-zinc-400 font-normal">M-D</span>
+                      </div>
                       {sType !== "regular" && (
                         <span
                           className={`inline-block px-1.5 py-0.2 rounded text-[8px] font-sans font-black uppercase mt-0.5 ${
@@ -843,10 +869,20 @@ export function ClassAttendanceSheet({
                           )}
                         </div>
                         <div>
-                          <span className="font-bold text-zinc-900">
-                            {student.lastName}, {student.firstName}{" "}
-                            {student.middleInitial || ""}
-                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-zinc-900">
+                              {student.lastName}, {student.firstName}{" "}
+                              {student.middleInitial || ""}
+                            </span>
+                            {!student.userId && (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80"
+                                title="Unlinked: This student does not have a linked university account yet. Attendance can still be marked and tracked normally."
+                              >
+                                Unlinked
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </td>
@@ -865,7 +901,44 @@ export function ClassAttendanceSheet({
                           r.classId === academicClass.id
                       );
                       const sType = sessionTypes[date] || "regular";
-                      const isExempt = isSessionExemptFromFDA(sType);
+                      const isNoClassDay = isSessionExemptFromFDA(sType);
+
+                      // Feature 4: Gray out and lock cells for days marked as "no class"
+                      // Crucially preserves existing attendance data in state and UI
+                      if (isNoClassDay) {
+                        return (
+                          <td
+                            key={date}
+                            className={`py-3 px-2 text-center bg-zinc-100/60 ${
+                              date === selectedDate ? "ring-1 ring-inset ring-zinc-300" : ""
+                            }`}
+                          >
+                            <div className="inline-flex flex-col items-center">
+                              <button
+                                type="button"
+                                disabled={true}
+                                title={`No class on this day (${SESSION_TYPE_CONFIG[sType]?.label || "No Class"}). Cell is locked to preserve attendance records.`}
+                                className="inline-flex items-center justify-center gap-1 w-8 h-8 rounded-xl font-bold font-mono text-xs cursor-not-allowed bg-zinc-200/60 text-zinc-400 border border-zinc-300/80 opacity-75 shadow-2xs"
+                              >
+                                {rec?.status ? (
+                                  <span
+                                    className="flex items-center gap-0.5 text-zinc-500 font-semibold"
+                                    title={`Preserved attendance: ${rec.status} (${SESSION_TYPE_CONFIG[sType]?.label || "No Class"})`}
+                                  >
+                                    <Lock className="w-2.5 h-2.5 text-zinc-400 shrink-0" />
+                                    <span>{rec.status}</span>
+                                  </span>
+                                ) : (
+                                  <Lock className="w-3 h-3 text-zinc-400" />
+                                )}
+                              </button>
+                              <span className="text-[8px] font-medium text-zinc-400 mt-0.5">
+                                No Class
+                              </span>
+                            </div>
+                          </td>
+                        );
+                      }
 
                       return (
                         <td
@@ -899,9 +972,7 @@ export function ClassAttendanceSheet({
                                   : rec?.status === "E"
                                   ? `bg-blue-100 text-blue-800 border border-blue-300 ${!isSuspended ? "hover:bg-blue-200" : ""}`
                                   : rec?.status === "A"
-                                  ? isExempt
-                                    ? "bg-zinc-200 text-zinc-600 border border-zinc-300 line-through"
-                                    : `bg-rose-100 text-rose-800 border border-rose-300 ${!isSuspended ? "hover:bg-rose-200" : ""}`
+                                  ? `bg-rose-100 text-rose-800 border border-rose-300 ${!isSuspended ? "hover:bg-rose-200" : ""}`
                                   : `bg-zinc-100 text-zinc-400 border border-zinc-200 ${!isSuspended ? "hover:bg-zinc-200" : ""}`
                               }`}
                             >

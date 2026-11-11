@@ -128,6 +128,10 @@ export function ClassGradesMatrix({
       alert("Restricted Account: Suspended faculty members cannot create assessment items.");
       return;
     }
+    // Optimistically update list
+    if (!sharedGradeItems.some((it) => it.id === newItem.id)) {
+      onGradeItemsChange([...sharedGradeItems, newItem]);
+    }
     await refreshGrades();
     setSuccessToast(`Assessment "${newItem.title}" created successfully.`);
     setTimeout(() => setSuccessToast(null), 3000);
@@ -156,7 +160,8 @@ export function ClassGradesMatrix({
           studentId: g.studentId,
           score: g.score,
           feedback: g.feedback,
-        }))
+        })),
+        academicClass.id
       );
       await refreshGrades();
 
@@ -202,13 +207,17 @@ export function ClassGradesMatrix({
     if (!supabase || isProcessing) return;
     setIsProcessing(true);
     try {
-      await saveGrades(supabase, [
-        {
-          gradeItemId: gradeItem.id,
-          studentId,
-          score: validation.score,
-        },
-      ]);
+      await saveGrades(
+        supabase,
+        [
+          {
+            gradeItemId: gradeItem.id,
+            studentId,
+            score: validation.score,
+          },
+        ],
+        academicClass.id
+      );
       await refreshGrades();
       setEditingCell(null);
     } catch (err) {

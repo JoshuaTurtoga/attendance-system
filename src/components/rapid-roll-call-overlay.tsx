@@ -388,6 +388,14 @@ export function RapidRollCallOverlay({
                       <span className="font-mono text-xs font-semibold text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded">
                         {item.student.studentNumber}
                       </span>
+                      {!item.student.userId && (
+                        <span
+                          className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold"
+                          title="Account not yet linked by student. Attendance can still be marked normally."
+                        >
+                          Unlinked
+                        </span>
+                      )}
                     </div>
                     <h2 className="text-xl md:text-2xl font-black text-zinc-950 mt-1 tracking-tight">
                       {item.student.lastName}, {item.student.firstName}{" "}

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { appCache } from "@/lib/cache/data-cache";
-import type { GradeCategory, GradeItem, StudentGrade } from "@/types";
+import { appCache } from "../cache/data-cache.ts";
+import type { GradeCategory, GradeItem, StudentGrade } from "../../types/index.ts";
 
 export interface GradeItemRow {
   id: string;
@@ -86,12 +86,35 @@ export async function createGradeItem(
   classId: string,
   input: CreateGradeItemInput
 ): Promise<GradeItem> {
+  // 1. Attempt security definer RPC for authorized, transactional column creation
+  try {
+    const { data: rpcData, error: rpcError } = await client.rpc(
+      "create_assessment_column",
+      {
+        p_class_id: classId,
+        p_category: input.category,
+        p_title: input.title.trim(),
+        p_max_score: input.maxScore,
+        p_weight_percentage: input.weightPercentage,
+        p_date: input.date,
+      }
+    );
+    if (!rpcError && rpcData && Array.isArray(rpcData) && rpcData.length > 0) {
+      appCache.invalidateTag(`class-${classId}`);
+      appCache.invalidateTag("grades");
+      return mapGradeItemRow(rpcData[0] as GradeItemRow);
+    }
+  } catch {
+    // Proceed to standard insert fallback
+  }
+
+  // 2. Direct table insert fallback
   const { data, error } = await client
     .from("grade_items")
     .insert({
       class_id: classId,
       category: input.category,
-      title: input.title,
+      title: input.title.trim(),
       max_score: input.maxScore,
       weight_percentage: input.weightPercentage,
       date: input.date,
@@ -141,11 +164,53 @@ export interface GradeUpsertRow {
 /** Saves a batch of scores. A null score means ungraded/missed, never zero. */
 export async function saveGrades(
   client: SupabaseClient,
-  rows: GradeUpsertRow[]
+  rows: GradeUpsertRow[],
+  classId?: string
 ): Promise<void> {
   if (rows.length === 0) return;
+
+  // Filter out any entries with invalid temporary IDs to prevent foreign key errors
+  const validRows = rows.filter((r) => {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      r.gradeItemId
+    );
+  });
+
+  if (validRows.length === 0) {
+    if (rows.length > 0) {
+      throw new Error(
+        "Cannot save grades: Invalid assessment ID. Please ensure the assessment item has been created in the database."
+      );
+    }
+    return;
+  }
+
+  // 1. Attempt atomic bulk upsert via PostgreSQL RPC if classId is provided
+  if (classId) {
+    try {
+      const payload = validRows.map((r) => ({
+        grade_item_id: r.gradeItemId,
+        student_id: r.studentId,
+        score: r.score,
+        feedback: r.feedback ?? null,
+      }));
+      const { error: rpcError } = await client.rpc("bulk_upsert_student_grades", {
+        p_class_id: classId,
+        p_grades: payload,
+      });
+      if (!rpcError) {
+        appCache.invalidateTag(`class-${classId}`);
+        appCache.invalidateTag("grades");
+        return;
+      }
+    } catch {
+      // Proceed to direct table upsert fallback
+    }
+  }
+
+  // 2. Direct student_grades table upsert with onConflict resolution
   const { error } = await client.from("student_grades").upsert(
-    rows.map((r) => ({
+    validRows.map((r) => ({
       grade_item_id: r.gradeItemId,
       student_id: r.studentId,
       score: r.score,
@@ -156,6 +221,9 @@ export async function saveGrades(
   );
   if (error) throw error;
   appCache.invalidateTag("grades");
+  if (classId) {
+    appCache.invalidateTag(`class-${classId}`);
+  }
 }
 
 export async function deleteGradeItem(

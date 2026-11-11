@@ -1,8 +1,9 @@
 "use client";
 
 import { ClientPortal } from "./client-portal";
-
 import React, { useState } from "react";
+import { useAuth } from "@/features/auth/auth-context";
+import { createGradeItem } from "@/lib/data/grades";
 import type { GradeCategory, GradeItem } from "@/types";
 import {
   TrendingUp,
@@ -11,12 +12,13 @@ import {
   Sparkles,
   Award,
   Layers,
+  Loader2,
 } from "lucide-react";
 
 interface CreateGradeItemModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (newItem: GradeItem, startGradingNow: boolean) => void;
+  onSave: (newItem: GradeItem, startGradingNow: boolean) => void | Promise<void>;
   classId: string;
 }
 
@@ -26,6 +28,7 @@ export function CreateGradeItemModal({
   onSave,
   classId,
 }: CreateGradeItemModalProps) {
+  const { supabase } = useAuth();
   const [category, setCategory] = useState<GradeCategory>("quiz");
   const [title, setTitle] = useState("");
   const [maxScore, setMaxScore] = useState<number>(20);
@@ -33,6 +36,7 @@ export function CreateGradeItemModal({
   const [date, setDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
@@ -54,7 +58,7 @@ export function CreateGradeItemModal({
     setDate(new Date().toISOString().split("T")[0]);
   };
 
-  const handleSubmit = (startGradingNow: boolean) => {
+  const handleSubmit = async (startGradingNow: boolean) => {
     if (!title.trim()) {
       setError("Please provide an assessment activity title.");
       return;
@@ -65,18 +69,41 @@ export function CreateGradeItemModal({
       return;
     }
 
-    const newItem: GradeItem = {
-      id: `gi_${Date.now()}`,
-      classId,
-      category,
-      title: title.trim(),
-      maxScore: Number(maxScore),
-      weightPercentage: Number(weightPercentage) || 25,
-      date,
-    };
+    setIsSubmitting(true);
+    setError(null);
 
-    onSave(newItem, startGradingNow);
-    onClose();
+    try {
+      let createdItem: GradeItem;
+
+      if (supabase) {
+        createdItem = await createGradeItem(supabase, classId, {
+          category,
+          title: title.trim(),
+          maxScore: Number(maxScore),
+          weightPercentage: Number(weightPercentage) || 25,
+          date,
+        });
+      } else {
+        createdItem = {
+          id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `gi_${Date.now()}`,
+          classId,
+          category,
+          title: title.trim(),
+          maxScore: Number(maxScore),
+          weightPercentage: Number(weightPercentage) || 25,
+          date,
+        };
+      }
+
+      await onSave(createdItem, startGradingNow);
+      onClose();
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Failed to create assessment item. Please try again."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -232,26 +259,45 @@ export function CreateGradeItemModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"
+            disabled={isSubmitting}
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 transition cursor-pointer"
           >
             Cancel
           </button>
 
           <button
             type="button"
-            onClick={() => handleSubmit(false)}
-            className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-800 hover:bg-zinc-50 transition cursor-pointer"
+            onClick={() => void handleSubmit(false)}
+            disabled={isSubmitting}
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 transition cursor-pointer"
           >
-            Save Activity Only
+            {isSubmitting ? (
+              <span className="flex items-center gap-1.5">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Saving...</span>
+              </span>
+            ) : (
+              "Save Activity Only"
+            )}
           </button>
 
           <button
             type="button"
-            onClick={() => handleSubmit(true)}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer"
+            onClick={() => void handleSubmit(true)}
+            disabled={isSubmitting}
+            className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] disabled:opacity-60 text-white text-xs font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Save & Record Grades Now</span>
+            {isSubmitting ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Creating Column...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Save & Record Grades Now</span>
+              </>
+            )}
           </button>
         </div>
       </div>
