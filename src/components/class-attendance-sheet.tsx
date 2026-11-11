@@ -743,10 +743,7 @@ export function ClassAttendanceSheet({
                       }`}
                       title={`Date: ${date} (Month-Day: ${date.slice(5)}) · Click to set active session`}
                     >
-                      <div className="flex items-center justify-center gap-0.5">
-                        <span>{date.slice(5)}</span>
-                        <span className="text-[8px] font-mono text-zinc-400 font-normal">M-D</span>
-                      </div>
+                      <div className="whitespace-nowrap">{date.slice(5)}</div>
                       {sType !== "regular" && (
                         <span
                           className={`inline-block px-1.5 py-0.2 rounded text-[8px] font-sans font-black uppercase mt-0.5 ${
