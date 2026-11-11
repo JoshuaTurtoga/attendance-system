@@ -56,16 +56,10 @@ export function SplashScreen({
         background: "radial-gradient(circle at center, #8C222C 0%, #7C1D26 55%, #551218 100%)",
       }}
     >
-      {/* Soft Ambient Radial Halo behind Logo */}
-      <div
-        className="absolute w-72 h-72 md:w-96 md:h-96 rounded-full bg-white/10 blur-3xl pointer-events-none animate-splash-aura"
-        aria-hidden="true"
-      />
-
       {/* Brand Identity: Icon and Wordmark to the right in one line */}
-      <div className="relative z-10 flex items-center gap-3.5 sm:gap-4 md:gap-5 px-6">
+      <div className="relative z-10 flex items-center gap-2 sm:gap-2.5 md:gap-3 px-6">
         {/* Koalify Icon */}
-        <div className="relative w-[54px] h-[54px] sm:w-[64px] sm:h-[64px] md:w-[76px] md:h-[76px] shrink-0 rounded-2xl overflow-hidden shadow-2xl animate-splash-icon">
+        <div className="relative w-[54px] h-[54px] sm:w-[64px] sm:h-[64px] md:w-[76px] md:h-[76px] shrink-0 rounded-2xl overflow-hidden animate-splash-icon">
           <Image
             src="/koalify-images/koalify-icon.png"
             alt="Koalify Icon"

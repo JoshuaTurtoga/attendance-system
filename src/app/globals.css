@@ -531,24 +531,11 @@ body {
 @keyframes splashWordmarkSlide {
   0% {
     opacity: 0;
-    transform: translateX(-18px);
-    filter: blur(4px);
+    transform: translateX(-10px);
   }
   100% {
     opacity: 1;
     transform: translateX(0);
-    filter: blur(0);
-  }
-}
-
-@keyframes splashAuraPulse {
-  0%, 100% {
-    opacity: 0.25;
-    transform: scale(0.92);
-  }
-  50% {
-    opacity: 0.6;
-    transform: scale(1.08);
   }
 }
 
@@ -560,10 +547,6 @@ body {
   animation: splashWordmarkSlide 800ms cubic-bezier(0.16, 1, 0.3, 1) 160ms backwards;
 }
 
-.animate-splash-aura {
-  animation: splashAuraPulse 2.2s ease-in-out infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .animate-auth-float-1,
   .animate-auth-float-2,
@@ -572,10 +555,8 @@ body {
   .animate-field-shake,
   .animate-button-sheen,
   .animate-splash-icon,
-  .animate-splash-wordmark,
-  .animate-splash-aura {
+  .animate-splash-wordmark {
     animation: none !important;
     transform: none !important;
-    filter: none !important;
   }
 }
