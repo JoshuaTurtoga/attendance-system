@@ -187,11 +187,10 @@ export function LandingPage() {
           />
 
           <div className="w-full max-w-6xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-3">
-            <div className="morph-header-logo flex items-center gap-2.5 min-w-0">
+            <div className="morph-header-logo flex items-center min-w-0">
               <BrandLogo
                 variant="light"
                 size="md"
-                subtext="Digital Class Record & Attendance"
                 href="/"
                 priority
               />
@@ -268,8 +267,7 @@ export function LandingPage() {
             <div className="lg:col-span-6 space-y-4">
               <BrandLogo
                 variant="dark"
-                size="lg"
-                subtext="DIGITAL CLASS RECORD & ATTENDANCE"
+                size="md"
                 href="/"
               />
 

@@ -199,7 +199,6 @@ export function Sidebar({
             <BrandLogo
               variant="light"
               size="md"
-              subtext="Digital Class Record & Attendance"
               href="/"
             />
           </div>
@@ -335,8 +334,7 @@ export function Sidebar({
       <div className="md:hidden sticky top-0 z-40 flex items-center justify-between px-4 py-3 bg-[#F4F4F6] border-b border-zinc-200">
         <BrandLogo
           variant="light"
-          size="sm"
-          hideSubtext={true}
+          size="md"
           href="/"
         />
 

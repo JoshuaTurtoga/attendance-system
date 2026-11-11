@@ -10,7 +10,7 @@ function PortalSkeletonShell() {
     <div className="min-h-screen flex flex-col md:flex-row bg-[#EAEAEF]">
       <aside className="w-full md:w-64 bg-[#EAEAEF] p-4 flex flex-col justify-between shrink-0">
         <div className="px-2 py-3">
-          <BrandLogo variant="light" size="md" subtext="University Suite" />
+          <BrandLogo variant="light" size="md" />
         </div>
       </aside>
       <div className="flex-1 flex flex-col min-h-screen min-w-0 bg-white">

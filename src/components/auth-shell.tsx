@@ -70,7 +70,6 @@ export function AuthShell({
             <BrandLogo
               variant="dark"
               size="md"
-              subtext="DIGITAL CLASS RECORD & ATTENDANCE"
               href="/"
               priority
             />
@@ -226,7 +225,6 @@ export function AuthShell({
             <BrandLogo
               variant="light"
               size="md"
-              subtext="DIGITAL CLASS RECORD & ATTENDANCE"
               href="/"
               priority
             />

@@ -13,14 +13,14 @@ export interface BrandLogoProps {
   variant?: "light" | "dark";
   /**
    * Size presets:
-   * - "sm": compact (e.g. mobile headers, small widgets)
-   * - "md": standard (e.g. desktop sidebar, main header)
-   * - "lg": large (e.g. hero, curtain footer)
+   * - "sm": compact (38x38 icon)
+   * - "md": standard 43x43 icon (pages, sidebar, header, footer)
+   * - "lg": large 48x48 icon
    */
   size?: "sm" | "md" | "lg";
-  /** Optional subtitle/subtext displayed underneath the wordmark */
+  /** Optional subtitle/subtext (kept for interface compatibility) */
   subtext?: string;
-  /** Hide the subtext even if provided */
+  /** Hide the subtext (defaults to true) */
   hideSubtext?: boolean;
   /** Whether to wrap in a Link to a destination (e.g. "/") */
   href?: string;
@@ -33,8 +33,6 @@ export interface BrandLogoProps {
 export function BrandLogo({
   variant = "light",
   size = "md",
-  subtext,
-  hideSubtext = false,
   href,
   className = "",
   priority = false,
@@ -46,34 +44,31 @@ export function BrandLogo({
 
   const sizeConfig = {
     sm: {
-      iconDimension: 28,
-      iconClass: "w-7 h-7 rounded-lg",
-      wordmarkHeight: 18,
-      wordmarkWidth: 55,
-      wordmarkClass: "h-[18px] w-auto",
-      subtextClass: "text-[9px]",
+      iconDimension: 38,
+      iconClass: "w-[38px] h-[38px] rounded-xl",
+      wordmarkHeight: 28,
+      wordmarkWidth: 86,
+      wordmarkClass: "h-[28px] w-auto",
     },
     md: {
-      iconDimension: 36,
-      iconClass: "w-9 h-9 rounded-xl",
-      wordmarkHeight: 24,
-      wordmarkWidth: 74,
-      wordmarkClass: "h-[24px] w-auto",
-      subtextClass: "text-[10px]",
+      iconDimension: 43,
+      iconClass: "w-[43px] h-[43px] rounded-xl",
+      wordmarkHeight: 34,
+      wordmarkWidth: 104,
+      wordmarkClass: "h-[34px] w-auto",
     },
     lg: {
-      iconDimension: 44,
-      iconClass: "w-11 h-11 rounded-2xl",
-      wordmarkHeight: 32,
-      wordmarkWidth: 98,
-      wordmarkClass: "h-[30px] w-auto",
-      subtextClass: "text-[11px]",
+      iconDimension: 48,
+      iconClass: "w-[48px] h-[48px] rounded-2xl",
+      wordmarkHeight: 38,
+      wordmarkWidth: 116,
+      wordmarkClass: "h-[38px] w-auto",
     },
   }[size];
 
   const content = (
-    <div className={`flex items-center gap-2.5 min-w-0 select-none ${className}`}>
-      {/* Koalify Icon */}
+    <div className={`flex items-center gap-3 min-w-0 select-none ${className}`}>
+      {/* Koalify Icon (43x43 default) */}
       <div
         className={`${sizeConfig.iconClass} shrink-0 overflow-hidden flex items-center justify-center`}
       >
@@ -87,8 +82,8 @@ export function BrandLogo({
         />
       </div>
 
-      {/* Koalify Wordmark + Subtext */}
-      <div className="flex flex-col justify-center min-w-0">
+      {/* Koalify Wordmark aligned in one line */}
+      <div className="flex items-center min-w-0">
         <Image
           src={wordmarkSrc}
           alt="Koalify"
@@ -97,15 +92,6 @@ export function BrandLogo({
           priority={priority}
           className={`${sizeConfig.wordmarkClass} object-contain object-left`}
         />
-        {!hideSubtext && subtext && (
-          <span
-            className={`${sizeConfig.subtextClass} ${
-              isDark ? "text-white/70" : "text-zinc-500"
-            } truncate leading-tight font-medium tracking-tight mt-0.5`}
-          >
-            {subtext}
-          </span>
-        )}
       </div>
     </div>
   );
