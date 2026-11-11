@@ -56,10 +56,20 @@ export const metadata: Metadata = {
     siteName: "Koalify",
     images: [
       {
-        url: "/koalify-images/banner.png",
+        url: "https://academiatrack.joshuaturtoga.dev/banner.png",
+        secureUrl: "https://academiatrack.joshuaturtoga.dev/banner.png",
+        width: 1200,
+        height: 630,
+        alt: "Koalify | Digital Class Record & Attendance Management",
+        type: "image/png",
+      },
+      {
+        url: "https://academiatrack.joshuaturtoga.dev/koalify-images/banner.png",
+        secureUrl: "https://academiatrack.joshuaturtoga.dev/koalify-images/banner.png",
         width: 1254,
         height: 1254,
         alt: "Koalify | Digital Class Record & Attendance Management",
+        type: "image/png",
       },
     ],
     locale: "en_US",
@@ -70,7 +80,7 @@ export const metadata: Metadata = {
     title: "Koalify | Digital Class Record & Attendance Management",
     description:
       "Multi-role university academic records, attendance roll-call, and grading system.",
-    images: ["/koalify-images/banner.png"],
+    images: ["https://academiatrack.joshuaturtoga.dev/banner.png"],
   },
 };
 
