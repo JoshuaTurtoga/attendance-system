@@ -184,6 +184,17 @@ export function ClassGradesMatrix({
         academicClass.id
       );
 
+      // Optimistically update sharedStudentGrades so the grade matrix reflects changes immediately
+      const updatedKeys = new Set(
+        updatedGrades.map((g) => `${g.gradeItemId}_${g.studentId}`)
+      );
+      const remaining = sharedStudentGrades.filter(
+        (g) => !updatedKeys.has(`${g.gradeItemId}_${g.studentId}`)
+      );
+      onStudentGradesChange([...remaining, ...updatedGrades]);
+
+      const itemTitle = activeGradingItem?.title || "Assessment";
+
       // 3. Save auto-generated attendance records to Supabase exclusively for students with recorded scores
       if (autoGenAttendance && autoGenAttendance.length > 0) {
         const sessionDate = autoGenAttendance[0]?.date || resolvedDate;
@@ -219,7 +230,7 @@ export function ClassGradesMatrix({
           `Grades saved & attendance auto-generated (Present) for ${autoGenAttendance.length} students with recorded scores.`
         );
       } else {
-        setSuccessToast(`Grades committed successfully for "${activeGradingItem?.title}".`);
+        setSuccessToast(`Grades committed successfully for "${itemTitle}".`);
       }
 
       await refreshGrades();

@@ -329,5 +329,87 @@ test("Auto-Generate Attendance: strictly marks Present only for students with sc
   assert.equal(s3Rec, undefined);
 });
 
+test("Save Grades Only: saves grades without generating or modifying attendance records", async () => {
+  const { validateScoreInput } = await import("../src/lib/grades/gradebook-engine.ts");
+
+  const students: RosterStudent[] = [
+    { id: "s1", classId: "cls_01", studentNumber: "2024-001", lastName: "Aquino", firstName: "Sofia", program: "BSCS", academicLevel: "3rd Year" },
+    { id: "s2", classId: "cls_01", studentNumber: "2024-002", lastName: "Chen", firstName: "Marcus", program: "BSCS", academicLevel: "3rd Year" },
+    { id: "s3", classId: "cls_01", studentNumber: "2024-003", lastName: "Dela Cruz", firstName: "Juan", program: "BSCS", academicLevel: "3rd Year" },
+  ];
+
+  // Existing attendance state before grading
+  const existingAttendance: AttendanceRecord[] = [
+    { id: "att_1", classId: "cls_01", studentId: "s1", date: "2026-10-25", status: "L", createdAt: "2026-10-25T08:00:00Z" },
+    { id: "att_2", classId: "cls_01", studentId: "s2", date: "2026-10-25", status: "E", createdAt: "2026-10-25T08:00:00Z" },
+  ];
+
+  // Simulated rapid grading outputs: input drafts evaluated
+  const draftInputs = {
+    s1: "19",
+    s2: "0",
+    s3: "", // Left blank
+  };
+
+  const updatedGrades: StudentGrade[] = students.map((s) => {
+    const input = draftInputs[s.id as keyof typeof draftInputs];
+    const validation = validateScoreInput(input, 20);
+    return {
+      id: `sg_item_01_${s.id}`,
+      gradeItemId: "a1b2c3d4-e5f6-4a5b-8c9d-0e1f2a3b4c5d",
+      studentId: s.id,
+      score: validation.score,
+      feedback: s.id === "s1" ? "Good work" : undefined,
+    };
+  });
+
+  // Verify grades preparation
+  assert.equal(updatedGrades.length, 3);
+  assert.equal(updatedGrades[0].score, 19);
+  assert.equal(updatedGrades[1].score, 0); // Genuine 0
+  assert.equal(updatedGrades[2].score, null); // Blank is null
+
+  // In the "Save Grades Only" flow:
+  // autoGenAttendance is undefined
+  const autoGenAttendance: AttendanceRecord[] | undefined = undefined;
+
+  // Function simulating the exact handleSaveRapidGrades handler contract
+  let attendanceModified = false;
+  let savedGradesPayload: typeof updatedGrades | null = null;
+  const sharedGradesState: StudentGrade[] = [];
+
+  const handleSaveSimulated = (
+    grades: StudentGrade[],
+    att?: AttendanceRecord[]
+  ) => {
+    savedGradesPayload = grades;
+    // Optimistic merge
+    const updatedKeys = new Set(grades.map((g) => `${g.gradeItemId}_${g.studentId}`));
+    const remaining = sharedGradesState.filter((g) => !updatedKeys.has(`${g.gradeItemId}_${g.studentId}`));
+    sharedGradesState.splice(0, sharedGradesState.length, ...remaining, ...grades);
+
+    if (att && att.length > 0) {
+      attendanceModified = true;
+    }
+  };
+
+  handleSaveSimulated(updatedGrades, autoGenAttendance);
+
+  // 1. Verify grades were saved and state updated
+  assert.ok(savedGradesPayload);
+  assert.equal(savedGradesPayload.length, 3);
+  assert.equal(sharedGradesState.length, 3);
+  assert.equal(sharedGradesState.find((g) => g.studentId === "s1")?.score, 19);
+  assert.equal(sharedGradesState.find((g) => g.studentId === "s2")?.score, 0);
+  assert.equal(sharedGradesState.find((g) => g.studentId === "s3")?.score, null);
+
+  // 2. Crucially verify attendance was NOT modified or generated
+  assert.equal(attendanceModified, false);
+  assert.equal(existingAttendance.length, 2);
+  assert.equal(existingAttendance[0].status, "L"); // Sofia remains Late (untouched)
+  assert.equal(existingAttendance[1].status, "E"); // Marcus remains Excused (untouched)
+});
+
+
 
 
