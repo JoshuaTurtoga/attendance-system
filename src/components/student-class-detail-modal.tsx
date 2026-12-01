@@ -525,6 +525,36 @@ export function StudentClassDetailModal({
           </div>
         )}
 
+        {/* FDA / Drop Danger Alert Banner */}
+        {(summary.attendance.fdaStanding === "FDA_RISK" ||
+          summary.attendance.fdaStanding === "WARNING") && (
+          <div
+            className={`mx-6 mt-4 flex items-start gap-3 p-4 rounded-2xl border text-xs font-semibold shadow-xs ${
+              summary.attendance.fdaStanding === "FDA_RISK"
+                ? "bg-rose-50 border-rose-300 text-rose-900"
+                : "bg-amber-50 border-amber-300 text-amber-900"
+            }`}
+          >
+            <AlertTriangle
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                summary.attendance.fdaStanding === "FDA_RISK"
+                  ? "text-rose-600"
+                  : "text-amber-600"
+              }`}
+            />
+            <div>
+              <p className="font-bold">
+                {summary.attendance.fdaStanding === "FDA_RISK"
+                  ? "Warning: You are in danger of being dropped (FDA Exceeded)"
+                  : "Attendance Notice: You are approaching the maximum allowed absences"}
+              </p>
+              <p className="text-[11px] font-normal mt-0.5 opacity-90">
+                You currently have {summary.attendance.effectiveAbsences} effective absence(s). Please contact your instructor or file an excuse slip if eligible.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Standing Overview Cards */}
         <div className="p-6 pb-2 grid grid-cols-2 md:grid-cols-4 gap-3">
           <div className="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200/80">

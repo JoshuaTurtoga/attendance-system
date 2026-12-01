@@ -15,6 +15,9 @@ export interface RosterRow {
   academic_level: string;
   user_id: string | null;
   avatar_url: string | null;
+  is_dropped: boolean | null;
+  dropped_at: string | null;
+  drop_reason: string | null;
 }
 
 export interface JoinRequestRow {
@@ -32,7 +35,7 @@ export interface JoinRequestRow {
 }
 
 export const ROSTER_COLUMNS =
-  "id,class_id,student_number,last_name,first_name,middle_initial,program,academic_level,user_id,avatar_url";
+  "id,class_id,student_number,last_name,first_name,middle_initial,program,academic_level,user_id,avatar_url,is_dropped,dropped_at,drop_reason";
 
 export const JOIN_REQUEST_COLUMNS =
   "id,class_id,requester_id,student_number,student_name,program,academic_level,photo_id_url,status,rejection_reason,submitted_at";
@@ -49,6 +52,9 @@ export function mapRosterRow(row: RosterRow): RosterStudent {
     academicLevel: row.academic_level,
     userId: row.user_id ?? undefined,
     avatarUrl: row.avatar_url ?? undefined,
+    isDropped: row.is_dropped ?? false,
+    droppedAt: row.dropped_at ?? undefined,
+    dropReason: row.drop_reason ?? undefined,
   };
 }
 
@@ -330,4 +336,41 @@ export async function deleteRosterStudent(
   if (error) throw error;
   appCache.invalidateTag("roster");
   appCache.invalidateTag("admin");
+}
+
+/** Sets is_dropped status on a roster student. */
+export async function updateRosterStudentDropStatus(
+  client: SupabaseClient,
+  studentId: string,
+  isDropped: boolean,
+  reason?: string
+): Promise<void> {
+  const { error } = await client
+    .from("roster_students")
+    .update({
+      is_dropped: isDropped,
+      dropped_at: isDropped ? new Date().toISOString() : null,
+      drop_reason: isDropped ? (reason ?? null) : null,
+    })
+    .eq("id", studentId);
+  if (error) throw error;
+  appCache.invalidateTag("roster");
+}
+
+/** Links a Koalify account (from join_requests.requester_id) to an existing roster student. */
+export async function linkRosterStudentToAccount(
+  client: SupabaseClient,
+  studentId: string,
+  userId: string,
+  avatarUrl?: string
+): Promise<void> {
+  const { error } = await client
+    .from("roster_students")
+    .update({
+      user_id: userId,
+      avatar_url: avatarUrl ?? null,
+    })
+    .eq("id", studentId);
+  if (error) throw error;
+  appCache.invalidateTag("roster");
 }

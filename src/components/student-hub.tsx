@@ -68,7 +68,10 @@ import {
   XCircle,
   AlertTriangle,
   BookOpen,
+  Camera,
+  IdCard,
 } from "lucide-react";
+import { updateProfileAvatar, uploadProfilePhoto } from "@/lib/data/profiles";
 
 export type StudentTab = "today" | "classes" | "timetable" | "requests";
 
@@ -165,10 +168,17 @@ function getNotificationIcon(kind: string, title: string) {
       </div>
     );
   }
-  if (kind === "class_removed" || t.includes("class removed")) {
+  if (kind === "class_removed" || kind === "drop_warning" || t.includes("class removed") || t.includes("academic warning")) {
     return (
       <div className="w-7 h-7 rounded-xl bg-amber-50 text-amber-700 border border-amber-100 flex items-center justify-center shrink-0">
         <AlertTriangle className="w-3.5 h-3.5" />
+      </div>
+    );
+  }
+  if (kind === "student_dropped" || t.includes("dropped from class")) {
+    return (
+      <div className="w-7 h-7 rounded-xl bg-rose-50 text-rose-700 border border-rose-100 flex items-center justify-center shrink-0">
+        <XCircle className="w-3.5 h-3.5" />
       </div>
     );
   }
@@ -556,14 +566,49 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
     mobileProgramLabel || null,
   ].filter(Boolean) as string[];
 
+  const [avatarUrlOverride, setAvatarUrlOverride] = useState<string | null>(null);
+  const [idUploadToast, setIdUploadToast] = useState<string | null>(null);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+
+  const displayedAvatarUrl = avatarUrlOverride || currentUser?.avatarUrl;
+
+  const handlePhotoUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    bucket: "avatars" | "student-ids"
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file || !supabase || !currentUser || isUploadingPhoto) return;
+    setIsUploadingPhoto(true);
+    try {
+      const publicUrl = await uploadProfilePhoto(supabase, currentUser.id, file, bucket);
+      if (bucket === "avatars") {
+        await updateProfileAvatar(supabase, currentUser.id, publicUrl);
+        setAvatarUrlOverride(publicUrl);
+        setIdUploadToast("Profile picture updated.");
+      } else {
+        await supabase
+          .from("roster_students")
+          .update({ avatar_url: publicUrl })
+          .eq("user_id", currentUser.id);
+        setIdUploadToast("Student ID picture uploaded.");
+      }
+      setTimeout(() => setIdUploadToast(null), 3500);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to upload photo");
+    } finally {
+      setIsUploadingPhoto(false);
+      e.target.value = "";
+    }
+  };
+
   return (
     <div className="space-y-8">
       {/* Toast Notification */}
-      {joinSuccessBanner && (
+      {(joinSuccessBanner || idUploadToast) && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold shadow-xs animate-in slide-in-from-top-2">
           <div className="flex items-start sm:items-center gap-2 min-w-0">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
-            <span className="min-w-0 break-words">{joinSuccessBanner}</span>
+            <span className="min-w-0 break-words">{joinSuccessBanner || idUploadToast}</span>
           </div>
         </div>
       )}
@@ -573,20 +618,60 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
         className="stagger-block relative z-30 flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl glass-card border-l-4 border-l-[#7C1D26]"
         style={{ "--i": 0 } as React.CSSProperties}
       >
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#7C1D26]">
-            <GraduationCap className="w-4 h-4 shrink-0" />
-            <span className="min-w-0 truncate">Official University Student Portal</span>
+        <div className="flex items-center gap-4 min-w-0">
+          {/* Student Avatar */}
+          <div className="w-14 h-14 rounded-2xl bg-[#FDF2F3] border border-[#7C1D26]/20 overflow-hidden shrink-0 flex items-center justify-center font-bold text-lg text-[#7C1D26]">
+            {displayedAvatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={displayedAvatarUrl}
+                alt={studentName || "Student"}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span>{studentName ? studentName[0] : "S"}</span>
+            )}
           </div>
-          <h1 className="text-2xl md:text-3xl font-bold text-zinc-950 mt-1 tracking-tight truncate">
-            Welcome{studentName ? `, ${studentName}` : ""}
-          </h1>
-          {(desktopMetaParts.length > 0 || mobileMetaParts.length > 0) && (
-            <p className="text-xs text-zinc-500 mt-1 font-mono truncate">
-              <span className="hidden sm:inline">{desktopMetaParts.join(" • ")}</span>
-              <span className="sm:hidden">{mobileMetaParts.join(" • ")}</span>
-            </p>
-          )}
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#7C1D26]">
+              <GraduationCap className="w-4 h-4 shrink-0" />
+              <span className="min-w-0 truncate">Official University Student Portal</span>
+            </div>
+            <h1 className="text-2xl md:text-3xl font-bold text-zinc-950 mt-1 tracking-tight truncate">
+              Welcome{studentName ? `, ${studentName}` : ""}
+            </h1>
+            {(desktopMetaParts.length > 0 || mobileMetaParts.length > 0) && (
+              <p className="text-xs text-zinc-500 mt-1 font-mono truncate">
+                <span className="hidden sm:inline">{desktopMetaParts.join(" • ")}</span>
+                <span className="sm:hidden">{mobileMetaParts.join(" • ")}</span>
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-zinc-200 hover:border-[#7C1D26]/40 text-[11px] font-semibold text-zinc-700 cursor-pointer transition">
+                <Camera className="w-3 h-3 text-[#7C1D26]" />
+                <span>{isUploadingPhoto ? "Uploading..." : "Upload Profile Photo"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={isUploadingPhoto}
+                  onChange={(e) => handlePhotoUpload(e, "avatars")}
+                  className="hidden"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-zinc-200 hover:border-[#7C1D26]/40 text-[11px] font-semibold text-zinc-700 cursor-pointer transition">
+                <IdCard className="w-3 h-3 text-[#7C1D26]" />
+                <span>{isUploadingPhoto ? "Uploading..." : "Upload ID Picture"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={isUploadingPhoto}
+                  onChange={(e) => handlePhotoUpload(e, "student-ids")}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">

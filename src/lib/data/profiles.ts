@@ -197,4 +197,39 @@ export async function mergeStudentAccounts(
   }
 }
 
+/**
+ * Updates the signed-in user's avatar URL on `public.profiles`.
+ */
+export async function updateProfileAvatar(
+  client: SupabaseClient,
+  userId: string,
+  avatarUrl: string
+): Promise<void> {
+  const { error } = await client
+    .from("profiles")
+    .update({ avatar_url: avatarUrl })
+    .eq("id", userId);
+  if (error) throw error;
+}
+
+/**
+ * Uploads a profile picture ("avatars") or student ID ("student-ids") to Supabase Storage
+ * and returns the public URL.
+ */
+export async function uploadProfilePhoto(
+  client: SupabaseClient,
+  userId: string,
+  file: File,
+  bucket: "avatars" | "student-ids"
+): Promise<string> {
+  const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+  const path = `${userId}/${bucket}-${Date.now()}.${ext}`;
+  const { error: uploadError } = await client.storage
+    .from(bucket)
+    .upload(path, file, { upsert: true });
+  if (uploadError) throw uploadError;
+  const { data } = client.storage.from(bucket).getPublicUrl(path);
+  return data.publicUrl;
+}
+
 

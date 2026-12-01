@@ -2,7 +2,14 @@
 
 import React, { useState } from "react";
 import { useAuth } from "@/features/auth/auth-context";
-import type { RosterStudent, JoinRequest } from "@/types";
+import type {
+  RosterStudent,
+  JoinRequest,
+  AttendanceRecord,
+  ClassSession,
+  GradeItem,
+  StudentGrade,
+} from "@/types";
 import {
   sortRosterAlphabetically,
   parseClipboardRosterData,
@@ -10,12 +17,20 @@ import {
   SequencedStudent,
 } from "@/lib/roster/roster-engine";
 import { formatDepartment } from "@/lib/auth/auth-engine";
+import { calculateEffectiveAbsencesWithSessions } from "@/lib/attendance/session-engine";
 import { JoinRequestQueue } from "./join-request-queue";
 import {
   deleteRosterStudent,
   importRosterStudents,
+  linkRosterStudentToAccount,
   listRoster,
+  updateRosterStudentDropStatus,
 } from "@/lib/data/roster";
+import {
+  createNotification,
+  formatDroppedNotification,
+  formatDropWarningNotification,
+} from "@/lib/data/notifications";
 import { EmptyState } from "./empty-state";
 import {
   Users,
@@ -26,35 +41,66 @@ import {
   Search,
   FileSpreadsheet,
   AlertCircle,
+  AlertTriangle,
   X,
   Sparkles,
+  UserX,
+  RotateCcw,
+  Link2,
+  Bell,
+  UserCheck,
 } from "lucide-react";
 
 interface ClassRosterTableProps {
   classId: string;
+  courseCode?: string;
   sharedStudents: RosterStudent[];
   onStudentsChange: (students: RosterStudent[]) => void;
   sharedRequests: JoinRequest[];
   onRequestsChange: (requests: JoinRequest[]) => void;
+  attendanceRecords?: AttendanceRecord[];
+  sessions?: ClassSession[];
+  gradeItems?: GradeItem[];
+  studentGrades?: StudentGrade[];
   isRestricted?: boolean;
 }
 
-type RosterSubTab = "table" | "queue";
+type RosterSubTab = "table" | "queue" | "koalify";
+type RosterSortKey = "lastName" | "studentNumber" | "program" | "academicLevel";
 
 export function ClassRosterTable({
   classId,
+  courseCode = "Class",
   sharedStudents,
   onStudentsChange,
   sharedRequests,
   onRequestsChange,
+  attendanceRecords = [],
+  sessions = [],
+  gradeItems = [],
+  studentGrades = [],
   isRestricted = false,
 }: ClassRosterTableProps) {
   const { supabase, currentUser } = useAuth();
   const isSuspended = isRestricted || Boolean(currentUser?.isSuspended);
   const [activeSubTab, setActiveSubTab] = useState<RosterSubTab>("table");
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortKey, setSortKey] = useState<RosterSortKey>("lastName");
+  const [programFilter, setProgramFilter] = useState<string>("all");
+  const [levelFilter, setLevelFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "dropped" | "at_risk">("all");
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [actionToast, setActionToast] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // Drop confirmation modal state
+  const [dropModalStudent, setDropModalStudent] = useState<RosterStudent | null>(null);
+  const [dropReasonInput, setDropReasonInput] = useState("");
+
+  // Link account modal state (from Master Class List row)
+  const [linkModalStudent, setLinkModalStudent] = useState<RosterStudent | null>(null);
+  // Selected roster student per Koalify account (for linking from Koalify tab)
+  const [selectedLinkTargetByRequest, setSelectedLinkTargetByRequest] = useState<Record<string, string>>({});
 
   // Bulk paste modal state
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
@@ -70,6 +116,20 @@ export function ClassRosterTable({
   const [draftLevel, setDraftLevel] = useState("3rd Year");
 
   const pendingCount = sharedRequests.filter((r) => r.status === "pending").length;
+  const approvedAccounts = sharedRequests.filter(
+    (r) => r.status === "approved" && Boolean(r.requesterId)
+  );
+  const linkedUserIds = new Set(
+    sharedStudents.map((s) => s.userId).filter((uid): uid is string => Boolean(uid))
+  );
+  const unlinkedAccounts = approvedAccounts.filter(
+    (r) => r.requesterId && !linkedUserIds.has(r.requesterId)
+  );
+
+  const showToast = (msg: string) => {
+    setActionToast(msg);
+    setTimeout(() => setActionToast(null), 3500);
+  };
 
   const refreshRoster = async () => {
     if (!supabase) return;
@@ -81,17 +141,156 @@ export function ClassRosterTable({
     }
   };
 
-  // Alphabetically sorted roster
-  const sequencedRoster: SequencedStudent[] = sortRosterAlphabetically(sharedStudents);
+  // Compute at-risk status per student (FDA / Near FDA / Incomplete NG)
+  const sessionTypeMap = sessions.reduce((acc, s) => {
+    acc[s.date] = s.type;
+    return acc;
+  }, {} as Record<string, ClassSession["type"]>);
 
-  // Search filtered view
-  const filteredRoster = sequencedRoster.filter(
-    (s) =>
-      s.lastName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.firstName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.studentNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.program.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const atRiskReasons: Record<string, string[]> = {};
+  for (const s of sharedStudents) {
+    if (s.isDropped) continue;
+    const reasons: string[] = [];
+    const recs = attendanceRecords.filter((r) => r.studentId === s.id);
+    if (recs.length > 0) {
+      const metrics = calculateEffectiveAbsencesWithSessions(
+        recs.map((r) => ({
+          status: r.status,
+          sessionType: sessionTypeMap[r.date] || "regular",
+        })),
+        4
+      );
+      if (metrics.isFDA) reasons.push(`FDA Exceeded (${metrics.effectiveAbsences} abs)`);
+      else if (metrics.isWarning) reasons.push(`Near FDA (${metrics.effectiveAbsences} abs)`);
+    }
+    if (gradeItems.length >= 2) {
+      const scoredCount = studentGrades.filter(
+        (g) => g.studentId === s.id && g.score !== null && g.score !== undefined
+      ).length;
+      if (scoredCount === 0) {
+        reasons.push("No Grade / Incomplete (NG)");
+      }
+    }
+    if (reasons.length > 0) {
+      atRiskReasons[s.id] = reasons;
+    }
+  }
+  const atRiskStudents = sharedStudents.filter((s) => !s.isDropped && atRiskReasons[s.id]);
+
+  // Unique filter options
+  const programOptions = Array.from(new Set(sharedStudents.map((s) => s.program).filter(Boolean))).sort();
+  const levelOptions = Array.from(new Set(sharedStudents.map((s) => s.academicLevel).filter(Boolean))).sort();
+
+  // Sequenced & sorted roster
+  const sequencedRoster: SequencedStudent[] = sortRosterAlphabetically(sharedStudents);
+  const sortedRoster = [...sequencedRoster].sort((a, b) => {
+    if (sortKey === "studentNumber") return a.studentNumber.localeCompare(b.studentNumber);
+    if (sortKey === "program") return a.program.localeCompare(b.program);
+    if (sortKey === "academicLevel") return a.academicLevel.localeCompare(b.academicLevel);
+    return a.sequenceNumber - b.sequenceNumber;
+  });
+
+  // Search + filter view
+  const filteredRoster = sortedRoster.filter((s) => {
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      !q ||
+      s.lastName.toLowerCase().includes(q) ||
+      s.firstName.toLowerCase().includes(q) ||
+      s.studentNumber.toLowerCase().includes(q) ||
+      s.program.toLowerCase().includes(q);
+    if (!matchesSearch) return false;
+    if (programFilter !== "all" && s.program !== programFilter) return false;
+    if (levelFilter !== "all" && s.academicLevel !== levelFilter) return false;
+    if (statusFilter === "active" && s.isDropped) return false;
+    if (statusFilter === "dropped" && !s.isDropped) return false;
+    if (statusFilter === "at_risk" && (s.isDropped || !atRiskReasons[s.id])) return false;
+    return true;
+  });
+
+  const handleConfirmDrop = async () => {
+    if (!dropModalStudent || !supabase || isProcessing || isSuspended) return;
+    setIsProcessing(true);
+    try {
+      const reason = dropReasonInput.trim() || undefined;
+      await updateRosterStudentDropStatus(supabase, dropModalStudent.id, true, reason);
+      if (dropModalStudent.userId) {
+        const notif = formatDroppedNotification(courseCode, reason);
+        await createNotification(supabase, {
+          recipientId: dropModalStudent.userId,
+          classId,
+          kind: notif.kind,
+          title: notif.title,
+          body: notif.body,
+        });
+      }
+      await refreshRoster();
+      showToast(`${dropModalStudent.lastName}, ${dropModalStudent.firstName} marked as Dropped.`);
+      setDropModalStudent(null);
+      setDropReasonInput("");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to drop student");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleReinstateStudent = async (student: RosterStudent) => {
+    if (!supabase || isProcessing || isSuspended) return;
+    setIsProcessing(true);
+    try {
+      await updateRosterStudentDropStatus(supabase, student.id, false);
+      await refreshRoster();
+      showToast(`${student.lastName}, ${student.firstName} reinstated to active roster.`);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to reinstate student");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleSendWarning = async (student: RosterStudent, reason: string) => {
+    if (!supabase || isProcessing || isSuspended) return;
+    if (!student.userId) {
+      alert("This student does not have a linked Koalify account yet. Link their account first to send an in-app warning.");
+      return;
+    }
+    setIsProcessing(true);
+    try {
+      const notif = formatDropWarningNotification(courseCode, reason);
+      await createNotification(supabase, {
+        recipientId: student.userId,
+        classId,
+        kind: notif.kind,
+        title: notif.title,
+        body: notif.body,
+      });
+      showToast(`Warning notification sent to ${student.lastName}, ${student.firstName}.`);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to send warning");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleLinkStudentAccount = async (
+    studentId: string,
+    requesterId: string,
+    photoIdUrl?: string
+  ) => {
+    if (!supabase || isProcessing || isSuspended) return;
+    setIsProcessing(true);
+    try {
+      await linkRosterStudentToAccount(supabase, studentId, requesterId, photoIdUrl);
+      await refreshRoster();
+      setLinkModalStudent(null);
+      showToast("Koalify account linked to roster student.");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to link account");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
 
   const handleSaveAll = () => {
     setSavedSuccess(true);
@@ -183,7 +382,15 @@ export function ClassRosterTable({
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
-      {/* Sub-Tab Navigation: Roster vs Join Queue */}
+      {/* Action Toast */}
+      {actionToast && (
+        <div className="flex items-center gap-2 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold shadow-xs animate-in fade-in">
+          <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{actionToast}</span>
+        </div>
+      )}
+
+      {/* Sub-Tab Navigation: Roster vs Join Queue vs Koalify Accounts */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/80 pb-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -219,6 +426,18 @@ export function ClassRosterTable({
                 {pendingCount}
               </span>
             )}
+          </button>
+
+          <button
+            onClick={() => setActiveSubTab("koalify")}
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+              activeSubTab === "koalify"
+                ? "bg-[#7C1D26] text-white shadow-sm"
+                : "text-zinc-600 hover:bg-zinc-100"
+            }`}
+          >
+            <UserCheck className="w-4 h-4 shrink-0" />
+            <span>Koalify Accounts ({approvedAccounts.length})</span>
           </button>
         </div>
 
@@ -290,22 +509,280 @@ export function ClassRosterTable({
         />
       )}
 
+      {/* Render Koalify Accounts Joined */}
+      {activeSubTab === "koalify" && (
+        <div className="space-y-4">
+          <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-zinc-900">
+                Koalify Accounts Joined ({approvedAccounts.length})
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Raw Koalify accounts approved into this class. Link an account to a Master Class List student to grant them grade &amp; attendance viewing privileges.
+              </p>
+            </div>
+            <span className="text-[11px] font-mono font-semibold text-zinc-600 bg-white px-3 py-1 rounded-xl border border-zinc-200 whitespace-nowrap">
+              {unlinkedAccounts.length} unlinked
+            </span>
+          </div>
+
+          {approvedAccounts.length === 0 ? (
+            <EmptyState
+              icon={<UserCheck className="w-6 h-6" />}
+              title="No Koalify accounts joined yet"
+              description="Approved student join requests will appear here so you can verify or link them to roster entries."
+            />
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-zinc-200/90 bg-white shadow-sm">
+              <table className="w-full min-w-[680px] text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-zinc-50/90 border-b border-zinc-200/80 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                    <th className="py-3 px-4">Koalify Account</th>
+                    <th className="py-3 px-4">Submitted ID / Program</th>
+                    <th className="py-3 px-4">Linked Roster Student</th>
+                    <th className="py-3 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 font-medium text-zinc-700">
+                  {approvedAccounts.map((req) => {
+                    const linkedStudent = sharedStudents.find(
+                      (s) => s.userId && s.userId === req.requesterId
+                    );
+                    const unlinkedRosterStudents = sharedStudents.filter(
+                      (s) => !s.userId && !s.isDropped
+                    );
+                    const selectedTarget = selectedLinkTargetByRequest[req.id] || "";
+
+                    return (
+                      <tr key={req.id} className="hover:bg-zinc-50/70 transition-colors">
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2.5">
+                            {req.photoIdUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={req.photoIdUrl}
+                                alt={req.studentName}
+                                className="w-8 h-8 rounded-full object-cover border border-zinc-200"
+                              />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-[#7C1D26]/10 text-[#7C1D26] font-bold text-xs flex items-center justify-center">
+                                {req.studentName[0]}
+                              </div>
+                            )}
+                            <div>
+                              <p className="font-bold text-zinc-900">{req.studentName}</p>
+                              <p className="text-[11px] text-zinc-500 font-mono">
+                                ID: {req.requesterId?.slice(0, 8) || "Koalify"}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="font-mono font-bold text-[#7C1D26] block">
+                            {req.studentNumber}
+                          </span>
+                          <span className="text-[11px] text-zinc-500">
+                            {formatDepartment(req.program, "short") || req.program} · {req.academicLevel}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          {linkedStudent ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
+                              <Check className="w-3 h-3" />
+                              {linkedStudent.lastName}, {linkedStudent.firstName} ({linkedStudent.studentNumber})
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
+                              Not linked to roster
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          {!linkedStudent && !isSuspended && req.requesterId && (
+                            <div className="inline-flex items-center gap-2">
+                              <select
+                                value={selectedTarget}
+                                onChange={(e) =>
+                                  setSelectedLinkTargetByRequest((prev) => ({
+                                    ...prev,
+                                    [req.id]: e.target.value,
+                                  }))
+                                }
+                                className="px-2.5 py-1.5 rounded-xl border border-zinc-200 bg-zinc-50 text-xs max-w-[190px]"
+                              >
+                                <option value="">Select roster student...</option>
+                                {unlinkedRosterStudents.map((st) => (
+                                  <option key={st.id} value={st.id}>
+                                    {st.lastName}, {st.firstName} ({st.studentNumber})
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                disabled={!selectedTarget || isProcessing}
+                                onClick={() =>
+                                  handleLinkStudentAccount(
+                                    selectedTarget,
+                                    req.requesterId!,
+                                    req.photoIdUrl
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                              >
+                                <Link2 className="w-3 h-3" />
+                                <span>Link</span>
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Render Master 5-Column Roster Table */}
       {activeSubTab === "table" && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="relative w-full sm:w-64 shrink-0">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search roster by name, ID..."
-                className="pl-9 pr-4 py-1.5 text-xs rounded-xl border border-zinc-200/90 bg-white w-full focus:outline-none focus:ring-2 focus:ring-[#7C1D26]/30 font-medium"
-              />
+          {/* At-Risk / Auto-Drop Review Banner */}
+          {atRiskStudents.length > 0 && (
+            <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-amber-950 text-xs font-bold">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    At-Risk Students Detected ({atRiskStudents.length}) — Review and manually Drop or Send Warning
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === "at_risk" ? "all" : "at_risk")}
+                  className="text-[11px] font-bold text-[#7C1D26] hover:underline self-start sm:self-auto cursor-pointer"
+                >
+                  {statusFilter === "at_risk" ? "Show All Students" : "Filter At-Risk Only"}
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {atRiskStudents.slice(0, 5).map((st) => {
+                  const reasonText = (atRiskReasons[st.id] || []).join(" · ");
+                  return (
+                    <div
+                      key={st.id}
+                      className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-amber-200/80 text-xs shadow-2xs"
+                    >
+                      <span className="font-bold text-zinc-900">
+                        {st.lastName}, {st.firstName}
+                      </span>
+                      <span className="text-[10px] font-mono text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                        {reasonText}
+                      </span>
+                      {!isSuspended && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleSendWarning(st, reasonText)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer"
+                            title="Send in-app warning notification"
+                          >
+                            <Bell className="w-3 h-3" />
+                            Warn
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDropModalStudent(st);
+                              setDropReasonInput(reasonText);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-[10px] font-bold cursor-pointer"
+                            title="Drop student from class"
+                          >
+                            <UserX className="w-3 h-3" />
+                            Drop
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-60 shrink-0">
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search roster by name, ID..."
+                  className="pl-9 pr-4 py-1.5 text-xs rounded-xl border border-zinc-200/90 bg-white w-full focus:outline-none focus:ring-2 focus:ring-[#7C1D26]/30 font-medium"
+                />
+              </div>
+
+              <select
+                value={sortKey}
+                onChange={(e) => setSortKey(e.target.value as RosterSortKey)}
+                aria-label="Sort roster"
+                className="px-2.5 py-1.5 text-xs rounded-xl border border-zinc-200/90 bg-white font-medium text-zinc-700 cursor-pointer"
+              >
+                <option value="lastName">Sort: Last Name</option>
+                <option value="studentNumber">Sort: Student ID</option>
+                <option value="program">Sort: Program</option>
+                <option value="academicLevel">Sort: Year Level</option>
+              </select>
+
+              {programOptions.length > 1 && (
+                <select
+                  value={programFilter}
+                  onChange={(e) => setProgramFilter(e.target.value)}
+                  aria-label="Filter by program"
+                  className="px-2.5 py-1.5 text-xs rounded-xl border border-zinc-200/90 bg-white font-medium text-zinc-700 cursor-pointer"
+                >
+                  <option value="all">All Programs</option>
+                  {programOptions.map((p) => (
+                    <option key={p} value={p}>
+                      {formatDepartment(p, "short") || p}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {levelOptions.length > 1 && (
+                <select
+                  value={levelFilter}
+                  onChange={(e) => setLevelFilter(e.target.value)}
+                  aria-label="Filter by year level"
+                  className="px-2.5 py-1.5 text-xs rounded-xl border border-zinc-200/90 bg-white font-medium text-zinc-700 cursor-pointer"
+                >
+                  <option value="all">All Levels</option>
+                  {levelOptions.map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      {lvl}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+                aria-label="Filter by status"
+                className="px-2.5 py-1.5 text-xs rounded-xl border border-zinc-200/90 bg-white font-medium text-zinc-700 cursor-pointer"
+              >
+                <option value="all">All Statuses</option>
+                <option value="active">Active Only</option>
+                <option value="at_risk">At Risk</option>
+                <option value="dropped">Dropped</option>
+              </select>
             </div>
             <p className="text-xs text-zinc-400">
-              Pre-populated list sorted alphabetically by Student Last Name
+              Showing {filteredRoster.length} of {sharedStudents.length} students
             </p>
           </div>
 
@@ -422,11 +899,19 @@ export function ClassRosterTable({
                       student.middleInitial ? ` ${student.middleInitial}` : ""
                     }`;
                     const isLinked = Boolean(student.userId || student.avatarUrl);
+                    const isDropped = Boolean(student.isDropped);
+                    const riskReasons = atRiskReasons[student.id];
 
                     return (
                       <tr
                         key={student.id}
-                        className="hover:bg-zinc-50/80 transition-colors group"
+                        className={`transition-colors group ${
+                          isDropped
+                            ? "bg-rose-50/75 hover:bg-rose-50"
+                            : riskReasons
+                            ? "bg-amber-50/40 hover:bg-amber-50/70"
+                            : "hover:bg-zinc-50/80"
+                        }`}
                       >
                         {/* Col 1: Sequence # */}
                         <td className="py-3 px-4 text-center font-mono font-bold text-zinc-400">
@@ -452,7 +937,7 @@ export function ClassRosterTable({
 
                         {/* Col 3: Student Name */}
                         <td className="py-3 px-4">
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex items-center gap-2.5 flex-wrap">
                             {student.avatarUrl ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img
@@ -465,9 +950,25 @@ export function ClassRosterTable({
                                 {student.lastName[0]}
                               </div>
                             )}
-                            <span className="font-semibold text-zinc-900">
+                            <span className={`font-semibold ${isDropped ? "text-rose-800 line-through" : "text-zinc-900"}`}>
                               {fullNameDisplay}
                             </span>
+                            {isDropped && (
+                              <span
+                                className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-200 text-[9px] font-black uppercase"
+                                title={student.dropReason ? `Reason: ${student.dropReason}` : "Dropped"}
+                              >
+                                Dropped
+                              </span>
+                            )}
+                            {!isDropped && riskReasons && (
+                              <span
+                                className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 text-[9px] font-bold"
+                                title={riskReasons.join(" · ")}
+                              >
+                                At Risk: {riskReasons[0]}
+                              </span>
+                            )}
                           </div>
                         </td>
 
@@ -486,17 +987,61 @@ export function ClassRosterTable({
                           {student.academicLevel}
                         </td>
 
-                        {/* Col 6: Delete action */}
+                        {/* Col 6: Actions (Link / Warn / Drop or Reinstate / Delete) */}
                         <td className="py-3 px-4 text-center">
                           {!isSuspended && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteStudent(student.id)}
-                              className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-rose-600 transition cursor-pointer"
-                              title="Delete student"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="flex items-center justify-center gap-1.5">
+                              {!student.userId && unlinkedAccounts.length > 0 && !isDropped && (
+                                <button
+                                  type="button"
+                                  onClick={() => setLinkModalStudent(student)}
+                                  className="text-zinc-400 hover:text-[#7C1D26] transition cursor-pointer"
+                                  title="Link to Koalify account"
+                                >
+                                  <Link2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {!isDropped && riskReasons && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSendWarning(student, riskReasons.join(" · "))}
+                                  className="text-amber-600 hover:text-amber-800 transition cursor-pointer"
+                                  title="Send drop warning notification"
+                                >
+                                  <Bell className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {isDropped ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleReinstateStudent(student)}
+                                  className="text-emerald-600 hover:text-emerald-800 transition cursor-pointer"
+                                  title="Reinstate student"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDropModalStudent(student);
+                                    setDropReasonInput(riskReasons ? riskReasons.join(" · ") : "");
+                                  }}
+                                  className="opacity-60 group-hover:opacity-100 text-zinc-400 hover:text-rose-600 transition cursor-pointer"
+                                  title="Drop student"
+                                >
+                                  <UserX className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteStudent(student.id)}
+                                className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-rose-600 transition cursor-pointer"
+                                title="Delete student"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -621,6 +1166,113 @@ export function ClassRosterTable({
               >
                 Import {pastePreview.length} Students to Roster
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Drop Student Confirmation Modal */}
+      {dropModalStudent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/50 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="w-full max-w-md bg-white rounded-3xl border border-zinc-200 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
+              <div className="flex items-center gap-2">
+                <UserX className="w-5 h-5 text-rose-600" />
+                <h3 className="font-bold text-zinc-950 text-sm">Drop Student from Class</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDropModalStudent(null)}
+                className="p-1 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-600 leading-relaxed">
+              Mark{" "}
+              <strong className="text-zinc-900">
+                {dropModalStudent.lastName}, {dropModalStudent.firstName}
+              </strong>{" "}
+              as dropped? They will remain visible in the roster (shaded red) but will be excluded from Rapid Roll-Call and Rapid Grading.
+            </p>
+            <div>
+              <label className="text-xs font-bold text-zinc-700 block mb-1">
+                Reason (optional):
+              </label>
+              <input
+                type="text"
+                value={dropReasonInput}
+                onChange={(e) => setDropReasonInput(e.target.value)}
+                placeholder="e.g. FDA Exceeded, Incomplete / NG, Student Request"
+                className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-xs bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDropModalStudent(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDrop}
+                disabled={isProcessing}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs disabled:opacity-50 cursor-pointer"
+              >
+                {isProcessing ? "Dropping..." : "Confirm Drop"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Link Roster Student to Koalify Account Modal */}
+      {linkModalStudent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/50 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="w-full max-w-md bg-white rounded-3xl border border-zinc-200 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
+              <div className="flex items-center gap-2">
+                <Link2 className="w-5 h-5 text-[#7C1D26]" />
+                <h3 className="font-bold text-zinc-950 text-sm">Link Koalify Account</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLinkModalStudent(null)}
+                className="p-1 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-600">
+              Choose an unlinked Koalify account to grant viewing privileges for{" "}
+              <strong className="text-zinc-900">
+                {linkModalStudent.lastName}, {linkModalStudent.firstName} ({linkModalStudent.studentNumber})
+              </strong>
+              :
+            </p>
+            <div className="space-y-2 max-h-60 overflow-y-auto">
+              {unlinkedAccounts.map((acc) => (
+                <button
+                  key={acc.id}
+                  type="button"
+                  disabled={isProcessing || !acc.requesterId}
+                  onClick={() =>
+                    acc.requesterId &&
+                    handleLinkStudentAccount(linkModalStudent.id, acc.requesterId, acc.photoIdUrl)
+                  }
+                  className="w-full text-left p-3 rounded-2xl border border-zinc-200 hover:border-[#7C1D26]/50 hover:bg-zinc-50 flex items-center justify-between gap-2 transition cursor-pointer"
+                >
+                  <div>
+                    <p className="text-xs font-bold text-zinc-900">{acc.studentName}</p>
+                    <p className="text-[11px] text-zinc-500 font-mono">
+                      {acc.studentNumber} · {acc.program}
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-bold text-[#7C1D26]">Link</span>
+                </button>
+              ))}
             </div>
           </div>
         </div>

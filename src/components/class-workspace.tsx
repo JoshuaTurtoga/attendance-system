@@ -48,6 +48,8 @@ import {
 } from "lucide-react";
 import { DeleteClassModal } from "./delete-class-modal";
 import { DeleteClassNoteModal } from "./delete-class-note-modal";
+import { EditClassModal } from "./edit-class-modal";
+import { updateClass, type UpdateClassInput } from "@/lib/data/classes";
 
 export type WorkspaceTab = "roster" | "attendance" | "grades" | "notes";
 
@@ -76,9 +78,12 @@ export function ClassWorkspace({
   onDeleteClass,
 }: ClassWorkspaceProps) {
   const { supabase, currentUser } = useAuth();
+  const [editedClass, setEditedClass] = useState<AcademicClass | null>(null);
+  const currentClass = editedClass && editedClass.id === academicClass.id ? editedClass : academicClass;
   const [copiedCode, setCopiedCode] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isEditClassModalOpen, setIsEditClassModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -428,23 +433,23 @@ export function ClassWorkspace({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="text-sm font-mono font-bold text-[#7C1D26] bg-[#7C1D26]/5 px-2.5 py-1 rounded-lg border border-[#7C1D26]/20 whitespace-nowrap">
-              {academicClass.courseCode} • {academicClass.section}
+              {currentClass.courseCode} • {currentClass.section}
             </span>
             <span className="text-[11px] font-semibold uppercase px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600 border border-zinc-200/80 whitespace-nowrap">
-              {academicClass.classType}
+              {currentClass.classType}
             </span>
             <span className="text-xs text-zinc-400 font-medium whitespace-nowrap">
-              {academicClass.units} Units • {academicClass.term}
+              {currentClass.units} Units • {currentClass.term}
             </span>
           </div>
 
           <h1 className="text-xl md:text-2xl font-bold text-zinc-950 mt-1.5 tracking-tight">
-            {academicClass.courseTitle}
+            {currentClass.courseTitle}
           </h1>
 
           {/* Schedule Badges */}
           <div className="flex flex-wrap items-center gap-2 md:gap-3 mt-3 text-xs text-zinc-600">
-            {academicClass.schedule.map((block, idx) => (
+            {currentClass.schedule.map((block, idx) => (
               <div
                 key={idx}
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100/80 border border-zinc-200/60 font-medium whitespace-nowrap"
@@ -464,7 +469,17 @@ export function ClassWorkspace({
 
         {/* Join Code & Multi-Sheet Excel Export */}
         <div className="flex flex-col items-start md:items-end justify-center shrink-0 gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsEditClassModalOpen(true)}
+              disabled={Boolean(currentUser?.isSuspended)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-zinc-200 hover:border-[#7C1D26]/50 hover:bg-zinc-50 text-zinc-700 text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              title="Edit class details & schedule"
+            >
+              <Pencil className="w-3.5 h-3.5 text-[#7C1D26] shrink-0" />
+              <span>Edit Class</span>
+            </button>
             <button
               onClick={handleExportWorkbook}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-zinc-200 hover:border-[#7C1D26]/50 hover:bg-zinc-50 text-zinc-700 text-xs font-semibold shadow-xs transition cursor-pointer whitespace-nowrap"
@@ -547,11 +562,16 @@ export function ClassWorkspace({
         <div>
           {activeTab === "roster" && (
             <ClassRosterTable
-              classId={academicClass.id}
+              classId={currentClass.id}
+              courseCode={currentClass.courseCode}
               sharedStudents={students}
               onStudentsChange={setStudents}
               sharedRequests={joinRequests}
               onRequestsChange={setJoinRequests}
+              attendanceRecords={attendanceRecords}
+              sessions={sessions}
+              gradeItems={gradeItems}
+              studentGrades={studentGrades}
               isRestricted={Boolean(currentUser?.isSuspended)}
             />
           )}
@@ -826,6 +846,25 @@ export function ClassWorkspace({
         onClose={() => setNotePendingDelete(null)}
         note={notePendingDelete}
         onConfirm={handleConfirmDeleteNote}
+      />
+
+      {/* Edit Class Modal */}
+      <EditClassModal
+        isOpen={isEditClassModalOpen}
+        academicClass={currentClass}
+        onClose={() => setIsEditClassModalOpen(false)}
+        onSave={async (input: UpdateClassInput) => {
+          if (!supabase || !currentUser) return;
+          const updated = await updateClass(
+            supabase,
+            currentClass.id,
+            currentUser.id,
+            input
+          );
+          setEditedClass(updated);
+          setToastMessage(`Class "${updated.courseCode} • ${updated.section}" updated.`);
+          setTimeout(() => setToastMessage(null), 3500);
+        }}
       />
     </div>
   );

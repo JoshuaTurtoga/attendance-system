@@ -217,6 +217,82 @@ export async function deleteClass(
   appCache.invalidateTag("grades");
 }
 
+export interface UpdateClassInput {
+  courseCode?: string;
+  courseTitle?: string;
+  section?: string;
+  classType?: ClassType;
+  units?: number;
+  term?: string;
+  miniTerm?: string | null;
+  schedule?: ScheduleBlock[];
+}
+
+/**
+ * Updates an existing class's metadata and optionally replaces its schedule.
+ * Only the assigned instructor can call this (enforced by RLS).
+ */
+export async function updateClass(
+  client: SupabaseClient,
+  classId: string,
+  instructorId: string,
+  input: UpdateClassInput
+): Promise<AcademicClass> {
+  const patch: Partial<ClassRow> = {};
+  if (input.courseCode !== undefined) patch.course_code = input.courseCode;
+  if (input.courseTitle !== undefined) patch.course_title = input.courseTitle;
+  if (input.section !== undefined) patch.section = input.section;
+  if (input.classType !== undefined) patch.class_type = input.classType;
+  if (input.units !== undefined) patch.units = input.units;
+  if (input.term !== undefined) patch.term = input.term;
+  if ("miniTerm" in input) patch.mini_term = input.miniTerm ?? null;
+
+  const { data, error } = await client
+    .from("classes")
+    .update(patch)
+    .eq("id", classId)
+    .eq("instructor_id", instructorId)
+    .select(CLASS_COLUMNS)
+    .single();
+
+  if (error) throw error;
+  const row = data as ClassRow;
+
+  let schedule = input.schedule;
+  if (schedule !== undefined) {
+    // Replace schedule blocks
+    await client.from("class_schedules").delete().eq("class_id", classId);
+    if (schedule.length > 0) {
+      const { error: schedError } = await client.from("class_schedules").insert(
+        schedule.map((b) => ({
+          class_id: classId,
+          day_of_week: b.dayOfWeek,
+          start_time: b.startTime,
+          end_time: b.endTime,
+          room: b.room,
+        }))
+      );
+      if (schedError) throw schedError;
+    }
+  } else {
+    // Load existing schedule
+    const { data: schedData } = await client
+      .from("class_schedules")
+      .select("day_of_week,start_time,end_time,room")
+      .eq("class_id", classId);
+    schedule = ((schedData as ScheduleRow[]) ?? []).map((b) => ({
+      dayOfWeek: b.day_of_week,
+      startTime: b.start_time,
+      endTime: b.end_time,
+      room: b.room,
+    }));
+  }
+
+  appCache.invalidateTag("classes");
+  appCache.invalidateTag(`class-${classId}`);
+  return mapClassRow(row, schedule);
+}
+
 /**
  * Fetches enrollment stats (total roster count and verified joined student count) for a class.
  */
