@@ -36,7 +36,11 @@ import {
   AlertTriangle,
   Users,
   TrendingUp,
+  X,
 } from "lucide-react";
+
+type GradesSortKey = "lastName" | "studentNumber" | "program" | "finalGrade";
+type GradesCategoryFilter = "all" | "quiz" | "performance_task" | "exam";
 
 interface ClassGradesMatrixProps {
   academicClass: AcademicClass;
@@ -76,6 +80,16 @@ export function ClassGradesMatrix({
   const [searchQuery, setSearchQuery] = useState("");
   const [successToast, setSuccessToast] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [sortKey, setSortKey] = useState<GradesSortKey>("lastName");
+  const [categoryFilter, setCategoryFilter] = useState<GradesCategoryFilter>("all");
+
+  // Confirm cell edit modal state
+  const [pendingCellConfirm, setPendingCellConfirm] = useState<{
+    studentId: string;
+    gradeItem: GradeItem;
+    oldScore: number | null | undefined;
+    newScore: number | null;
+  } | null>(null);
 
   // Direct cell editing state
   const [editingCell, setEditingCell] = useState<{
@@ -98,8 +112,18 @@ export function ClassGradesMatrix({
     }
   };
 
-  // Alphabetically sorted students
+  // Sort + filter students (keep dropped visible in table, exclude from rapid grading)
+  const activeStudents = sharedStudents.filter((s) => !s.isDropped);
   const sortedStudents = [...sharedStudents].sort((a, b) => {
+    if (sortKey === "studentNumber") return a.studentNumber.localeCompare(b.studentNumber);
+    if (sortKey === "program") return a.program.localeCompare(b.program);
+    if (sortKey === "finalGrade") {
+      const aStanding = calculateStudentStanding(sharedGradeItems, sharedStudentGrades, a.id);
+      const bStanding = calculateStudentStanding(sharedGradeItems, sharedStudentGrades, b.id);
+      const aGrade = aStanding.finalGrade ?? -1;
+      const bGrade = bStanding.finalGrade ?? -1;
+      return bGrade - aGrade; // descending
+    }
     const lastNameDiff = a.lastName.localeCompare(b.lastName);
     if (lastNameDiff !== 0) return lastNameDiff;
     return a.firstName.localeCompare(b.firstName);
@@ -110,10 +134,13 @@ export function ClassGradesMatrix({
     return full.includes(searchQuery.toLowerCase());
   });
 
-  // Categorized Items
-  const quizItems = sharedGradeItems.filter((item) => item.category === "quiz");
-  const ptItems = sharedGradeItems.filter((item) => item.category === "performance_task");
-  const examItems = sharedGradeItems.filter((item) => item.category === "exam");
+  // Categorized Items — filtered by category selector
+  const allQuizItems = sharedGradeItems.filter((item) => item.category === "quiz");
+  const allPtItems = sharedGradeItems.filter((item) => item.category === "performance_task");
+  const allExamItems = sharedGradeItems.filter((item) => item.category === "exam");
+  const quizItems = categoryFilter === "all" || categoryFilter === "quiz" ? allQuizItems : [];
+  const ptItems = categoryFilter === "all" || categoryFilter === "performance_task" ? allPtItems : [];
+  const examItems = categoryFilter === "all" || categoryFilter === "exam" ? allExamItems : [];
 
   // Cross-Module Discrepancy Detection
   const discrepancies = allAttendanceRecords
@@ -253,7 +280,8 @@ export function ClassGradesMatrix({
     setEditScoreText(grade?.score !== null && grade?.score !== undefined ? String(grade.score) : "");
   };
 
-  const handleSaveCellEdit = async (studentId: string, gradeItem: GradeItem) => {
+  // Show confirm dialog before saving a cell edit
+  const handleRequestCellConfirm = (studentId: string, gradeItem: GradeItem) => {
     if (isSuspended) {
       alert("Restricted Account: Suspended faculty members cannot edit student grades.");
       return;
@@ -263,29 +291,38 @@ export function ClassGradesMatrix({
       alert(validation.error || "Invalid score");
       return;
     }
+    const oldGrade = sharedStudentGrades.find(
+      (g) => g.studentId === studentId && g.gradeItemId === gradeItem.id
+    );
+    setPendingCellConfirm({
+      studentId,
+      gradeItem,
+      oldScore: oldGrade?.score,
+      newScore: validation.score,
+    });
+  };
 
-    if (!supabase || isProcessing) return;
+  const handleConfirmCellEdit = async () => {
+    if (!pendingCellConfirm || !supabase || isProcessing) return;
+    const { studentId, gradeItem, newScore } = pendingCellConfirm;
     setIsProcessing(true);
     try {
       await saveGrades(
         supabase,
-        [
-          {
-            gradeItemId: gradeItem.id,
-            studentId,
-            score: validation.score,
-          },
-        ],
+        [{ gradeItemId: gradeItem.id, studentId, score: newScore }],
         academicClass.id
       );
       await refreshGrades();
       setEditingCell(null);
+      setPendingCellConfirm(null);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to save grade");
     } finally {
       setIsProcessing(false);
     }
   };
+
+  const handleSaveCellEdit = handleRequestCellConfirm;
 
   return (
     <div className="space-y-6">
@@ -317,7 +354,7 @@ export function ClassGradesMatrix({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-[#7C1D26] whitespace-nowrap">
-              Categorized Gradebook
+              Grades
             </span>
             <span className="text-[10px] font-mono bg-zinc-200/80 text-zinc-700 px-2 py-0.5 rounded font-semibold whitespace-nowrap">
               Quizzes 25% · PTs 45% · Exams 30%
@@ -373,31 +410,57 @@ export function ClassGradesMatrix({
       </div>
 
       {/* Filter & Activity Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-zinc-200 shadow-xs">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-zinc-200 shadow-xs">
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-zinc-600">
           <span className="text-zinc-400 uppercase text-[10px] tracking-wider mr-1">
             Active Assessments:
           </span>
           <span className="px-2.5 py-1 rounded-xl bg-purple-50 text-purple-900 border border-purple-200 font-bold">
-            {quizItems.length} Quizzes (25%)
+            {allQuizItems.length} Quizzes (25%)
           </span>
           <span className="px-2.5 py-1 rounded-xl bg-blue-50 text-blue-900 border border-blue-200 font-bold">
-            {ptItems.length} PTs (45%)
+            {allPtItems.length} PTs (45%)
           </span>
           <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 font-bold">
-            {examItems.length} Exams (30%)
+            {allExamItems.length} Exams (30%)
           </span>
         </div>
 
-        <div className="relative w-full sm:w-60">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search student or ID..."
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-zinc-200 text-xs bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26] transition"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value as GradesCategoryFilter)}
+            aria-label="Filter by assessment category"
+            className="px-3 py-1.5 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26] cursor-pointer"
+          >
+            <option value="all">All Categories</option>
+            <option value="quiz">Quizzes Only</option>
+            <option value="performance_task">Performance Tasks Only</option>
+            <option value="exam">Major Exams Only</option>
+          </select>
+
+          <select
+            value={sortKey}
+            onChange={(e) => setSortKey(e.target.value as GradesSortKey)}
+            aria-label="Sort students"
+            className="px-3 py-1.5 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26] cursor-pointer"
+          >
+            <option value="lastName">Sort: Last Name</option>
+            <option value="studentNumber">Sort: Student ID</option>
+            <option value="program">Sort: Program</option>
+            <option value="finalGrade">Sort: Final Grade</option>
+          </select>
+
+          <div className="relative w-full sm:w-52">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search student or ID..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-zinc-200 text-xs bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26] transition"
+            />
+          </div>
         </div>
       </div>
 
@@ -567,10 +630,14 @@ export function ClassGradesMatrix({
                   "exam"
                 );
 
+                const isDropped = Boolean(student.isDropped);
+
                 return (
                   <tr
                     key={student.id}
-                    className="hover:bg-zinc-50/60 transition-colors group"
+                    className={`transition-colors group ${
+                      isDropped ? "bg-rose-50/70 hover:bg-rose-50" : "hover:bg-zinc-50/60"
+                    }`}
                   >
                     {/* Index */}
                     <td className="py-3 px-3 text-center font-mono font-semibold text-zinc-400">
@@ -588,10 +655,15 @@ export function ClassGradesMatrix({
                         <div className="w-6 h-6 rounded-full bg-zinc-100 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[10px] text-zinc-500">
                           {student.lastName[0]}
                         </div>
-                        <span className="font-bold text-zinc-900">
+                        <span className={`font-bold ${isDropped ? "text-rose-800 line-through" : "text-zinc-900"}`}>
                           {student.lastName}, {student.firstName}{" "}
                           {student.middleInitial || ""}
                         </span>
+                        {isDropped && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-200 text-[9px] font-black uppercase">
+                            Dropped
+                          </span>
+                        )}
                       </div>
                     </td>
 
@@ -853,7 +925,7 @@ export function ClassGradesMatrix({
         onSelect={(item) => setActiveGradingItem(item)}
         onCreateNew={() => setIsAddModalOpen(true)}
         gradeItems={sharedGradeItems}
-        students={sharedStudents}
+        students={activeStudents}
         studentGrades={sharedStudentGrades}
       />
 
@@ -870,13 +942,75 @@ export function ClassGradesMatrix({
         <RapidGradingOverlay
           key={activeGradingItem.id}
           gradeItem={activeGradingItem}
-          students={sharedStudents}
+          students={activeStudents}
           initialGrades={sharedStudentGrades.filter((g) => g.gradeItemId === activeGradingItem.id)}
           todayAttendance={todayAttendance}
           isOpen={Boolean(activeGradingItem)}
           onClose={() => setActiveGradingItem(null)}
           onSave={handleSaveRapidGrades}
         />
+      )}
+
+      {/* Confirm Score Change Modal */}
+      {pendingCellConfirm && (
+        <div className="fixed inset-0 z-70 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
+              <h3 className="text-sm font-bold text-zinc-950">Confirm Score Change</h3>
+              <button
+                type="button"
+                onClick={() => setPendingCellConfirm(null)}
+                className="p-1 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-600 leading-relaxed">
+              Update score for{" "}
+              <strong className="text-zinc-900">
+                {(() => {
+                  const st = sharedStudents.find((s) => s.id === pendingCellConfirm.studentId);
+                  return st ? `${st.lastName}, ${st.firstName}` : "this student";
+                })()}
+              </strong>{" "}
+              on <strong className="text-zinc-900">{pendingCellConfirm.gradeItem.title}</strong>?
+            </p>
+            <div className="flex items-center justify-center gap-4 p-3 rounded-2xl bg-zinc-50 border border-zinc-200 font-mono text-sm">
+              <div className="text-center">
+                <span className="text-[10px] uppercase text-zinc-400 block">Current</span>
+                <span className="font-bold text-zinc-600">
+                  {pendingCellConfirm.oldScore !== null && pendingCellConfirm.oldScore !== undefined
+                    ? pendingCellConfirm.oldScore
+                    : "--"}
+                </span>
+              </div>
+              <span className="text-zinc-400">→</span>
+              <div className="text-center">
+                <span className="text-[10px] uppercase text-[#7C1D26] block">New</span>
+                <span className="font-bold text-[#7C1D26]">
+                  {pendingCellConfirm.newScore !== null ? pendingCellConfirm.newScore : "--"}
+                </span>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingCellConfirm(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCellEdit}
+                disabled={isProcessing}
+                className="px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-semibold shadow-xs disabled:opacity-50 cursor-pointer"
+              >
+                {isProcessing ? "Saving..." : "Confirm Change"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

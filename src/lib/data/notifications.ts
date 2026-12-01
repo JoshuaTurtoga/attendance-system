@@ -189,6 +189,29 @@ export function formatClassRemovedNotification(
   };
 }
 
+export function formatDropWarningNotification(
+  classCode: string,
+  reason: string
+): { title: string; body: string; kind: string } {
+  return {
+    kind: "drop_warning",
+    title: `Academic Warning: ${classCode}`,
+    body: `You are in danger of being dropped from ${classCode} (${reason}). Please reach out to your instructor immediately.`,
+  };
+}
+
+export function formatDroppedNotification(
+  classCode: string,
+  reason?: string
+): { title: string; body: string; kind: string } {
+  const reasonSuffix = reason ? ` Reason: ${reason}.` : "";
+  return {
+    kind: "student_dropped",
+    title: `Dropped from Class: ${classCode}`,
+    body: `You have been marked as dropped from ${classCode}.${reasonSuffix}`,
+  };
+}
+
 /**
  * Streams newly inserted notifications for a user over Supabase Realtime.
  * Returns an unsubscribe function.

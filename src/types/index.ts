@@ -56,6 +56,9 @@ export interface RosterStudent {
   academicLevel: string; // e.g. "3rd Year"
   userId?: string;     // linked when student join request is approved
   avatarUrl?: string;
+  isDropped?: boolean;
+  droppedAt?: string;
+  dropReason?: string;
 }
 
 export type SessionType =

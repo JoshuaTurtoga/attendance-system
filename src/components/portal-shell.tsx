@@ -89,7 +89,7 @@ const WORKSPACE_TABS: {
   },
   {
     id: "grades",
-    label: "Categorized Grades",
+    label: "Grades",
     icon: <TrendingUp className="w-4 h-4" />,
   },
   { id: "notes", label: "Class Notes", icon: <FileText className="w-4 h-4" /> },

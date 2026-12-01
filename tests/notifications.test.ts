@@ -6,6 +6,8 @@ import {
   formatJoinNotification,
   formatExcuseNotification,
   formatClassRemovedNotification,
+  formatDropWarningNotification,
+  formatDroppedNotification,
 } from "../src/lib/data/notifications.ts";
 import { isPdfUrlOrFile } from "../src/lib/student/student-portal-engine.ts";
 
@@ -79,6 +81,19 @@ describe("Notifications Engine", () => {
     assert.equal(removed.kind, "class_removed");
     assert.equal(removed.title, "Class Removed: CS 101");
     assert.match(removed.body, /"CS 101 - Data Structures" was removed by the instructor/);
+  });
+
+  it("formatDropWarningNotification and formatDroppedNotification format drop alerts", () => {
+    const warn = formatDropWarningNotification("CS 101", "FDA Exceeded (4 abs)");
+    assert.equal(warn.kind, "drop_warning");
+    assert.equal(warn.title, "Academic Warning: CS 101");
+    assert.match(warn.body, /danger of being dropped from CS 101 \(FDA Exceeded \(4 abs\)\)/);
+
+    const dropped = formatDroppedNotification("CS 101", "Incomplete / NG");
+    assert.equal(dropped.kind, "student_dropped");
+    assert.equal(dropped.title, "Dropped from Class: CS 101");
+    assert.match(dropped.body, /marked as dropped from CS 101/);
+    assert.match(dropped.body, /Reason: Incomplete \/ NG/);
   });
 
   it("isPdfUrlOrFile correctly distinguishes PDF documents from images", () => {

@@ -48,6 +48,8 @@ import {
   Users,
   Lock,
   Info,
+  Pencil,
+  Save,
 } from "lucide-react";
 
 interface ClassAttendanceSheetProps {
@@ -128,22 +130,32 @@ export function ClassAttendanceSheet({
 }: ClassAttendanceSheetProps) {
   const { supabase, currentUser } = useAuth();
   const isSuspended = isRestricted || Boolean(currentUser?.isSuspended);
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    const today = new Date();
-    const month = String(today.getMonth() + 1).padStart(2, "0");
-    const day = String(today.getDate()).padStart(2, "0");
-    return `${today.getFullYear()}-${month}-${day}`;
-  });
+  const today = new Date();
+  const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+  const todayDayName = DAY_NAMES[today.getDay()];
+
+  const [selectedDate, setSelectedDate] = useState<string>(todayIso);
   const [isRollCallOpen, setIsRollCallOpen] = useState(!isSuspended && autoLaunchRollCall);
+  const [isRollCallDateModalOpen, setIsRollCallDateModalOpen] = useState(false);
+  const [rollCallDateDraft, setRollCallDateDraft] = useState<string>(todayIso);
   const [searchQuery, setSearchQuery] = useState("");
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // Edit Mode state for table cells (prevents accidental misclicks)
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [pendingChanges, setPendingChanges] = useState<Record<string, AttendanceStatus>>({});
+  const [isConfirmSaveOpen, setIsConfirmSaveOpen] = useState(false);
 
   const sessionDates = sharedSessions.map((s) => s.date).sort();
   const sessionTypes = sharedSessions.reduce((acc, s) => {
     acc[s.date] = s.type;
     return acc;
   }, {} as Record<string, SessionType>);
+  const hasClassToday =
+    academicClass.schedule.some((b) => b.dayOfWeek === todayDayName) ||
+    sessionDates.includes(todayIso);
 
   const refreshAttendance = async () => {
     if (!supabase) return;
@@ -251,21 +263,20 @@ export function ClassAttendanceSheet({
     }
   };
 
-  // Toggle single student status on cell click
-  const handleCellToggle = async (studentId: string, date: string) => {
-    if (isSuspended) return;
+  // Stage single student status change in Edit Mode (requires explicit Save confirmation)
+  const handleCellToggle = (studentId: string, date: string) => {
+    if (isSuspended || !isEditMode) return;
+    const targetStudent = sharedStudents.find((s) => s.id === studentId);
+    if (targetStudent?.isDropped) return;
 
-    // Feature 4: No-Class Days Protection
-    // Grayed out and locked days (holiday, suspension, faculty absence) cannot be modified,
-    // preserving existing attendance records intact.
     const sType = sessionTypes[date] || "regular";
     if (isSessionExemptFromFDA(sType)) return;
 
-    if (!supabase || isProcessing) return;
-
+    const key = `${studentId}::${date}`;
     const existing = sharedRecords.find(
       (r) => r.studentId === studentId && r.date === date && r.classId === academicClass.id
     );
+    const currentStatus = pendingChanges[key] ?? existing?.status;
 
     const nextStatus: Record<string, AttendanceStatus> = {
       P: "L",
@@ -274,52 +285,67 @@ export function ClassAttendanceSheet({
       A: "P",
     };
 
-    const newStatus: AttendanceStatus = existing ? nextStatus[existing.status] || "P" : "P";
+    const newStatus: AttendanceStatus = currentStatus ? nextStatus[currentStatus] || "P" : "P";
+    setPendingChanges((prev) => {
+      const next = { ...prev };
+      if (existing?.status === newStatus) {
+        delete next[key];
+      } else {
+        next[key] = newStatus;
+      }
+      return next;
+    });
+  };
 
-    // Optimistically update shared records for instant UI feedback
-    const previousRecords = sharedRecords;
-    const optimisticRecord: AttendanceRecord = existing
-      ? { ...existing, status: newStatus }
-      : {
-          id: `temp_${studentId}_${date}`,
-          classId: academicClass.id,
-          studentId,
-          date,
-          status: newStatus,
-          createdAt: new Date().toISOString(),
-        };
+  const pendingChangeEntries = Object.entries(pendingChanges).map(([key, newStatus]) => {
+    const [studentId, date] = key.split("::");
+    const student = sharedStudents.find((s) => s.id === studentId);
+    const existing = sharedRecords.find(
+      (r) => r.studentId === studentId && r.date === date && r.classId === academicClass.id
+    );
+    return {
+      key,
+      studentId,
+      studentName: student ? `${student.lastName}, ${student.firstName}` : "Student",
+      date,
+      oldStatus: existing?.status ?? ("--" as const),
+      newStatus,
+      note: existing?.note,
+      documentUrl: existing?.documentUrl,
+    };
+  });
 
-    const nextRecords = existing
-      ? sharedRecords.map((r) =>
-          r.studentId === studentId && r.date === date && r.classId === academicClass.id
-            ? optimisticRecord
-            : r
-        )
-      : [...sharedRecords, optimisticRecord];
-
-    onRecordsChange(nextRecords);
-
+  const handleConfirmBulkSave = async () => {
+    if (!supabase || isProcessing || pendingChangeEntries.length === 0) return;
     setIsProcessing(true);
     try {
-      await saveAttendance(supabase, academicClass.id, [
-        {
-          studentId,
-          date,
-          status: newStatus,
-          note: existing?.note,
-          documentUrl: existing?.documentUrl,
-        },
-      ]);
-      // Ensure session exists
-      if (!sessionTypes[date]) {
-        await upsertSession(supabase, academicClass.id, date, "regular");
-      }
+      await saveAttendance(
+        supabase,
+        academicClass.id,
+        pendingChangeEntries.map((entry) => ({
+          studentId: entry.studentId,
+          date: entry.date,
+          status: entry.newStatus,
+          note: entry.note,
+          documentUrl: entry.documentUrl,
+        }))
+      );
+      const uniqueDates = Array.from(new Set(pendingChangeEntries.map((e) => e.date)));
+      await Promise.all(
+        uniqueDates
+          .filter((d) => !sessionTypes[d])
+          .map((d) => upsertSession(supabase, academicClass.id, d, "regular"))
+      );
       await refreshAttendance();
+      setSaveSuccessMsg(`Saved ${pendingChangeEntries.length} attendance change(s).`);
+      setTimeout(() => setSaveSuccessMsg(null), 4000);
+      setPendingChanges({});
+      setIsConfirmSaveOpen(false);
+      setIsEditMode(false);
     } catch (err: unknown) {
-      onRecordsChange(previousRecords);
       const msg =
         (err as { message?: string })?.message ||
-        (err instanceof Error ? err.message : "Failed to toggle status");
+        (err instanceof Error ? err.message : "Failed to save attendance changes");
       alert(msg);
     } finally {
       setIsProcessing(false);
@@ -460,6 +486,51 @@ export function ClassAttendanceSheet({
 
         {/* Action Trigger Buttons */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Edit Mode Toggle */}
+          {!isSuspended && (
+            <button
+              type="button"
+              onClick={() => {
+                if (isEditMode && pendingChangeEntries.length > 0) {
+                  setIsConfirmSaveOpen(true);
+                } else {
+                  setIsEditMode((prev) => !prev);
+                }
+              }}
+              className={`flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border text-xs font-bold shadow-xs transition cursor-pointer ${
+                isEditMode
+                  ? "bg-amber-50 border-amber-300 text-amber-900"
+                  : "bg-white border-zinc-200 hover:border-[#7C1D26]/40 hover:bg-zinc-50 text-zinc-800"
+              }`}
+            >
+              <Pencil className="w-3.5 h-3.5 text-[#7C1D26]" />
+              <span>{isEditMode ? "Editing Enabled" : "Edit Mode"}</span>
+            </button>
+          )}
+
+          {isEditMode && pendingChangeEntries.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingChanges({});
+                  setIsEditMode(false);
+                }}
+                className="px-3 py-2.5 rounded-2xl border border-zinc-200 bg-white text-xs font-bold text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsConfirmSaveOpen(true)}
+                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Save Changes ({pendingChangeEntries.length})</span>
+              </button>
+            </>
+          )}
+
           {/* Excuse Slips Queue Button */}
           <button
             onClick={() => setIsExcuseModalOpen(true)}
@@ -476,11 +547,18 @@ export function ClassAttendanceSheet({
             )}
           </button>
 
-          {/* Rapid Roll-Call Launcher */}
+          {/* Rapid Roll-Call Launcher (asks "For what date?" first) */}
           <button
             onClick={() => {
               if (isSuspended) return;
-              setIsRollCallOpen(true);
+              setRollCallDateDraft(
+                hasClassToday
+                  ? todayIso
+                  : sessionDates.includes(selectedDate)
+                  ? selectedDate
+                  : sessionDates[0] || todayIso
+              );
+              setIsRollCallDateModalOpen(true);
             }}
             disabled={isSuspended}
             title={isSuspended ? "Account restricted: Cannot launch roll-call" : undefined}
@@ -834,11 +912,14 @@ export function ClassAttendanceSheet({
                   .map((s) => ({ status: s.status, sessionType: s.sessionType }));
 
                 const metrics = calculateEffectiveAbsencesWithSessions(validRecordsForFDA, 4);
+                const isDropped = Boolean(student.isDropped);
 
                 return (
                   <tr
                     key={student.id}
-                    className="hover:bg-zinc-50/70 transition-colors group"
+                    className={`transition-colors group ${
+                      isDropped ? "bg-rose-50/75 hover:bg-rose-50" : "hover:bg-zinc-50/70"
+                    }`}
                   >
                     {/* Sequence */}
                     <td className="py-3.5 px-4 text-center font-mono font-semibold text-zinc-400">
@@ -868,10 +949,15 @@ export function ClassAttendanceSheet({
                         </div>
                         <div>
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-bold text-zinc-900">
+                            <span className={`font-bold ${isDropped ? "text-rose-800 line-through" : "text-zinc-900"}`}>
                               {student.lastName}, {student.firstName}{" "}
                               {student.middleInitial || ""}
                             </span>
+                            {isDropped && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-rose-100 text-rose-700 border border-rose-200">
+                                Dropped
+                              </span>
+                            )}
                             {!student.userId && (
                               <span
                                 className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80"
@@ -941,6 +1027,11 @@ export function ClassAttendanceSheet({
                         );
                       }
 
+                      const cellKey = `${student.id}::${date}`;
+                      const stagedStatus = pendingChanges[cellKey];
+                      const displayStatus = stagedStatus ?? rec?.status;
+                      const isCellDisabled = isSuspended || !isEditMode || isDropped;
+
                       return (
                         <td
                           key={date}
@@ -951,33 +1042,39 @@ export function ClassAttendanceSheet({
                           <div className="inline-flex flex-col items-center">
                             <button
                               type="button"
-                              disabled={isSuspended}
+                              disabled={isCellDisabled}
                               onClick={() => {
-                                if (isSuspended) return;
+                                if (isCellDisabled) return;
                                 handleCellToggle(student.id, date);
                               }}
                               title={
-                                isSuspended
+                                isDropped
+                                  ? "Dropped student: Attendance is not scored."
+                                  : isSuspended
                                   ? "Account restricted: Attendance records cannot be edited."
+                                  : !isEditMode
+                                  ? "Enable Edit Mode to modify attendance."
                                   : rec?.note
                                   ? `Note: ${rec.note} (Click to toggle)`
                                   : "Click to toggle (P -> L -> E -> A)"
                               }
                               className={`inline-flex items-center justify-center w-8 h-8 rounded-xl font-bold font-mono text-xs transition shadow-xs ${
-                                isSuspended ? "cursor-default opacity-85" : "cursor-pointer"
-                              } ${
-                                rec?.status === "P"
-                                  ? `bg-emerald-100 text-emerald-800 border border-emerald-300 ${!isSuspended ? "hover:bg-emerald-200" : ""}`
-                                  : rec?.status === "L"
-                                  ? `bg-amber-100 text-amber-800 border border-amber-300 ${!isSuspended ? "hover:bg-amber-200" : ""}`
-                                  : rec?.status === "E"
-                                  ? `bg-blue-100 text-blue-800 border border-blue-300 ${!isSuspended ? "hover:bg-blue-200" : ""}`
-                                  : rec?.status === "A"
-                                  ? `bg-rose-100 text-rose-800 border border-rose-300 ${!isSuspended ? "hover:bg-rose-200" : ""}`
-                                  : `bg-zinc-100 text-zinc-400 border border-zinc-200 ${!isSuspended ? "hover:bg-zinc-200" : ""}`
+                                isCellDisabled ? "cursor-default opacity-85" : "cursor-pointer"
+                              } ${stagedStatus ? "ring-2 ring-[#7C1D26] ring-offset-1" : ""} ${
+                                isDropped
+                                  ? "bg-rose-100/50 text-rose-400 border border-rose-200/70"
+                                  : displayStatus === "P"
+                                  ? `bg-emerald-100 text-emerald-800 border border-emerald-300 ${!isCellDisabled ? "hover:bg-emerald-200" : ""}`
+                                  : displayStatus === "L"
+                                  ? `bg-amber-100 text-amber-800 border border-amber-300 ${!isCellDisabled ? "hover:bg-amber-200" : ""}`
+                                  : displayStatus === "E"
+                                  ? `bg-blue-100 text-blue-800 border border-blue-300 ${!isCellDisabled ? "hover:bg-blue-200" : ""}`
+                                  : displayStatus === "A"
+                                  ? `bg-rose-100 text-rose-800 border border-rose-300 ${!isCellDisabled ? "hover:bg-rose-200" : ""}`
+                                  : `bg-zinc-100 text-zinc-400 border border-zinc-200 ${!isCellDisabled ? "hover:bg-zinc-200" : ""}`
                               }`}
                             >
-                              {rec?.status || "--"}
+                              {isDropped ? "—" : displayStatus || "--"}
                             </button>
 
                             {/* Indicators: Note or Attached Medical Document */}
@@ -1051,12 +1148,183 @@ export function ClassAttendanceSheet({
           isOpen={isRollCallOpen}
           onClose={() => setIsRollCallOpen(false)}
           onSave={handleSaveRollCall}
-          students={sharedStudents}
+          students={sharedStudents.filter((s) => !s.isDropped)}
           classId={academicClass.id}
           courseCode={academicClass.courseCode}
           section={academicClass.section}
           date={selectedDate}
         />
+      )}
+
+      {/* Pre-Launch Rapid Roll-Call Date Picker Modal ("For what date?") */}
+      {isRollCallDateModalOpen && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md animate-in fade-in">
+          <div className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#7C1D26]" />
+                <h3 className="text-base font-bold text-zinc-950">
+                  For what date?
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRollCallDateModalOpen(false)}
+                className="p-1 text-zinc-400 hover:text-zinc-700 rounded-lg hover:bg-zinc-100 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-zinc-500">
+              Select the session date before starting Rapid Roll-Call.
+            </p>
+
+            {/* Default Today option (grayed out if no class today) */}
+            <button
+              type="button"
+              disabled={!hasClassToday}
+              onClick={() => setRollCallDateDraft(todayIso)}
+              className={`w-full text-left p-3.5 rounded-2xl border transition flex items-center justify-between ${
+                !hasClassToday
+                  ? "bg-zinc-100 border-zinc-200 text-zinc-400 cursor-not-allowed opacity-70"
+                  : rollCallDateDraft === todayIso
+                  ? "bg-[#FDF2F3] border-[#7C1D26] text-[#7C1D26] cursor-pointer"
+                  : "bg-white border-zinc-200 hover:bg-zinc-50 text-zinc-800 cursor-pointer"
+              }`}
+            >
+              <div>
+                <span className="text-xs font-bold block">
+                  Today ({todayIso})
+                </span>
+                <span className="text-[11px] opacity-80">
+                  {hasClassToday
+                    ? `Scheduled (${todayDayName})`
+                    : `No class scheduled today (${todayDayName})`}
+                </span>
+              </div>
+              {hasClassToday && rollCallDateDraft === todayIso && (
+                <Check className="w-4 h-4 text-[#7C1D26]" />
+              )}
+            </button>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-zinc-700 block">
+                Or choose a session / custom date:
+              </label>
+              {sessionDates.length > 0 && (
+                <select
+                  value={sessionDates.includes(rollCallDateDraft) ? rollCallDateDraft : ""}
+                  onChange={(e) => {
+                    if (e.target.value) setRollCallDateDraft(e.target.value);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-xs font-mono bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
+                >
+                  <option value="">Select existing session date...</option>
+                  {sessionDates.map((d) => (
+                    <option key={d} value={d}>
+                      {d} ({sessionTypes[d] || "regular"})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                type="date"
+                value={rollCallDateDraft}
+                onChange={(e) => setRollCallDateDraft(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-xs font-mono bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-zinc-100">
+              <button
+                type="button"
+                onClick={() => setIsRollCallDateModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!rollCallDateDraft}
+                onClick={() => {
+                  setSelectedDate(rollCallDateDraft);
+                  setIsRollCallDateModalOpen(false);
+                  setIsRollCallOpen(true);
+                }}
+                className="px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-semibold shadow-xs disabled:opacity-40 transition cursor-pointer"
+              >
+                Start Roll-Call
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Bulk Attendance Changes Modal */}
+      {isConfirmSaveOpen && (
+        <div className="fixed inset-0 z-70 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md animate-in fade-in">
+          <div className="w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
+              <h3 className="text-base font-bold text-zinc-950">
+                Confirm Attendance Changes ({pendingChangeEntries.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsConfirmSaveOpen(false)}
+                className="p-1 text-zinc-400 hover:text-zinc-700 rounded-lg hover:bg-zinc-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-500">
+              Review the cells that will be updated before saving:
+            </p>
+            <div className="max-h-60 overflow-y-auto divide-y divide-zinc-100 border border-zinc-200 rounded-2xl">
+              {pendingChangeEntries.map((entry) => (
+                <div
+                  key={entry.key}
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <span className="font-bold text-zinc-900 block truncate">
+                      {entry.studentName}
+                    </span>
+                    <span className="text-[11px] font-mono text-zinc-500">
+                      {entry.date}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 font-mono font-bold shrink-0">
+                    <span className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-600">
+                      {entry.oldStatus}
+                    </span>
+                    <span className="text-zinc-400">→</span>
+                    <span className="px-2 py-0.5 rounded bg-[#FDF2F3] text-[#7C1D26] border border-[#7C1D26]/30">
+                      {entry.newStatus}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsConfirmSaveOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={handleConfirmBulkSave}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs disabled:opacity-50 cursor-pointer"
+              >
+                {isProcessing ? "Saving..." : "Confirm & Save"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Excuse Slip Resolution Modal */}
