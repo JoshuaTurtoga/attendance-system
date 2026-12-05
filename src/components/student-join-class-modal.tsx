@@ -80,6 +80,7 @@ export function StudentJoinClassModal({
         studentName: studentName.trim(),
         program: program.trim(),
         academicLevel: academicLevel.trim(),
+        photoIdUrl: currentUser.ubIdUrl,
       });
 
       setConfirmationMsg(matched.courseTitle);

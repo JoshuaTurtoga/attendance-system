@@ -821,16 +821,30 @@ export function StudentClassDetailModal({
                         (g) => g.gradeItemId === q.id && g.studentId === studentId
                       );
                       const hasScore = grade && grade.score !== null && grade.score !== undefined;
+                      const pct =
+                        hasScore && q.maxScore > 0
+                          ? Math.round(((grade.score as number) / q.maxScore) * 100)
+                          : null;
                       return (
-                        <div key={q.id} className="flex items-center justify-between p-3 text-xs">
-                          <div>
+                        <div key={q.id} className="flex items-center justify-between gap-3 p-3.5 text-xs hover:bg-zinc-50/70 transition">
+                          <div className="min-w-0">
                             <span className="font-bold text-zinc-900">{q.title}</span>
                             <span className="text-zinc-400 font-mono text-[11px] ml-2">Date: {q.date}</span>
+                            {grade?.feedback && (
+                              <p className="text-[11px] text-zinc-500 mt-0.5 italic">
+                                Note: {grade.feedback}
+                              </p>
+                            )}
                           </div>
-                          <div className="font-mono">
+                          <div className="font-mono flex items-center gap-2 shrink-0">
                             <span className={`font-bold ${hasScore ? "text-zinc-900" : "text-zinc-400 italic"}`}>
                               {hasScore ? `${grade.score} / ${q.maxScore}` : "Unrecorded (--)"}
                             </span>
+                            {pct !== null && (
+                              <span className="px-2 py-0.5 rounded-lg bg-purple-50 text-purple-800 border border-purple-200 text-[10px] font-bold">
+                                {pct}%
+                              </span>
+                            )}
                           </div>
                         </div>
                       );
