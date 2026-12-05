@@ -2,7 +2,7 @@
 
 import { ClientPortal } from "./client-portal";
 
-import React, { useState, useEffect, useEffectEvent, useRef } from "react";
+import React, { useState, useEffect, useEffectEvent, useMemo, useRef } from "react";
 import type {
   GradeItem,
   RosterStudent,
@@ -14,6 +14,7 @@ import {
   determineEligibleStudentsForGrading,
   autoGenerateAttendanceFromGrades,
 } from "@/lib/grades/gradebook-engine";
+import { filterActiveRosterForWorkflows } from "@/lib/roster/drop-engine";
 import {
   Sparkles,
   CheckCircle2,
@@ -27,6 +28,8 @@ import {
   MessageSquare,
   Check,
   Calendar,
+  Search,
+  UserX,
 } from "lucide-react";
 
 interface RapidGradingOverlayProps {
@@ -34,6 +37,8 @@ interface RapidGradingOverlayProps {
   students: RosterStudent[];
   initialGrades: StudentGrade[];
   todayAttendance?: AttendanceRecord[];
+  allAttendanceRecords?: AttendanceRecord[];
+  onMarkStudentAbsent?: (studentId: string, date: string) => Promise<void>;
   isOpen: boolean;
   onClose: () => void;
   onSave: (
@@ -50,39 +55,49 @@ interface GradeDraft {
   feedback: string;
 }
 
+type GradingMode = "alphabetical" | "search-and-grade";
+
 export function RapidGradingOverlay({
   gradeItem,
   students,
   initialGrades,
   todayAttendance,
+  allAttendanceRecords,
+  onMarkStudentAbsent,
   isOpen,
   onClose,
   onSave,
 }: RapidGradingOverlayProps) {
-  // Sort students alphabetically
-  const sortedStudents = [...students].sort((a, b) => {
-    const lastNameDiff = a.lastName.localeCompare(b.lastName);
-    if (lastNameDiff !== 0) return lastNameDiff;
-    return a.firstName.localeCompare(b.firstName);
-  });
+  // Exclude dropped students and sort alphabetically
+  const sortedStudents = useMemo(
+    () =>
+      filterActiveRosterForWorkflows(students).sort((a, b) => {
+        const lastNameDiff = a.lastName.localeCompare(b.lastName);
+        if (lastNameDiff !== 0) return lastNameDiff;
+        return a.firstName.localeCompare(b.firstName);
+      }),
+    [students]
+  );
 
-  // Track recorded assessment date
+  const [gradingMode, setGradingMode] = useState<GradingMode>("alphabetical");
   const [recordingDate, setRecordingDate] = useState<string>(
     gradeItem.date || new Date().toISOString().split("T")[0]
   );
 
-  // Check which students already have recorded scores on the roster
-  const isStudentGraded = (studentId: string) => {
+  const isStudentInitiallyGraded = (studentId: string) => {
     const existing = initialGrades.find((g) => g.studentId === studentId);
     return existing?.score !== null && existing?.score !== undefined;
   };
 
-  const pendingStudents = sortedStudents.filter((s) => !isStudentGraded(s.id));
+  const pendingStudents = useMemo(
+    () => sortedStudents.filter((s) => !isStudentInitiallyGraded(s.id)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sortedStudents, initialGrades]
+  );
   const [skipAlreadyGraded, setSkipAlreadyGraded] = useState(
     pendingStudents.length > 0
   );
 
-  // Active student list for rapid input
   const activeStudents =
     skipAlreadyGraded && pendingStudents.length > 0
       ? pendingStudents
@@ -106,27 +121,113 @@ export function RapidGradingOverlay({
   const [skipAbsentToday, setSkipAbsentToday] = useState(true);
   const [showSummaryModal, setShowSummaryModal] = useState(false);
 
+  // Alphabetical mode search + type-to-search
+  const [cardSearchQuery, setCardSearchQuery] = useState("");
+  const [matchCursor, setMatchCursor] = useState(0);
+  const [isCardSearchFocused, setIsCardSearchFocused] = useState(false);
+  const [isFeedbackFocused, setIsFeedbackFocused] = useState(false);
+
+  // Search-and-Grade mode state
+  const [sagSearchQuery, setSagSearchQuery] = useState("");
+  const [sagDropdownIndex, setSagDropdownIndex] = useState(0);
+  const [sagSelectedStudent, setSagSelectedStudent] = useState<RosterStudent | null>(null);
+  const [sagScoreText, setSagScoreText] = useState("");
+  const [sagOverwriteConfirm, setSagOverwriteConfirm] = useState<{
+    student: RosterStudent;
+    oldScore: number;
+    newScore: number | null;
+    newInput: string;
+  } | null>(null);
+
+  // Local optimistic absent tracking for immediate badge feedback
+  const [markedAbsentIds, setMarkedAbsentIds] = useState<Set<string>>(new Set());
+  const [isMarkingAbsent, setIsMarkingAbsent] = useState(false);
+
   const activeCardRef = useRef<HTMLDivElement | null>(null);
   const scoreInputRef = useRef<HTMLInputElement | null>(null);
-  const finishButtonRef = useRef<HTMLButtonElement | null>(null);
+  const cardSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const sagSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const sagScoreInputRef = useRef<HTMLInputElement | null>(null);
   const summaryRef = useRef<HTMLDialogElement | null>(null);
   const summaryTitleRef = useRef<HTMLHeadingElement | null>(null);
 
-  const eligibility = determineEligibleStudentsForGrading(
-    sortedStudents,
-    todayAttendance
+  // Attendance for the active recordingDate
+  const attendanceForDate = useMemo(() => {
+    if (allAttendanceRecords && allAttendanceRecords.length > 0) {
+      return allAttendanceRecords.filter((r) => r.date === recordingDate);
+    }
+    return todayAttendance || [];
+  }, [allAttendanceRecords, recordingDate, todayAttendance]);
+
+  const eligibility = useMemo(
+    () => determineEligibleStudentsForGrading(sortedStudents, attendanceForDate),
+    [sortedStudents, attendanceForDate]
   );
-  const eligibilityMap = React.useMemo(() => {
+
+  const eligibilityMap = useMemo(() => {
     const map: Record<string, boolean> = {};
     for (const item of eligibility) {
       map[item.student.id] = item.isAbsentToday;
     }
+    for (const id of markedAbsentIds) {
+      map[id] = true;
+    }
     return map;
-  }, [eligibility]);
+  }, [eligibility, markedAbsentIds]);
 
   const currentStudent = activeStudents[currentIndex] || activeStudents[0];
 
-  // Focus input and scroll into view smoothly
+  // Alphabetical search matching indices
+  const matchingIndices = useMemo(() => {
+    const q = cardSearchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const indices: number[] = [];
+    activeStudents.forEach((s, idx) => {
+      const full = `${s.lastName} ${s.firstName} ${s.studentNumber}`.toLowerCase();
+      if (full.includes(q)) indices.push(idx);
+    });
+    return indices;
+  }, [cardSearchQuery, activeStudents]);
+
+  const updateCardSearch = (nextQuery: string) => {
+    setCardSearchQuery(nextQuery);
+    const q = nextQuery.trim().toLowerCase();
+    if (!q) {
+      setMatchCursor(0);
+      return;
+    }
+    const firstIdx = activeStudents.findIndex((s) => {
+      const full = `${s.lastName} ${s.firstName} ${s.studentNumber}`.toLowerCase();
+      return full.includes(q);
+    });
+    setMatchCursor(0);
+    if (firstIdx >= 0) setCurrentIndex(firstIdx);
+  };
+
+  const handleJumpNextMatch = () => {
+    if (matchingIndices.length === 0) return;
+    const nextCursor = (matchCursor + 1) % matchingIndices.length;
+    setMatchCursor(nextCursor);
+    setCurrentIndex(matchingIndices[nextCursor]);
+  };
+
+  // Search-and-Grade dropdown results: ungraded first, already-graded at end
+  const sagDropdownResults = useMemo(() => {
+    const q = sagSearchQuery.trim().toLowerCase();
+    const matches = sortedStudents.filter((s) => {
+      if (!q) return true;
+      const full = `${s.lastName} ${s.firstName} ${s.studentNumber}`.toLowerCase();
+      return full.includes(q);
+    });
+    return matches.sort((a, b) => {
+      const aGraded = gradesMap[a.id]?.score !== null && gradesMap[a.id]?.score !== undefined;
+      const bGraded = gradesMap[b.id]?.score !== null && gradesMap[b.id]?.score !== undefined;
+      if (aGraded !== bGraded) return aGraded ? 1 : -1;
+      return a.lastName.localeCompare(b.lastName);
+    });
+  }, [sagSearchQuery, sortedStudents, gradesMap]);
+
+  // Auto-center active card & focus score input in Alphabetical mode
   useEffect(() => {
     if (!isOpen) return;
     if (showSummaryModal) {
@@ -137,16 +238,38 @@ export function RapidGradingOverlay({
       }
       return;
     }
-    if (!activeCardRef.current) {
-      finishButtonRef.current?.focus();
-      return;
+    if (gradingMode === "alphabetical" && activeCardRef.current) {
+      activeCardRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      if (!isCardSearchFocused && !isFeedbackFocused) {
+        scoreInputRef.current?.focus();
+      }
     }
-    activeCardRef.current.scrollIntoView({
-      behavior: "smooth",
-      block: "center",
-    });
-    scoreInputRef.current?.focus();
-  }, [currentStudent?.id, isOpen, showSummaryModal]);
+  }, [currentStudent?.id, isOpen, showSummaryModal, gradingMode, isCardSearchFocused, isFeedbackFocused]);
+
+  // Flush the active score input value into gradesMap (fixes blur-save bug)
+  const updateScore = (studentId: string, scoreInput: string, badInput = false) => {
+    const validation = validateScoreInput(badInput ? Number.NaN : scoreInput, gradeItem.maxScore);
+    setGradesMap((prev) => ({
+      ...prev,
+      [studentId]: {
+        scoreInput,
+        score: validation.score,
+        scoreError: validation.error,
+        feedback: prev[studentId]?.feedback ?? "",
+      },
+    }));
+    return validation;
+  };
+
+  const flushActiveInput = () => {
+    if (gradingMode === "alphabetical" && currentStudent && scoreInputRef.current) {
+      const { value, validity } = scoreInputRef.current;
+      updateScore(currentStudent.id, value, validity.badInput);
+    }
+  };
 
   const reviewInvalidScore = (updatedStudentId?: string) => {
     const invalidStudent = sortedStudents.find(
@@ -155,6 +278,7 @@ export function RapidGradingOverlay({
     if (!invalidStudent) return false;
 
     setShowSummaryModal(false);
+    setGradingMode("alphabetical");
     const activeIndex = activeStudents.indexOf(invalidStudent);
     if (activeIndex === -1) {
       setSkipAlreadyGraded(false);
@@ -162,18 +286,18 @@ export function RapidGradingOverlay({
     } else {
       setCurrentIndex(activeIndex);
     }
-    if (invalidStudent.id === currentStudent?.id) scoreInputRef.current?.focus();
     return true;
   };
 
   const openSummary = (updatedStudentId?: string) => {
+    flushActiveInput();
     if (!reviewInvalidScore(updatedStudentId)) setShowSummaryModal(true);
   };
 
-  // Advance to next eligible student in active queue
   const advanceToNext = (fromIndex: number, updatedStudentId?: string) => {
+    flushActiveInput();
     let nextIdx = fromIndex + 1;
-    if (skipAbsentToday && todayAttendance && todayAttendance.length > 0) {
+    if (skipAbsentToday && attendanceForDate.length > 0) {
       while (
         nextIdx < activeStudents.length &&
         eligibilityMap[activeStudents[nextIdx]?.id]
@@ -189,67 +313,145 @@ export function RapidGradingOverlay({
     }
   };
 
-  // Move to previous eligible student in active queue
   const moveToPrev = (fromIndex: number) => {
+    flushActiveInput();
     let prevIdx = fromIndex - 1;
-    if (skipAbsentToday && todayAttendance && todayAttendance.length > 0) {
+    if (skipAbsentToday && attendanceForDate.length > 0) {
       while (prevIdx >= 0 && eligibilityMap[activeStudents[prevIdx]?.id]) {
         prevIdx--;
       }
     }
-
-    if (prevIdx >= 0) {
-      setCurrentIndex(prevIdx);
-    }
-  };
-
-  const updateScore = (studentId: string, scoreInput: string, badInput = false) => {
-    const validation = validateScoreInput(badInput ? Number.NaN : scoreInput, gradeItem.maxScore);
-    setGradesMap((prev) => ({
-      ...prev,
-      [studentId]: {
-        scoreInput,
-        score: validation.score,
-        scoreError: validation.error,
-        feedback: prev[studentId]?.feedback ?? "",
-      },
-    }));
-    return validation.valid;
+    if (prevIdx >= 0) setCurrentIndex(prevIdx);
   };
 
   const handleScoreConfirm = () => {
     if (!currentStudent) return;
-    const draft = gradesMap[currentStudent.id];
-    if (draft?.scoreError) return;
-    if (updateScore(currentStudent.id, draft?.scoreInput ?? "")) {
+    const rawVal = scoreInputRef.current?.value ?? gradesMap[currentStudent.id]?.scoreInput ?? "";
+    const bad = scoreInputRef.current?.validity.badInput ?? false;
+    const validation = updateScore(currentStudent.id, rawVal, bad);
+    if (validation.valid) {
       advanceToNext(currentIndex, currentStudent.id);
     }
   };
 
   const handleQuickScore = (val: number | null) => {
     if (!currentStudent) return;
-    if (updateScore(currentStudent.id, val === null ? "" : String(val))) {
+    const validation = updateScore(currentStudent.id, val === null ? "" : String(val));
+    if (validation.valid) {
       advanceToNext(currentIndex, currentStudent.id);
     }
   };
 
-  // Keyboard navigation handler
-  const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key === "Escape" && !showSummaryModal) {
-      e.preventDefault();
-      onClose();
+  const handleMarkAsAbsent = async (studentId: string) => {
+    if (!onMarkStudentAbsent || isMarkingAbsent) return;
+    setIsMarkingAbsent(true);
+    try {
+      await onMarkStudentAbsent(studentId, recordingDate);
+      setMarkedAbsentIds((prev) => new Set(prev).add(studentId));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to mark student absent");
+    } finally {
+      setIsMarkingAbsent(false);
+    }
+  };
+
+  // Search-and-Grade handlers
+  const handleSelectSagStudent = (student: RosterStudent) => {
+    setSagSelectedStudent(student);
+    const existing = gradesMap[student.id]?.score;
+    setSagScoreText(existing !== null && existing !== undefined ? String(existing) : "");
+    setTimeout(() => sagScoreInputRef.current?.focus(), 0);
+  };
+
+  const handleSubmitSagScore = () => {
+    if (!sagSelectedStudent) return;
+    const validation = validateScoreInput(sagScoreText, gradeItem.maxScore);
+    if (!validation.valid) {
+      alert(validation.error || "Invalid score");
       return;
     }
 
-    if (e.key === "Enter" && !showSummaryModal) {
+    const prevScore = gradesMap[sagSelectedStudent.id]?.score;
+    if (prevScore !== null && prevScore !== undefined) {
+      setSagOverwriteConfirm({
+        student: sagSelectedStudent,
+        oldScore: prevScore,
+        newScore: validation.score,
+        newInput: sagScoreText,
+      });
+      return;
+    }
+
+    updateScore(sagSelectedStudent.id, sagScoreText);
+    setSagSelectedStudent(null);
+    setSagScoreText("");
+    setSagSearchQuery("");
+    setSagDropdownIndex(0);
+    setTimeout(() => sagSearchInputRef.current?.focus(), 0);
+  };
+
+  const handleConfirmSagOverwrite = () => {
+    if (!sagOverwriteConfirm) return;
+    updateScore(sagOverwriteConfirm.student.id, sagOverwriteConfirm.newInput);
+    setSagOverwriteConfirm(null);
+    setSagSelectedStudent(null);
+    setSagScoreText("");
+    setSagSearchQuery("");
+    setSagDropdownIndex(0);
+    setTimeout(() => sagSearchInputRef.current?.focus(), 0);
+  };
+
+  // Keyboard navigation handler
+  const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (showSummaryModal || sagOverwriteConfirm) return;
+
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (gradingMode === "alphabetical" && cardSearchQuery) {
+        updateCardSearch("");
+      } else {
+        openSummary();
+      }
+      return;
+    }
+
+    if (gradingMode !== "alphabetical") return;
+
+    if (isCardSearchFocused) {
+      if (e.key === "Enter" && matchingIndices.length > 0) {
+        e.preventDefault();
+        handleJumpNextMatch();
+      }
+      return;
+    }
+
+    if (e.key === "Enter") {
       e.preventDefault();
       handleScoreConfirm();
       return;
     }
 
-    if (e.key === "ArrowUp" && !showSummaryModal) {
+    if (e.key === "ArrowUp" && !isFeedbackFocused) {
       e.preventDefault();
       moveToPrev(currentIndex);
+      return;
+    }
+
+    // Type-to-search letters when neither feedback nor score input is taking text
+    // (scoreInput is type="number", so typing letters a-z starts name search!)
+    if (
+      !isFeedbackFocused &&
+      e.key.length === 1 &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      /[a-z\s]/i.test(e.key)
+    ) {
+      e.preventDefault();
+      updateCardSearch(cardSearchQuery + e.key);
+    } else if (!isFeedbackFocused && cardSearchQuery && e.key === "Backspace" && document.activeElement !== scoreInputRef.current) {
+      e.preventDefault();
+      updateCardSearch(cardSearchQuery.slice(0, -1));
     }
   });
 
@@ -264,6 +466,9 @@ export function RapidGradingOverlay({
   const scoredCount = Object.values(gradesMap).filter(
     (g) => g.score !== null && g.score !== undefined
   ).length;
+  const ungradedStudents = sortedStudents.filter(
+    (s) => gradesMap[s.id]?.score === null || gradesMap[s.id]?.score === undefined
+  );
   const progressPct =
     sortedStudents.length > 0
       ? Math.round((scoredCount / sortedStudents.length) * 100)
@@ -274,8 +479,7 @@ export function RapidGradingOverlay({
       ? Math.round(gradeItem.maxScore * 75) / 100
       : roundedThreeQuarterScore;
 
-  // Check if today's attendance was already recorded
-  const hasAttendanceToday = Boolean(todayAttendance && todayAttendance.length > 0);
+  const hasAttendanceForDate = attendanceForDate.length > 0;
 
   const handleFinalCommit = (autoGenAttendance: boolean) => {
     if (reviewInvalidScore()) return;
@@ -304,513 +508,766 @@ export function RapidGradingOverlay({
 
   return (
     <ClientPortal>
-    <div className="fixed inset-0 z-[60] flex flex-col bg-zinc-950/70 backdrop-blur-md overflow-hidden animate-in fade-in duration-200">
-      {/* Top Glass Bar */}
-      <div className="shrink-0 bg-white/90 backdrop-blur-lg border-b border-zinc-200 px-6 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-4">
-        {/* Left: Activity Info & Recording Date */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C1D26] text-white text-xs font-bold tracking-wide uppercase shadow-xs">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Rapid Grading Spotlight</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-zinc-900">
-              {gradeItem.title}
-            </span>
-            <span className="text-zinc-300">|</span>
-            <span className="text-xs font-mono font-semibold text-[#7C1D26] bg-[#7C1D26]/5 px-2 py-0.5 rounded">
-              Max: {gradeItem.maxScore} pts
-            </span>
-            <span className="text-zinc-300">|</span>
-            <label
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-zinc-100 hover:bg-zinc-200/80 border border-zinc-200/70 text-xs font-medium text-zinc-700 transition cursor-pointer"
-              title="Assessment recording date"
-            >
-              <Calendar className="w-3 h-3 text-[#7C1D26] shrink-0" />
-              <input
-                type="date"
-                value={recordingDate}
-                onChange={(e) => setRecordingDate(e.target.value)}
-                className="bg-transparent text-xs font-mono font-bold text-zinc-800 focus:outline-none cursor-pointer"
-              />
-            </label>
-          </div>
-        </div>
-
-        {/* Center: Progress Counter & Skip Filters */}
-        <div className="flex items-center gap-4">
-          <div className="text-right">
-            <div className="text-xs font-bold text-zinc-800">
-              {scoredCount} of {sortedStudents.length} Graded ({progressPct}%)
+      <div className="fixed inset-0 z-[60] flex flex-col bg-zinc-950/70 backdrop-blur-md overflow-hidden animate-in fade-in duration-200">
+        {/* Top Glass Bar */}
+        <div className="shrink-0 bg-white/95 backdrop-blur-lg border-b border-zinc-200 px-6 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+          {/* Left: Activity Info, Mode Switcher & Date */}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C1D26] text-white text-xs font-bold tracking-wide uppercase shadow-xs">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Rapid Grading</span>
             </div>
-            {skipAlreadyGraded && pendingStudents.length > 0 && (
-              <div className="text-[10px] text-amber-700 font-semibold">
-                Focusing on {pendingStudents.length} pending ({sortedStudents.length - pendingStudents.length} completed skipped)
-              </div>
-            )}
-            <div className="w-32 h-1.5 bg-zinc-200 rounded-full overflow-hidden mt-1 ml-auto">
-              <div
-                className="h-full bg-[#7C1D26] transition-all duration-300 rounded-full"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-          </div>
 
-          <div className="flex flex-col gap-1">
-            {pendingStudents.length > 0 && pendingStudents.length < sortedStudents.length && (
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-zinc-600 bg-zinc-100 px-2.5 py-1 rounded-xl cursor-pointer hover:bg-zinc-200 transition">
-                <input
-                  type="checkbox"
-                  checked={skipAlreadyGraded}
-                  onChange={(e) => {
-                    setSkipAlreadyGraded(e.target.checked);
-                    setCurrentIndex(0);
-                  }}
-                  className="accent-[#7C1D26]"
-                />
-                <span>Skip Already Graded</span>
-              </label>
-            )}
-
-            {/* Skip Absent Students Toggle */}
-            {hasAttendanceToday && (
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-zinc-600 bg-zinc-100 px-2.5 py-1 rounded-xl cursor-pointer hover:bg-zinc-200 transition">
-                <input
-                  type="checkbox"
-                  checked={skipAbsentToday}
-                  onChange={(e) => setSkipAbsentToday(e.target.checked)}
-                  className="accent-[#7C1D26]"
-                />
-                <span>Auto-skip Absent Students</span>
-              </label>
-            )}
-          </div>
-        </div>
-
-        {/* Right: Actions */}
-        <div className="flex items-center gap-3">
-          <button
-            ref={finishButtonRef}
-            onClick={() => openSummary()}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-semibold shadow-sm transition cursor-pointer"
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>Finish Grading</span>
-          </button>
-
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-xl text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 transition cursor-pointer"
-            title="Exit (Esc)"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Keyboard Hint Ribbon */}
-      <div className="shrink-0 bg-white/70 backdrop-blur-md border-b border-zinc-200/80 px-6 py-2 flex items-center justify-between text-[11px] text-zinc-600">
-        <div className="flex items-center gap-3">
-          <span className="font-semibold text-zinc-900 uppercase tracking-wider text-[10px]">
-            Grading Shortcuts:
-          </span>
-          <span>
-            <kbd className="px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-700 font-mono mr-1">
-              Enter
-            </kbd>
-            Save &amp; Next
-          </span>
-          <span>
-            <kbd className="px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-700 font-mono mr-1">
-              ↑
-            </kbd>
-            Previous
-          </span>
-          <span>
-            <kbd className="px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-700 font-mono mr-1">
-              Esc
-            </kbd>
-            Exit
-          </span>
-        </div>
-        <div className="text-zinc-400">
-          Leave the score empty or select Missing / Blank to leave it ungraded.
-        </div>
-      </div>
-
-      {/* Main Spotlight Stack */}
-      <div className="flex-1 overflow-y-auto p-6 md:p-12 space-y-4 max-w-4xl w-full mx-auto">
-        {activeStudents.map((student, index) => {
-          const isActive = index === currentIndex;
-          const draft = gradesMap[student.id];
-          const studentScore = draft?.score;
-          const inputError = draft?.scoreError;
-          const isGraded = studentScore !== null && studentScore !== undefined;
-          const isAbsent = eligibilityMap[student.id];
-
-          if (!isActive) {
-            return (
-              <div
-                key={student.id}
-                onClick={() => setCurrentIndex(index)}
-                className="group flex items-center justify-between p-3.5 rounded-2xl bg-white/70 backdrop-blur-sm border border-zinc-200/60 shadow-xs opacity-50 hover:opacity-85 transition-all cursor-pointer transform scale-[0.99] hover:scale-[1.0]"
+            {/* Mode Switcher: Alphabetical Order vs Search and Grade */}
+            <div className="inline-flex rounded-xl bg-zinc-100 p-0.5 border border-zinc-200">
+              <button
+                type="button"
+                onClick={() => setGradingMode("alphabetical")}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  gradingMode === "alphabetical"
+                    ? "bg-white text-[#7C1D26] shadow-2xs"
+                    : "text-zinc-600 hover:text-zinc-900"
+                }`}
               >
-                <div className="flex items-center gap-3">
-                  <span className="w-7 text-center font-mono text-xs font-bold text-zinc-400 group-hover:text-zinc-700">
-                    #{index + 1}
-                  </span>
-                  <div className="w-8 h-8 rounded-full bg-zinc-200 flex items-center justify-center overflow-hidden shrink-0">
-                    {student.avatarUrl ? (
-                      <img
-                        src={student.avatarUrl}
-                        alt={student.lastName}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span className="text-xs font-bold text-zinc-500">
-                        {student.lastName[0]}
-                      </span>
-                    )}
-                  </div>
-                  <div>
-                    <span className="text-sm font-semibold text-zinc-800">
-                      {student.lastName}, {student.firstName}{" "}
-                      {student.middleInitial || ""}
-                    </span>
-                    <span className="ml-2 font-mono text-xs text-zinc-400">
-                      {student.studentNumber}
-                    </span>
-                    {!student.userId && (
-                      <span className="ml-2 px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 font-mono text-[9px] font-bold">
-                        Unlinked
-                      </span>
-                    )}
-                  </div>
-                </div>
+                Alphabetical Order
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  flushActiveInput();
+                  setGradingMode("search-and-grade");
+                  setTimeout(() => sagSearchInputRef.current?.focus(), 0);
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  gradingMode === "search-and-grade"
+                    ? "bg-white text-[#7C1D26] shadow-2xs"
+                    : "text-zinc-600 hover:text-zinc-900"
+                }`}
+              >
+                Search &amp; Grade
+              </button>
+            </div>
 
-                <div className="flex items-center gap-2">
-                  {isAbsent && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                      Absent Today
-                    </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-zinc-900">{gradeItem.title}</span>
+              <span className="text-xs font-mono font-semibold text-[#7C1D26] bg-[#7C1D26]/5 px-2 py-0.5 rounded">
+                TPS: {gradeItem.maxScore}
+              </span>
+              <label
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-zinc-100 hover:bg-zinc-200/80 border border-zinc-200/70 text-xs font-medium text-zinc-700 transition cursor-pointer"
+                title="Assessment recording date"
+              >
+                <Calendar className="w-3 h-3 text-[#7C1D26] shrink-0" />
+                <input
+                  type="date"
+                  value={recordingDate}
+                  onChange={(e) => setRecordingDate(e.target.value)}
+                  className="bg-transparent text-xs font-mono font-bold text-zinc-800 focus:outline-none cursor-pointer"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Right: Search, Progress & Finish */}
+          <div className="flex flex-wrap items-center gap-3">
+            {gradingMode === "alphabetical" && (
+              <div className="flex items-center gap-1.5">
+                <div className="relative w-44">
+                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    ref={cardSearchInputRef}
+                    type="text"
+                    value={cardSearchQuery}
+                    onFocus={() => setIsCardSearchFocused(true)}
+                    onBlur={() => setIsCardSearchFocused(false)}
+                    onChange={(e) => updateCardSearch(e.target.value)}
+                    placeholder="Search or type name..."
+                    className="w-full pl-8 pr-6 py-1.5 rounded-xl border border-zinc-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#7C1D26]/30"
+                  />
+                  {cardSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => updateCardSearch("")}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
                   )}
-                  {isGraded ? (
-                    <span className="px-3 py-1 rounded-xl text-xs font-bold font-mono bg-emerald-100 text-emerald-800 border border-emerald-300">
-                      {studentScore} / {gradeItem.maxScore}
-                    </span>
-                  ) : (
-                    <span className="text-xs text-zinc-400 font-mono px-2 py-1 rounded-lg bg-zinc-100">
-                      -- / {gradeItem.maxScore}
-                    </span>
-                  )}
                 </div>
-              </div>
-            );
-          }
-
-          // Active Student Card
-          return (
-            <div
-              key={student.id}
-              ref={activeCardRef}
-              className="relative p-6 md:p-8 rounded-3xl bg-white border-2 border-[#7C1D26]/40 shadow-2xl ring-4 ring-[#7C1D26]/10 transform scale-[1.02] transition-all duration-300 space-y-6 z-20"
-            >
-              {/* Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-2xl bg-zinc-100 border border-zinc-200 overflow-hidden shrink-0 flex items-center justify-center shadow-xs">
-                    {student.avatarUrl ? (
-                      <img
-                        src={student.avatarUrl}
-                        alt={student.lastName}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <User className="w-7 h-7 text-zinc-400" />
-                    )}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-md bg-[#7C1D26] text-white font-mono text-[10px] font-bold">
-                        ACTIVE #{index + 1}
-                      </span>
-                      {!student.userId && (
-                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 font-mono text-[10px] font-bold">
-                          Unlinked
-                        </span>
-                      )}
-                      <span className="font-mono text-xs font-semibold text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded">
-                        {student.studentNumber}
-                      </span>
-                    </div>
-                    <h2 className="text-xl md:text-2xl font-black text-zinc-950 mt-1 tracking-tight">
-                      {student.lastName}, {student.firstName}{" "}
-                      {student.middleInitial || ""}
-                    </h2>
-                    <p className="text-xs text-zinc-500 font-medium mt-0.5">
-                      {student.program} · {student.academicLevel}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Today Attendance Tag */}
-                {isAbsent ? (
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
-                    <XCircle className="w-4 h-4 text-rose-600" />
-                    <span>Absent in Class Today</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>Present in Class Today</span>
-                  </div>
+                {matchingIndices.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleJumpNextMatch}
+                    className="px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold border border-amber-300 cursor-pointer"
+                  >
+                    {matchCursor + 1}/{matchingIndices.length} Next
+                  </button>
                 )}
               </div>
+            )}
 
-              {/* Score Input Box & Quick Buttons */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="student-score"
-                    className="text-xs font-bold text-zinc-700 uppercase tracking-wider"
-                  >
-                    Earned Score (Max {gradeItem.maxScore} pts):
-                  </label>
-                  {inputError && (
-                    <span id="student-score-error" role="alert" className="text-xs font-bold text-rose-600">
-                      {inputError}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <div className="relative flex-1">
-                    <input
-                      id="student-score"
-                      ref={scoreInputRef}
-                      type="number"
-                      step="any"
-                      min="0"
-                      max={gradeItem.maxScore}
-                      value={draft?.scoreInput ?? ""}
-                      aria-invalid={Boolean(inputError)}
-                      aria-describedby={inputError ? "student-score-error" : undefined}
-                      onInput={(e) => {
-                        const { value, validity } = e.currentTarget;
-                        updateScore(student.id, value, validity.badInput);
-                      }}
-                      placeholder="Enter score or leave blank..."
-                      className={`w-full px-5 py-3.5 rounded-2xl border text-xl font-black font-mono text-zinc-950 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 transition ${
-                        inputError
-                          ? "border-rose-400 focus:ring-rose-500 bg-rose-50/40"
-                          : "border-zinc-200 focus:ring-[#7C1D26]"
-                      }`}
-                    />
-                    <span className="absolute right-4 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-zinc-400">
-                      / {gradeItem.maxScore}
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleScoreConfirm}
-                    className="px-6 py-3.5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer"
-                  >
-                    Confirm &amp; Next (Enter)
-                  </button>
-                </div>
-
-                {/* Quick Score Preset Pills */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
-                    Quick Assign:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickScore(gradeItem.maxScore)}
-                    className="px-3 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 transition cursor-pointer"
-                  >
-                    Full Score ({gradeItem.maxScore})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickScore(threeQuarterScore)}
-                    className="px-3 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold border border-blue-200 transition cursor-pointer"
-                  >
-                    75% ({threeQuarterScore})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleQuickScore(Math.round(gradeItem.maxScore * 0.5))
-                    }
-                    className="px-3 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold border border-amber-200 transition cursor-pointer"
-                  >
-                    50% ({Math.round(gradeItem.maxScore * 0.5)})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickScore(0)}
-                    className="px-3 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-bold border border-rose-200 transition cursor-pointer"
-                  >
-                    Zero (0)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickScore(null)}
-                    className="px-3 py-1 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold border border-zinc-200 transition cursor-pointer"
-                    title="Mark unrecorded (null) - will not lower student's average"
-                  >
-                    Missing / Blank (--)
-                  </button>
-                </div>
+            <div className="text-right">
+              <div className="text-xs font-bold text-zinc-800">
+                {gradingMode === "alphabetical" && activeStudents.length > 0
+                  ? `Student ${currentIndex + 1}/${activeStudents.length} · `
+                  : ""}
+                {scoredCount} of {sortedStudents.length} Graded ({progressPct}%)
               </div>
-
-              {/* Remarks / Feedback */}
-              <div className="space-y-1.5">
-                <label className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700">
-                  <MessageSquare className="w-3.5 h-3.5 text-[#7C1D26]" />
-                  <span>Optional Student Feedback / Notes:</span>
-                </label>
-                <input
-                  type="text"
-                  value={gradesMap[student.id]?.feedback || ""}
-                  onChange={(e) =>
-                    setGradesMap((prev) => ({
-                      ...prev,
-                      [student.id]: {
-                        scoreInput: prev[student.id]?.scoreInput ?? "",
-                        score: prev[student.id]?.score ?? null,
-                        scoreError: prev[student.id]?.scoreError,
-                        feedback: e.target.value,
-                      },
-                    }))
-                  }
-                  placeholder="e.g. Excellent explanation of system constraints..."
-                  className="w-full px-4 py-2 rounded-xl border border-zinc-200 text-xs text-zinc-800 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26] transition"
+              <div className="w-36 h-1.5 bg-zinc-200 rounded-full overflow-hidden mt-1 ml-auto">
+                <div
+                  className="h-full bg-[#7C1D26] transition-all duration-300 rounded-full"
+                  style={{ width: `${progressPct}%` }}
                 />
               </div>
-
-              {/* Navigation Footer */}
-              <div className="flex items-center justify-between pt-4 border-t border-zinc-100">
-                <button
-                  type="button"
-                  disabled={index === 0}
-                  onClick={() => moveToPrev(index)}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
-                >
-                  <ChevronUp className="w-4 h-4" />
-                  <span>Previous Student (↑)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => advanceToNext(index)}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
-                >
-                  <span>Skip / Next Student (Enter)</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Completion & Scenario B Modal */}
-      {showSummaryModal && (
-        <dialog
-          ref={summaryRef}
-          aria-labelledby="rapid-grading-summary-title"
-          onCancel={(event) => {
-            event.preventDefault();
-            setShowSummaryModal(false);
-          }}
-          className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-y-auto justify-center bg-transparent p-4 open:flex backdrop:bg-zinc-950/70 backdrop:backdrop-blur-md"
-        >
-          <div className="my-auto w-full max-w-lg shrink-0 bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-6">
-            <div className="text-center space-y-2">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200 shadow-xs">
-                <CheckCircle2 className="w-6 h-6" />
-              </div>
-              <h3
-                id="rapid-grading-summary-title"
-                ref={summaryTitleRef}
-                tabIndex={-1}
-                className="text-xl font-black text-zinc-950 tracking-tight"
-              >
-                Assessment Grading Completed
-              </h3>
-              <p className="text-xs text-zinc-500">
-                {gradeItem.title} · Max: {gradeItem.maxScore} pts · {scoredCount} of {sortedStudents.length} scored
-              </p>
             </div>
 
-            {/* Scenario B Cross-Module Attendance Prompt (DOCUMENTATION.md § 4.B.TAB 3) */}
-            {!hasAttendanceToday ? (
-              <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-3">
-                <div className="flex items-center gap-2 text-amber-900 font-bold text-xs">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>Cross-Module Workflow: Auto-Generate Attendance from Grades?</span>
-                </div>
-                <p className="text-xs text-amber-800 leading-relaxed">
-                  No attendance record exists for this session date ({recordingDate}). Would you like to automatically generate attendance from this assessment?
+            <button
+              onClick={() => openSummary()}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-semibold shadow-sm transition cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>Finish Grading</span>
+            </button>
+
+            <button
+              onClick={() => openSummary()}
+              className="p-1.5 rounded-xl text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 transition cursor-pointer"
+              title="Exit (Esc)"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Mode Body */}
+        {gradingMode === "search-and-grade" ? (
+          <div className="flex-1 overflow-y-auto p-6 md:p-10 max-w-2xl w-full mx-auto space-y-6">
+            <div className="bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-5">
+              <div>
+                <h3 className="text-base font-bold text-zinc-950">
+                  Search &amp; Grade (Unsorted Paper Stack)
+                </h3>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Search a student by name or ID, press Enter to select, input their score, and press Enter to save &amp; loop.
                 </p>
-                <div className="text-[11px] text-amber-900 bg-white/70 p-2.5 rounded-xl border border-amber-200 space-y-1">
-                  <div>• Students with a recorded score ({scoredCount}) → <strong>Present (P)</strong></div>
-                  <div>• Students without recorded scores ({sortedStudents.length - scoredCount}) → <strong>Unmarked / Preserved</strong></div>
-                  <div className="text-[10px] text-amber-700 italic pt-1">
-                    *Attendance records will be saved directly to the database exclusively for students with recorded scores.
+              </div>
+
+              {!sagSelectedStudent ? (
+                <div className="space-y-3">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      ref={sagSearchInputRef}
+                      type="text"
+                      autoFocus
+                      value={sagSearchQuery}
+                      onChange={(e) => {
+                        setSagSearchQuery(e.target.value);
+                        setSagDropdownIndex(0);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "ArrowDown") {
+                          e.preventDefault();
+                          setSagDropdownIndex((prev) =>
+                            Math.min(prev + 1, Math.max(0, sagDropdownResults.length - 1))
+                          );
+                        } else if (e.key === "ArrowUp") {
+                          e.preventDefault();
+                          setSagDropdownIndex((prev) => Math.max(0, prev - 1));
+                        } else if (e.key === "Enter" && sagDropdownResults.length > 0) {
+                          e.preventDefault();
+                          const target =
+                            sagDropdownResults.length === 1
+                              ? sagDropdownResults[0]
+                              : sagDropdownResults[sagDropdownIndex] || sagDropdownResults[0];
+                          if (target) handleSelectSagStudent(target);
+                        }
+                      }}
+                      placeholder="Type student name or ID..."
+                      className="w-full pl-10 pr-4 py-3 rounded-2xl border border-zinc-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
+                    />
+                  </div>
+
+                  <div className="max-h-72 overflow-y-auto rounded-2xl border border-zinc-200 divide-y divide-zinc-100">
+                    {sagDropdownResults.length === 0 ? (
+                      <p className="p-4 text-xs text-zinc-400 text-center">No matching students</p>
+                    ) : (
+                      sagDropdownResults.map((st, idx) => {
+                        const existingScore = gradesMap[st.id]?.score;
+                        const alreadyGraded = existingScore !== null && existingScore !== undefined;
+                        const highlighted = idx === sagDropdownIndex;
+                        return (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => handleSelectSagStudent(st)}
+                            className={`w-full px-4 py-2.5 flex items-center justify-between text-left text-xs transition cursor-pointer ${
+                              highlighted ? "bg-[#7C1D26]/10" : "hover:bg-zinc-50"
+                            }`}
+                          >
+                            <div>
+                              <span className="font-bold text-zinc-900">
+                                {st.lastName}, {st.firstName}
+                              </span>
+                              <span className="ml-2 font-mono text-zinc-500">
+                                {st.studentNumber}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {eligibilityMap[st.id] && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                  Absent in Attendance
+                                </span>
+                              )}
+                              {alreadyGraded ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                  Already Graded ({existingScore})
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-zinc-400 font-semibold">
+                                  Ungraded
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-black text-zinc-950">
+                        {sagSelectedStudent.lastName}, {sagSelectedStudent.firstName}
+                      </p>
+                      <p className="text-xs font-mono text-zinc-500">
+                        {sagSelectedStudent.studentNumber} · {sagSelectedStudent.program}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSagSelectedStudent(null);
+                        setTimeout(() => sagSearchInputRef.current?.focus(), 0);
+                      }}
+                      className="text-xs font-semibold text-zinc-600 hover:text-zinc-900 underline cursor-pointer"
+                    >
+                      Change Student
+                    </button>
+                  </div>
 
-                <div className="flex flex-col sm:flex-row items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => handleFinalCommit(false)}
-                    className="w-full sm:w-auto px-4 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
+                  {eligibilityMap[sagSelectedStudent.id] && (
+                    <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center gap-2">
+                      <XCircle className="w-4 h-4 text-rose-600" />
+                      <span>Marked as Absent in Attendance ({recordingDate})</span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-3">
+                    <div className="relative flex-1">
+                      <input
+                        ref={sagScoreInputRef}
+                        type="number"
+                        step="any"
+                        min="0"
+                        max={gradeItem.maxScore}
+                        value={sagScoreText}
+                        onChange={(e) => setSagScoreText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleSubmitSagScore();
+                          }
+                        }}
+                        placeholder={`Score (TPS: ${gradeItem.maxScore})`}
+                        className="w-full px-4 py-3 rounded-2xl border border-zinc-300 text-lg font-black font-mono focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
+                      />
+                      <span className="absolute right-4 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-zinc-400">
+                        / {gradeItem.maxScore}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSubmitSagScore}
+                      className="px-5 py-3.5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold cursor-pointer"
+                    >
+                      Save &amp; Next (Enter)
+                    </button>
+                  </div>
+
+                  {onMarkStudentAbsent && !eligibilityMap[sagSelectedStudent.id] && (
+                    <button
+                      type="button"
+                      disabled={isMarkingAbsent}
+                      onClick={() => handleMarkAsAbsent(sagSelectedStudent.id)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-bold cursor-pointer"
+                    >
+                      <UserX className="w-3.5 h-3.5" />
+                      <span>Mark as Absent in Attendance</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* Alphabetical Order Spotlight Stack */
+          <div className="flex-1 overflow-y-auto p-6 md:p-10 space-y-4 max-w-4xl w-full mx-auto">
+            {/* Filter pills */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                {pendingStudents.length > 0 && pendingStudents.length < sortedStudents.length && (
+                  <label className="flex items-center gap-1.5 font-semibold text-white bg-white/15 px-3 py-1.5 rounded-xl cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={skipAlreadyGraded}
+                      onChange={(e) => {
+                        flushActiveInput();
+                        setSkipAlreadyGraded(e.target.checked);
+                        setCurrentIndex(0);
+                      }}
+                      className="accent-[#7C1D26]"
+                    />
+                    <span>Skip Already Graded</span>
+                  </label>
+                )}
+                {hasAttendanceForDate && (
+                  <label className="flex items-center gap-1.5 font-semibold text-white bg-white/15 px-3 py-1.5 rounded-xl cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={skipAbsentToday}
+                      onChange={(e) => setSkipAbsentToday(e.target.checked)}
+                      className="accent-[#7C1D26]"
+                    />
+                    <span>Auto-skip Absent Students</span>
+                  </label>
+                )}
+              </div>
+              <span className="text-[11px] text-white/75">
+                Scores auto-save when moving or clicking away
+              </span>
+            </div>
+
+            {activeStudents.map((student, index) => {
+              const isActive = index === currentIndex;
+              const draft = gradesMap[student.id];
+              const studentScore = draft?.score;
+              const inputError = draft?.scoreError;
+              const isGraded = studentScore !== null && studentScore !== undefined && !inputError;
+              const isAbsent = eligibilityMap[student.id];
+              const isMatch = matchingIndices.includes(index);
+
+              if (!isActive) {
+                return (
+                  <div
+                    key={student.id}
+                    onClick={() => {
+                      flushActiveInput();
+                      setCurrentIndex(index);
+                    }}
+                    className={`group flex items-center justify-between p-3.5 rounded-2xl backdrop-blur-sm border shadow-xs transition-all cursor-pointer ${
+                      isMatch
+                        ? "bg-amber-50/95 border-amber-400 ring-2 ring-amber-300 opacity-100"
+                        : "bg-white/75 border-zinc-200/60 opacity-60 hover:opacity-90"
+                    }`}
                   >
-                    Save Grades Only
-                  </button>
+                    <div className="flex items-center gap-3">
+                      <span className="w-7 text-center font-mono text-xs font-bold text-zinc-400">
+                        #{index + 1}
+                      </span>
+                      <div className="w-8 h-8 rounded-full bg-zinc-200 flex items-center justify-center overflow-hidden shrink-0">
+                        {student.avatarUrl ? (
+                          <img
+                            src={student.avatarUrl}
+                            alt={student.lastName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-xs font-bold text-zinc-500">
+                            {student.lastName[0]}
+                          </span>
+                        )}
+                      </div>
+                      <div>
+                        <span className="text-sm font-semibold text-zinc-800">
+                          {student.lastName}, {student.firstName}{" "}
+                          {student.middleInitial || ""}
+                        </span>
+                        <span className="ml-2 font-mono text-xs text-zinc-400">
+                          {student.studentNumber}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {isAbsent && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                          Marked as Absent in Attendance
+                        </span>
+                      )}
+                      {isGraded ? (
+                        <span className="px-3 py-1 rounded-xl text-xs font-bold font-mono bg-emerald-100 text-emerald-800 border border-emerald-300">
+                          {studentScore} / {gradeItem.maxScore}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-zinc-400 font-mono px-2 py-1 rounded-lg bg-zinc-100">
+                          -- / {gradeItem.maxScore}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              // Active Student Card
+              return (
+                <div
+                  key={student.id}
+                  ref={activeCardRef}
+                  className="relative p-6 md:p-8 rounded-3xl bg-white border-2 border-[#7C1D26]/40 shadow-2xl ring-4 ring-[#7C1D26]/10 space-y-5 z-20"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-4">
+                      <div className="w-14 h-14 rounded-2xl bg-zinc-100 border border-zinc-200 overflow-hidden shrink-0 flex items-center justify-center">
+                        {student.avatarUrl ? (
+                          <img
+                            src={student.avatarUrl}
+                            alt={student.lastName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <User className="w-7 h-7 text-zinc-400" />
+                        )}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-md bg-[#7C1D26] text-white font-mono text-[10px] font-bold">
+                            ACTIVE #{index + 1}
+                          </span>
+                          <span className="font-mono text-xs font-semibold text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded">
+                            {student.studentNumber}
+                          </span>
+                        </div>
+                        <h2 className="text-xl md:text-2xl font-black text-zinc-950 mt-1 tracking-tight">
+                          {student.lastName}, {student.firstName}{" "}
+                          {student.middleInitial || ""}
+                        </h2>
+                        <p className="text-xs text-zinc-500 font-medium mt-0.5">
+                          {student.program} · {student.academicLevel}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isAbsent ? (
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                          <XCircle className="w-4 h-4 text-rose-600" />
+                          <span>Marked as Absent in Attendance</span>
+                        </div>
+                      ) : (
+                        onMarkStudentAbsent && (
+                          <button
+                            type="button"
+                            disabled={isMarkingAbsent}
+                            onClick={() => handleMarkAsAbsent(student.id)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-xs font-bold transition cursor-pointer"
+                          >
+                            <UserX className="w-3.5 h-3.5 text-rose-600" />
+                            <span>{isMarkingAbsent ? "Marking..." : "Mark as Absent"}</span>
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Score Input */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="student-score"
+                        className="text-xs font-bold text-zinc-700 uppercase tracking-wider"
+                      >
+                        Earned Score (TPS: {gradeItem.maxScore}):
+                      </label>
+                      {inputError && (
+                        <span id="student-score-error" role="alert" className="text-xs font-bold text-rose-600">
+                          {inputError}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <div className="relative flex-1">
+                        <input
+                          id="student-score"
+                          ref={scoreInputRef}
+                          type="number"
+                          step="any"
+                          min="0"
+                          max={gradeItem.maxScore}
+                          value={draft?.scoreInput ?? ""}
+                          aria-invalid={Boolean(inputError)}
+                          aria-describedby={inputError ? "student-score-error" : undefined}
+                          onChange={(e) => {
+                            const { value, validity } = e.currentTarget;
+                            updateScore(student.id, value, validity.badInput);
+                          }}
+                          onBlur={(e) => {
+                            const { value, validity } = e.currentTarget;
+                            updateScore(student.id, value, validity.badInput);
+                          }}
+                          placeholder="Enter score or leave blank..."
+                          className={`w-full px-5 py-3.5 rounded-2xl border text-xl font-black font-mono text-zinc-950 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 transition ${
+                            inputError
+                              ? "border-rose-400 focus:ring-rose-500 bg-rose-50/40"
+                              : "border-zinc-200 focus:ring-[#7C1D26]"
+                          }`}
+                        />
+                        <span className="absolute right-4 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-zinc-400">
+                          / {gradeItem.maxScore}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleScoreConfirm}
+                        className="px-6 py-3.5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer"
+                      >
+                        Save &amp; Next (Enter)
+                      </button>
+                    </div>
+
+                    {/* Quick Score Presets */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
+                        Quick:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickScore(gradeItem.maxScore)}
+                        className="px-3 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 transition cursor-pointer"
+                      >
+                        Full ({gradeItem.maxScore})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickScore(threeQuarterScore)}
+                        className="px-3 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold border border-blue-200 transition cursor-pointer"
+                      >
+                        75% ({threeQuarterScore})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickScore(Math.round(gradeItem.maxScore * 0.5))}
+                        className="px-3 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold border border-amber-200 transition cursor-pointer"
+                      >
+                        50% ({Math.round(gradeItem.maxScore * 0.5)})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickScore(0)}
+                        className="px-3 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-bold border border-rose-200 transition cursor-pointer"
+                      >
+                        Zero (0)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickScore(null)}
+                        className="px-3 py-1 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold border border-zinc-200 transition cursor-pointer"
+                      >
+                        Blank (--)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Remarks / Feedback */}
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700">
+                      <MessageSquare className="w-3.5 h-3.5 text-[#7C1D26]" />
+                      <span>Optional Feedback:</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={gradesMap[student.id]?.feedback || ""}
+                      onFocus={() => setIsFeedbackFocused(true)}
+                      onBlur={() => setIsFeedbackFocused(false)}
+                      onChange={(e) =>
+                        setGradesMap((prev) => ({
+                          ...prev,
+                          [student.id]: {
+                            scoreInput: prev[student.id]?.scoreInput ?? "",
+                            score: prev[student.id]?.score ?? null,
+                            scoreError: prev[student.id]?.scoreError,
+                            feedback: e.target.value,
+                          },
+                        }))
+                      }
+                      placeholder="e.g. Excellent explanation..."
+                      className="w-full px-4 py-2 rounded-xl border border-zinc-200 text-xs text-zinc-800 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26] transition"
+                    />
+                  </div>
+
+                  {/* Navigation Footer (No duplicate Save button) */}
+                  <div className="flex items-center justify-between pt-3 border-t border-zinc-100">
+                    <button
+                      type="button"
+                      disabled={index === 0}
+                      onClick={() => moveToPrev(index)}
+                      className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+                    >
+                      <ChevronUp className="w-4 h-4" />
+                      <span>Previous (↑)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => advanceToNext(index)}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-semibold transition cursor-pointer"
+                    >
+                      <span>Skip Student</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Overwrite Confirmation Modal for Search & Grade */}
+        {sagOverwriteConfirm && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-sm">
+            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-4">
+              <h3 className="text-base font-bold text-zinc-950">Overwrite Existing Grade?</h3>
+              <p className="text-xs text-zinc-600">
+                <strong>
+                  {sagOverwriteConfirm.student.lastName}, {sagOverwriteConfirm.student.firstName}
+                </strong>{" "}
+                already has a recorded score of{" "}
+                <strong className="font-mono text-[#7C1D26]">{sagOverwriteConfirm.oldScore}</strong>.
+                Overwrite with{" "}
+                <strong className="font-mono text-emerald-700">
+                  {sagOverwriteConfirm.newScore ?? "Blank"}
+                </strong>
+                ?
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSagOverwriteConfirm(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmSagOverwrite}
+                  className="px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold cursor-pointer"
+                >
+                  Overwrite &amp; Save
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Exit / Save Confirmation Modal */}
+        {showSummaryModal && (
+          <dialog
+            ref={summaryRef}
+            aria-labelledby="rapid-grading-summary-title"
+            onCancel={(event) => {
+              event.preventDefault();
+              setShowSummaryModal(false);
+            }}
+            className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-y-auto justify-center bg-transparent p-4 open:flex backdrop:bg-zinc-950/70 backdrop:backdrop-blur-md"
+          >
+            <div className="my-auto w-full max-w-lg shrink-0 bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-5">
+              <div className="text-center space-y-2">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200 shadow-xs">
+                  <CheckCircle2 className="w-6 h-6" />
+                </div>
+                <h3
+                  id="rapid-grading-summary-title"
+                  ref={summaryTitleRef}
+                  tabIndex={-1}
+                  className="text-xl font-black text-zinc-950 tracking-tight"
+                >
+                  Confirm &amp; Save Grades
+                </h3>
+                <p className="text-xs text-zinc-500">
+                  {gradeItem.title} · TPS: {gradeItem.maxScore} · {scoredCount} of{" "}
+                  {sortedStudents.length} scored
+                </p>
+              </div>
+
+              {ungradedStudents.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1.5">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>
+                      {ungradedStudents.length} student(s) still do not have grades. Are you sure you want to exit?
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-amber-800 max-h-24 overflow-y-auto">
+                    {ungradedStudents
+                      .map((s) => `${s.lastName}, ${s.firstName}`)
+                      .join(" · ")}
+                  </p>
+                </div>
+              )}
+
+              {!hasAttendanceForDate && (
+                <div className="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
+                  <p className="text-xs font-bold text-zinc-800">
+                    No attendance logged for {recordingDate}.
+                  </p>
+                  <p className="text-[11px] text-zinc-600">
+                    You can save grades only, or also auto-mark scored students ({scoredCount}) as Present (P).
+                  </p>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-zinc-100">
+                <button
+                  type="button"
+                  onClick={() => setShowSummaryModal(false)}
+                  className="px-4 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
+                >
+                  Continue Recording
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl border border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                >
+                  Exit Without Saving
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleFinalCommit(false)}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-sm transition cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Save &amp; Exit</span>
+                </button>
+                {!hasAttendanceForDate && scoredCount > 0 && (
                   <button
                     type="button"
                     onClick={() => handleFinalCommit(true)}
-                    className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-sm transition cursor-pointer"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm transition cursor-pointer"
                   >
                     <Check className="w-3.5 h-3.5" />
-                    <span>Save Grades &amp; Generate Attendance</span>
+                    <span>Save &amp; Mark Scored Present</span>
                   </button>
-                </div>
+                )}
               </div>
-            ) : (
-              /* If attendance already existed */
-              <div className="space-y-4">
-                <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600">
-                  Attendance was already logged for this date ({recordingDate}). Grades will sync with the master gradebook.
-                </div>
-                <div className="flex items-center justify-end gap-3 pt-3 border-t border-zinc-100">
-                  <button
-                    type="button"
-                    onClick={() => setShowSummaryModal(false)}
-                    className="px-4 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
-                  >
-                    Review Scores
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleFinalCommit(false)}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-sm transition cursor-pointer"
-                  >
-                    <Save className="w-4 h-4" />
-                    <span>Save Master Gradebook</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </dialog>
-      )}
-    </div>
+            </div>
+          </dialog>
+        )}
+      </div>
     </ClientPortal>
   );
 }

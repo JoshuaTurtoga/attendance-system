@@ -17,6 +17,12 @@ import {
 } from "@/lib/grades/gradebook-engine";
 import { formatDepartment } from "@/lib/auth/auth-engine";
 import { detectCrossModuleDiscrepancies } from "@/lib/sync/cross-module-sync";
+import {
+  filterAndSortStudents,
+  type StudentFilterOption,
+  type StudentSortOption,
+} from "@/lib/roster/list-filter-engine";
+import { StudentListControls } from "./shared/student-list-controls";
 import { CreateGradeItemModal } from "./create-grade-item-modal";
 import { RapidGradingOverlay } from "./rapid-grading-overlay";
 import { SelectAssessmentModal } from "./select-assessment-modal";
@@ -30,12 +36,13 @@ import { saveAttendance, upsertSession } from "@/lib/data/attendance";
 import {
   Plus,
   Sparkles,
-  Search,
   CheckCircle2,
   Check,
   AlertTriangle,
   Users,
   TrendingUp,
+  Pencil,
+  Save,
 } from "lucide-react";
 
 interface ClassGradesMatrixProps {
@@ -74,6 +81,14 @@ export function ClassGradesMatrix({
   const [isSelectAssessmentModalOpen, setIsSelectAssessmentModalOpen] = useState(false);
   const [activeGradingItem, setActiveGradingItem] = useState<GradeItem | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<StudentSortOption>("name-asc");
+  const [filterBy, setFilterBy] = useState<StudentFilterOption>("all");
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [pendingCellSave, setPendingCellSave] = useState<{
+    student: RosterStudent;
+    gradeItem: GradeItem;
+    score: number | null;
+  } | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -98,16 +113,10 @@ export function ClassGradesMatrix({
     }
   };
 
-  // Alphabetically sorted students
-  const sortedStudents = [...sharedStudents].sort((a, b) => {
-    const lastNameDiff = a.lastName.localeCompare(b.lastName);
-    if (lastNameDiff !== 0) return lastNameDiff;
-    return a.firstName.localeCompare(b.firstName);
-  });
-
-  const filteredStudents = sortedStudents.filter((s) => {
-    const full = `${s.lastName} ${s.firstName} ${s.studentNumber} ${s.program}`.toLowerCase();
-    return full.includes(searchQuery.toLowerCase());
+  const filteredStudents = filterAndSortStudents(sharedStudents, {
+    searchQuery,
+    sortBy,
+    filterBy,
   });
 
   // Categorized Items
@@ -243,47 +252,79 @@ export function ClassGradesMatrix({
     }
   };
 
-  // Inline cell edit handlers
-  const handleStartCellEdit = (studentId: string, gradeItemId: string) => {
-    if (isSuspended) return;
+  // Inline cell edit handlers (only active when Edit Mode is enabled & student is not dropped)
+  const handleStartCellEdit = (student: RosterStudent, gradeItemId: string) => {
+    if (isSuspended || !isEditMode || student.isDropped) return;
     const grade = sharedStudentGrades.find(
-      (g) => g.studentId === studentId && g.gradeItemId === gradeItemId
+      (g) => g.studentId === student.id && g.gradeItemId === gradeItemId
     );
-    setEditingCell({ studentId, gradeItemId });
+    setEditingCell({ studentId: student.id, gradeItemId });
     setEditScoreText(grade?.score !== null && grade?.score !== undefined ? String(grade.score) : "");
   };
 
-  const handleSaveCellEdit = async (studentId: string, gradeItem: GradeItem) => {
-    if (isSuspended) {
-      alert("Restricted Account: Suspended faculty members cannot edit student grades.");
-      return;
-    }
+  const handleRequestCellSave = (student: RosterStudent, gradeItem: GradeItem) => {
+    if (isSuspended || student.isDropped) return;
     const validation = validateScoreInput(editScoreText, gradeItem.maxScore);
     if (!validation.valid) {
       alert(validation.error || "Invalid score");
       return;
     }
+    setPendingCellSave({ student, gradeItem, score: validation.score });
+  };
 
-    if (!supabase || isProcessing) return;
+  const handleConfirmCellSave = async () => {
+    if (!pendingCellSave || !supabase || isProcessing) return;
+    const { student, gradeItem, score } = pendingCellSave;
     setIsProcessing(true);
     try {
       await saveGrades(
         supabase,
-        [
-          {
-            gradeItemId: gradeItem.id,
-            studentId,
-            score: validation.score,
-          },
-        ],
+        [{ gradeItemId: gradeItem.id, studentId: student.id, score }],
         academicClass.id
       );
       await refreshGrades();
       setEditingCell(null);
+      setPendingCellSave(null);
+      setSuccessToast(`Saved score for ${student.lastName}, ${student.firstName}.`);
+      setTimeout(() => setSuccessToast(null), 2500);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to save grade");
+      alert(err instanceof Error ? err.message : "Failed to save score");
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  const handleMarkStudentAbsentFromGrading = async (studentId: string, date: string) => {
+    if (!supabase || isSuspended) return;
+    await saveAttendance(supabase, academicClass.id, [
+      { studentId, date, status: "A" },
+    ]);
+    await upsertSession(supabase, academicClass.id, date, "regular");
+    const targetStudent = sharedStudents.find((s) => s.id === studentId);
+    if (onAttendanceAutoGenerated) {
+      onAttendanceAutoGenerated(
+        [
+          {
+            id: `att_${academicClass.id}_${studentId}_${date}`,
+            classId: academicClass.id,
+            studentId,
+            date,
+            status: "A",
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        {
+          id: `session_${academicClass.id}_${date}`,
+          classId: academicClass.id,
+          date,
+          type: "regular",
+          exemptFromFDA: false,
+        }
+      );
+    }
+    if (targetStudent) {
+      setSuccessToast(`Marked ${targetStudent.lastName}, ${targetStudent.firstName} as Absent on ${date}.`);
+      setTimeout(() => setSuccessToast(null), 3000);
     }
   };
 
@@ -317,7 +358,7 @@ export function ClassGradesMatrix({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-[#7C1D26] whitespace-nowrap">
-              Categorized Gradebook
+              Grades
             </span>
             <span className="text-[10px] font-mono bg-zinc-200/80 text-zinc-700 px-2 py-0.5 rounded font-semibold whitespace-nowrap">
               Quizzes 25% · PTs 45% · Exams 30%
@@ -373,7 +414,7 @@ export function ClassGradesMatrix({
       </div>
 
       {/* Filter & Activity Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-zinc-200 shadow-xs">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-zinc-200 shadow-xs">
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-zinc-600">
           <span className="text-zinc-400 uppercase text-[10px] tracking-wider mr-1">
             Active Assessments:
@@ -387,18 +428,44 @@ export function ClassGradesMatrix({
           <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 font-bold">
             {examItems.length} Exams (30%)
           </span>
+
+          {!isSuspended && sharedGradeItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsEditMode((prev) => !prev);
+                setEditingCell(null);
+              }}
+              className={`ml-2 flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                isEditMode
+                  ? "bg-amber-100 border-amber-300 text-amber-900"
+                  : "bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50"
+              }`}
+            >
+              {isEditMode ? (
+                <>
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Exit Edit Mode</span>
+                </>
+              ) : (
+                <>
+                  <Pencil className="w-3.5 h-3.5 text-[#7C1D26]" />
+                  <span>Edit Mode</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
 
-        <div className="relative w-full sm:w-60">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search student or ID..."
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-zinc-200 text-xs bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26] transition"
-          />
-        </div>
+        <StudentListControls
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          sortBy={sortBy}
+          onSortChange={setSortBy}
+          filterBy={filterBy}
+          onFilterChange={setFilterBy}
+          placeholder="Search student or ID..."
+        />
       </div>
 
       {/* Categorized Master Grid Table */}
@@ -570,7 +637,11 @@ export function ClassGradesMatrix({
                 return (
                   <tr
                     key={student.id}
-                    className="hover:bg-zinc-50/60 transition-colors group"
+                    className={`transition-colors group ${
+                      student.isDropped
+                        ? "bg-rose-50/90 hover:bg-rose-100/70 border-l-4 border-l-rose-500"
+                        : "hover:bg-zinc-50/60"
+                    }`}
                   >
                     {/* Index */}
                     <td className="py-3 px-3 text-center font-mono font-semibold text-zinc-400">
@@ -588,10 +659,20 @@ export function ClassGradesMatrix({
                         <div className="w-6 h-6 rounded-full bg-zinc-100 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[10px] text-zinc-500">
                           {student.lastName[0]}
                         </div>
-                        <span className="font-bold text-zinc-900">
-                          {student.lastName}, {student.firstName}{" "}
-                          {student.middleInitial || ""}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`font-bold ${student.isDropped ? "text-rose-900 line-through" : "text-zinc-900"}`}>
+                            {student.lastName}, {student.firstName}{" "}
+                            {student.middleInitial || ""}
+                          </span>
+                          {student.isDropped && (
+                            <span
+                              className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-200/80 text-rose-900 border border-rose-300"
+                              title={student.dropReason ? `Reason: ${student.dropReason}` : "Dropped"}
+                            >
+                              Dropped
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </td>
 
@@ -628,14 +709,14 @@ export function ClassGradesMatrix({
                                 value={editScoreText}
                                 onChange={(e) => setEditScoreText(e.target.value)}
                                 onKeyDown={(e) => {
-                                  if (e.key === "Enter") handleSaveCellEdit(student.id, item);
+                                  if (e.key === "Enter") handleRequestCellSave(student, item);
                                   if (e.key === "Escape") setEditingCell(null);
                                 }}
                                 autoFocus
                                 className="w-12 px-1 py-0.5 border rounded text-xs font-mono text-center bg-white"
                               />
                               <button
-                                onClick={() => handleSaveCellEdit(student.id, item)}
+                                onClick={() => handleRequestCellSave(student, item)}
                                 className="text-emerald-600 hover:text-emerald-800"
                               >
                                 <Check className="w-3 h-3" />
@@ -644,19 +725,22 @@ export function ClassGradesMatrix({
                           ) : (
                             <button
                               type="button"
-                              disabled={isSuspended}
+                              disabled={isSuspended || !isEditMode || Boolean(student.isDropped)}
                               onClick={() => {
-                                if (isSuspended) return;
-                                handleStartCellEdit(student.id, item.id);
+                                handleStartCellEdit(student, item.id);
                               }}
                               className={`font-mono text-xs px-2 py-1 rounded transition ${
-                                isSuspended
+                                isSuspended || !isEditMode || student.isDropped
                                   ? "cursor-default opacity-85"
                                   : "hover:bg-white hover:shadow-xs cursor-pointer"
                               }`}
                               title={
-                                isSuspended
+                                student.isDropped
+                                  ? "Dropped student: grades locked"
+                                  : isSuspended
                                   ? "Account restricted: Grades cannot be edited"
+                                  : !isEditMode
+                                  ? "Read-only: Enable Edit Mode above to edit cells"
                                   : "Click to edit score"
                               }
                             >
@@ -699,14 +783,14 @@ export function ClassGradesMatrix({
                                 value={editScoreText}
                                 onChange={(e) => setEditScoreText(e.target.value)}
                                 onKeyDown={(e) => {
-                                  if (e.key === "Enter") handleSaveCellEdit(student.id, item);
+                                  if (e.key === "Enter") handleRequestCellSave(student, item);
                                   if (e.key === "Escape") setEditingCell(null);
                                 }}
                                 autoFocus
                                 className="w-12 px-1 py-0.5 border rounded text-xs font-mono text-center bg-white"
                               />
                               <button
-                                onClick={() => handleSaveCellEdit(student.id, item)}
+                                onClick={() => handleRequestCellSave(student, item)}
                                 className="text-emerald-600 hover:text-emerald-800"
                               >
                                 <Check className="w-3 h-3" />
@@ -715,19 +799,22 @@ export function ClassGradesMatrix({
                           ) : (
                             <button
                               type="button"
-                              disabled={isSuspended}
+                              disabled={isSuspended || !isEditMode || Boolean(student.isDropped)}
                               onClick={() => {
-                                if (isSuspended) return;
-                                handleStartCellEdit(student.id, item.id);
+                                handleStartCellEdit(student, item.id);
                               }}
                               className={`font-mono text-xs px-2 py-1 rounded transition ${
-                                isSuspended
+                                isSuspended || !isEditMode || student.isDropped
                                   ? "cursor-default opacity-85"
                                   : "hover:bg-white hover:shadow-xs cursor-pointer"
                               }`}
                               title={
-                                isSuspended
+                                student.isDropped
+                                  ? "Dropped student: grades locked"
+                                  : isSuspended
                                   ? "Account restricted: Grades cannot be edited"
+                                  : !isEditMode
+                                  ? "Read-only: Enable Edit Mode above to edit cells"
                                   : "Click to edit score"
                               }
                             >
@@ -770,14 +857,14 @@ export function ClassGradesMatrix({
                                 value={editScoreText}
                                 onChange={(e) => setEditScoreText(e.target.value)}
                                 onKeyDown={(e) => {
-                                  if (e.key === "Enter") handleSaveCellEdit(student.id, item);
+                                  if (e.key === "Enter") handleRequestCellSave(student, item);
                                   if (e.key === "Escape") setEditingCell(null);
                                 }}
                                 autoFocus
                                 className="w-12 px-1 py-0.5 border rounded text-xs font-mono text-center bg-white"
                               />
                               <button
-                                onClick={() => handleSaveCellEdit(student.id, item)}
+                                onClick={() => handleRequestCellSave(student, item)}
                                 className="text-emerald-600 hover:text-emerald-800"
                               >
                                 <Check className="w-3 h-3" />
@@ -786,19 +873,22 @@ export function ClassGradesMatrix({
                           ) : (
                             <button
                               type="button"
-                              disabled={isSuspended}
+                              disabled={isSuspended || !isEditMode || Boolean(student.isDropped)}
                               onClick={() => {
-                                if (isSuspended) return;
-                                handleStartCellEdit(student.id, item.id);
+                                handleStartCellEdit(student, item.id);
                               }}
                               className={`font-mono text-xs px-2 py-1 rounded transition ${
-                                isSuspended
+                                isSuspended || !isEditMode || student.isDropped
                                   ? "cursor-default opacity-85"
                                   : "hover:bg-white hover:shadow-xs cursor-pointer"
                               }`}
                               title={
-                                isSuspended
+                                student.isDropped
+                                  ? "Dropped student: grades locked"
+                                  : isSuspended
                                   ? "Account restricted: Grades cannot be edited"
+                                  : !isEditMode
+                                  ? "Read-only: Enable Edit Mode above to edit cells"
                                   : "Click to edit score"
                               }
                             >
@@ -873,10 +963,46 @@ export function ClassGradesMatrix({
           students={sharedStudents}
           initialGrades={sharedStudentGrades.filter((g) => g.gradeItemId === activeGradingItem.id)}
           todayAttendance={todayAttendance}
+          allAttendanceRecords={allAttendanceRecords}
+          onMarkStudentAbsent={handleMarkStudentAbsentFromGrading}
           isOpen={Boolean(activeGradingItem)}
           onClose={() => setActiveGradingItem(null)}
           onSave={handleSaveRapidGrades}
         />
+      )}
+
+      {/* Confirm Inline Grade Cell Save Modal */}
+      {pendingCellSave && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md">
+          <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-4">
+            <h3 className="text-base font-bold text-zinc-950">Confirm Grade Change</h3>
+            <p className="text-xs text-zinc-600">
+              Save score{" "}
+              <strong className="font-mono text-[#7C1D26]">
+                {pendingCellSave.score === null ? "Blank (--)" : `${pendingCellSave.score} / ${pendingCellSave.gradeItem.maxScore}`}
+              </strong>{" "}
+              for <strong>{pendingCellSave.student.lastName}, {pendingCellSave.student.firstName}</strong> on{" "}
+              <strong>{pendingCellSave.gradeItem.title}</strong>?
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingCellSave(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={handleConfirmCellSave}
+                className="px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold cursor-pointer"
+              >
+                {isProcessing ? "Saving..." : "Confirm Save"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
