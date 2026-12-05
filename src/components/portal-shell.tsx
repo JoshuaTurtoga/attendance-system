@@ -12,6 +12,12 @@ import { BrandLogo } from "@/components/brand-logo";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { AcademicClass } from "@/types";
 import { useAuth } from "@/features/auth/auth-context";
+import { useOffline } from "@/features/offline/offline-context";
+import {
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "@/lib/offline/offline-db";
+import { prefetchInstructorClassesOffline } from "@/lib/offline/offline-prefetch";
 import { Sidebar, type SidebarNavItem } from "@/components/sidebar";
 import { StaggeredView } from "@/components/staggered-view";
 import Footer from "@/components/shared/Footer";
@@ -118,6 +124,7 @@ export interface PortalShellProps {
 export function PortalShell({ children }: PortalShellProps) {
   const { activeView, currentUser, supabase, isAuthenticated, isLoading } =
     useAuth();
+  const { isOnline, showOnlineOnlyAlert } = useOffline();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -145,7 +152,7 @@ export function PortalShell({ children }: PortalShellProps) {
   // Parse current route pathname and query parameters
   const parsedPath = parsePortalPathname(pathname || "/", searchString);
 
-  // Load instructor classes whenever instructor view is active
+  // Load instructor classes whenever instructor view is active (with IndexedDB offline snapshot fallback)
   const loadClasses = useCallback(async () => {
     if (!supabase || !currentUser) return;
     const cached = appCache.get<AcademicClass[]>("visible_classes");
@@ -153,29 +160,72 @@ export function PortalShell({ children }: PortalShellProps) {
       setClasses(cached);
       setHasLoadedClasses(true);
     } else {
-      setIsLoadingClasses(true);
+      const offlineSnap = await loadOfflineSnapshot<AcademicClass[]>(
+        currentUser.id,
+        "visible_classes"
+      );
+      if (offlineSnap) {
+        setClasses(offlineSnap.data);
+        setHasLoadedClasses(true);
+        setIsLoadingClasses(false);
+      } else {
+        setIsLoadingClasses(true);
+      }
     }
     setClassesError(null);
+    if (!isOnline) {
+      setIsLoadingClasses(false);
+      setHasLoadedClasses(true);
+      return;
+    }
     try {
       const data = await listVisibleClasses(supabase);
       setClasses(data);
+      appCache.set("visible_classes", data, 60_000, ["classes"]);
+      void saveOfflineSnapshot(currentUser.id, "visible_classes", data);
+      void prefetchInstructorClassesOffline(supabase, currentUser.id, data);
     } catch (err) {
       if (!cached) {
-        setClassesError(
-          err instanceof Error ? err.message : "Unable to load your classes."
+        const offlineSnap = await loadOfflineSnapshot<AcademicClass[]>(
+          currentUser.id,
+          "visible_classes"
         );
+        if (offlineSnap) {
+          setClasses(offlineSnap.data);
+        } else {
+          setClassesError(
+            err instanceof Error ? err.message : "Unable to load your classes."
+          );
+        }
       }
     } finally {
       setIsLoadingClasses(false);
       setHasLoadedClasses(true);
     }
-  }, [supabase, currentUser]);
+  }, [
+    supabase,
+    currentUser,
+    isOnline,
+    setClasses,
+    setHasLoadedClasses,
+    setIsLoadingClasses,
+    setClassesError,
+  ]);
 
   useEffect(() => {
     if (activeView !== "instructor") return;
     queueMicrotask(() => {
       void loadClasses();
     });
+  }, [activeView, loadClasses]);
+
+  useEffect(() => {
+    if (activeView !== "instructor") return;
+    const onSyncComplete = () => {
+      void loadClasses();
+    };
+    window.addEventListener("koalify:sync-complete", onSyncComplete);
+    return () => window.removeEventListener("koalify:sync-complete", onSyncComplete);
   }, [activeView, loadClasses]);
 
   // Session guard and role enforcement on navigation
@@ -276,6 +326,10 @@ export function PortalShell({ children }: PortalShellProps) {
   };
 
   const handleCreateClass = async (input: CreateClassInput): Promise<void> => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Creating a class");
+      throw new Error("Internet connection required to create a class.");
+    }
     if (!supabase || !currentUser) {
       throw new Error("You must be signed in to create a class.");
     }
@@ -290,6 +344,10 @@ export function PortalShell({ children }: PortalShellProps) {
   };
 
   const handleDeleteClass = async (classId: string): Promise<void> => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Deleting a class");
+      throw new Error("Internet connection required to delete a class.");
+    }
     if (!supabase || !currentUser) {
       throw new Error("You must be signed in to delete a class.");
     }

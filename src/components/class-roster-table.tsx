@@ -2,6 +2,11 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/features/auth/auth-context";
+import { useOffline } from "@/features/offline/offline-context";
+import {
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "@/lib/offline/offline-db";
 import type {
   RosterStudent,
   JoinRequest,
@@ -96,6 +101,7 @@ export function ClassRosterTable({
   isRestricted = false,
 }: ClassRosterTableProps) {
   const { supabase, currentUser } = useAuth();
+  const { isOnline, showOnlineOnlyAlert } = useOffline();
   const isSuspended = isRestricted || Boolean(currentUser?.isSuspended);
   const [activeSubTab, setActiveSubTab] = useState<RosterSubTab>("table");
   const [searchQuery, setSearchQuery] = useState("");
@@ -151,14 +157,34 @@ export function ClassRosterTable({
   useEffect(() => {
     if (!supabase || knownUserIds.length === 0) return;
     let cancelled = false;
+    const profilesCacheKey = `class_profiles_${classId}`;
     void (async () => {
-      const map = await listProfilesByIds(supabase, knownUserIds);
-      if (!cancelled) setProfilesMap(map);
+      if (currentUser) {
+        const snap = await loadOfflineSnapshot<Record<string, UserProfile>>(
+          currentUser.id,
+          profilesCacheKey
+        );
+        if (!cancelled && snap) {
+          setProfilesMap(snap.data);
+        }
+      }
+      if (!isOnline) return;
+      try {
+        const map = await listProfilesByIds(supabase, knownUserIds);
+        if (!cancelled && Object.keys(map).length > 0) {
+          setProfilesMap(map);
+          if (currentUser) {
+            void saveOfflineSnapshot(currentUser.id, profilesCacheKey, map);
+          }
+        }
+      } catch {
+        // Keep cached profiles snapshot if network fails
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [supabase, knownUserIds]);
+  }, [supabase, knownUserIds, classId, currentUser, isOnline]);
 
   const unlinkedApprovedAccounts = useMemo(() => {
     const linkedIds = new Set(sharedStudents.map((s) => s.userId).filter(Boolean));
@@ -194,6 +220,10 @@ export function ClassRosterTable({
   );
 
   const handleConfirmDrop = async () => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Dropping a student");
+      return;
+    }
     if (!supabase || !dropTarget || !dropReason.trim() || isProcessing || isSuspended) return;
     setIsProcessing(true);
     try {
@@ -216,6 +246,10 @@ export function ClassRosterTable({
   };
 
   const handleSendDropWarning = async () => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Sending drop warning notifications");
+      return;
+    }
     if (!supabase || !dropTarget?.student.userId || !dropTarget.eligibility || isProcessing || isSuspended) return;
     setIsProcessing(true);
     try {
@@ -238,6 +272,10 @@ export function ClassRosterTable({
   };
 
   const handleRestoreDropped = async (student: RosterStudent) => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Restoring a dropped student");
+      return;
+    }
     if (!supabase || isProcessing || isSuspended) return;
     if (!confirm(`Restore ${student.lastName}, ${student.firstName} back to active status?`)) return;
     setIsProcessing(true);
@@ -252,6 +290,10 @@ export function ClassRosterTable({
   };
 
   const handleConfirmQuickLink = async () => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Linking a student account");
+      return;
+    }
     if (!supabase || !linkingRosterStudent || !selectedAccountUserId || isProcessing || isSuspended) return;
     setIsProcessing(true);
     try {
@@ -296,6 +338,10 @@ export function ClassRosterTable({
   };
 
   const handleDeleteStudent = async (id: string) => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Removing a student from the roster");
+      return;
+    }
     if (!supabase || isProcessing || isSuspended) return;
     if (!confirm("Are you sure you want to remove this student from the roster?")) return;
 
@@ -312,6 +358,10 @@ export function ClassRosterTable({
 
   const handleAddInlineSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isOnline) {
+      showOnlineOnlyAlert("Adding a student to the roster");
+      return;
+    }
     if (!draftStudentNumber.trim() || !draftFullName.trim() || !supabase || isProcessing || isSuspended) return;
 
     setIsProcessing(true);
@@ -351,6 +401,10 @@ export function ClassRosterTable({
   };
 
   const handleConfirmPaste = async () => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Importing students into the roster");
+      return;
+    }
     if (pastePreview.length > 0 && supabase && !isProcessing && !isSuspended) {
       setIsProcessing(true);
       try {

@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/features/auth/auth-context";
+import { useOffline } from "@/features/offline/offline-context";
+import { isLikelyNetworkError } from "@/lib/offline/offline-db";
 import { registerBackButtonGuard } from "@/lib/mobile/back-guard";
 import type {
   AcademicClass,
@@ -136,6 +138,7 @@ export function ClassAttendanceSheet({
   isRestricted = false,
 }: ClassAttendanceSheetProps) {
   const { supabase, currentUser } = useAuth();
+  const { isOnline, queueMutation, showOnlineOnlyAlert } = useOffline();
   const isSuspended = isRestricted || Boolean(currentUser?.isSuspended);
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     const today = new Date();
@@ -250,6 +253,81 @@ export function ClassAttendanceSheet({
   // Active date session type
   const activeSessionType = sessionTypes[selectedDate] || "regular";
 
+  // Helper: queue attendance rows offline with exact pre-edit baseline & optimistic UI update
+  const queueAttendanceOffline = async (
+    rows: Array<{
+      studentId: string;
+      date: string;
+      status: AttendanceStatus;
+      note?: string | null;
+      documentUrl?: string | null;
+    }>,
+    targetSessionType: SessionType
+  ) => {
+    const nextMap = new Map<string, AttendanceRecord>();
+    for (const r of sharedRecords) {
+      nextMap.set(`${r.classId}::${r.studentId}::${r.date}`, r);
+    }
+
+    for (const row of rows) {
+      const existing = nextMap.get(
+        `${academicClass.id}::${row.studentId}::${row.date}`
+      );
+      const st = sharedStudents.find((s) => s.id === row.studentId);
+      const studentLabel = st
+        ? `${st.lastName}, ${st.firstName}`
+        : row.studentId;
+
+      await queueMutation({
+        kind: "attendance_upsert",
+        entityKey: `att::${academicClass.id}::${row.studentId}::${row.date}`,
+        label: `Attendance · ${studentLabel} (${row.date})`,
+        classId: academicClass.id,
+        baseValue: existing
+          ? { status: existing.status, note: existing.note ?? null }
+          : null,
+        localValue: { status: row.status, note: row.note ?? null },
+        payload: {
+          classId: academicClass.id,
+          studentId: row.studentId,
+          date: row.date,
+          status: row.status,
+          note: row.note ?? null,
+          ...(row.documentUrl !== undefined ? { documentUrl: row.documentUrl } : {}),
+          sessionType: targetSessionType,
+        },
+      });
+
+      nextMap.set(`${academicClass.id}::${row.studentId}::${row.date}`, {
+        id: existing?.id || `offline_att_${row.studentId}_${row.date}`,
+        classId: academicClass.id,
+        studentId: row.studentId,
+        date: row.date,
+        status: row.status,
+        note: row.note ?? undefined,
+        documentUrl: row.documentUrl ?? existing?.documentUrl,
+        createdAt: existing?.createdAt || new Date().toISOString(),
+      });
+    }
+
+    onRecordsChange(Array.from(nextMap.values()));
+
+    const uniqueDates = Array.from(new Set(rows.map((r) => r.date)));
+    const nextSessions = [...sharedSessions];
+    for (const d of uniqueDates) {
+      if (!nextSessions.some((s) => s.date === d)) {
+        nextSessions.push({
+          id: `session_${academicClass.id}_${d}`,
+          classId: academicClass.id,
+          date: d,
+          type: targetSessionType,
+          exemptFromFDA: isSessionExemptFromFDA(targetSessionType),
+        });
+      }
+    }
+    onSessionsChange(nextSessions);
+  };
+
   // Handle saving attendance from Rapid Roll-Call
   const handleSaveRollCall = async (newRecords: AttendanceRecord[]) => {
     if (isSuspended) {
@@ -259,19 +337,27 @@ export function ClassAttendanceSheet({
     if (!supabase || isProcessing) return;
     const targetDate = newRecords[0]?.date || rollCallDate || selectedDate;
     const targetSessionType = sessionTypes[targetDate] || "regular";
+    const rowsToSave = newRecords.map((r) => ({
+      studentId: r.studentId,
+      date: targetDate,
+      status: r.status,
+      note: r.note,
+    }));
+
     setIsProcessing(true);
     try {
+      if (!isOnline) {
+        await queueAttendanceOffline(rowsToSave, targetSessionType);
+        setSelectedDate(targetDate);
+        setSaveSuccessMsg(
+          `Saved offline (${rowsToSave.length} records) — will sync when online.`
+        );
+        setTimeout(() => setSaveSuccessMsg(null), 4000);
+        return;
+      }
+
       await Promise.all([
-        saveAttendance(
-          supabase,
-          academicClass.id,
-          newRecords.map((r) => ({
-            studentId: r.studentId,
-            date: targetDate,
-            status: r.status,
-            note: r.note,
-          }))
-        ),
+        saveAttendance(supabase, academicClass.id, rowsToSave),
         upsertSession(supabase, academicClass.id, targetDate, targetSessionType),
       ]);
       setSelectedDate(targetDate);
@@ -279,7 +365,16 @@ export function ClassAttendanceSheet({
       setSaveSuccessMsg(`Roll-call committed successfully for ${targetDate} (${newRecords.length} records).`);
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to save roll-call");
+      if (isLikelyNetworkError(err)) {
+        await queueAttendanceOffline(rowsToSave, targetSessionType);
+        setSelectedDate(targetDate);
+        setSaveSuccessMsg(
+          `Saved offline (${rowsToSave.length} records) — will sync when online.`
+        );
+        setTimeout(() => setSaveSuccessMsg(null), 4000);
+      } else {
+        alert(err instanceof Error ? err.message : "Failed to save roll-call");
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -348,20 +443,32 @@ export function ClassAttendanceSheet({
   const handleCommitPendingEdits = async () => {
     if (!supabase || isProcessing || pendingEditCount === 0) return;
     setIsProcessing(true);
+    const rows = Object.entries(pendingEdits).map(([key, status]) => {
+      const [studentId, date] = key.split("::");
+      const existing = sharedRecords.find(
+        (r) => r.studentId === studentId && r.date === date && r.classId === academicClass.id
+      );
+      return {
+        studentId,
+        date,
+        status,
+        note: existing?.note,
+        documentUrl: existing?.documentUrl,
+      };
+    });
+
     try {
-      const rows = Object.entries(pendingEdits).map(([key, status]) => {
-        const [studentId, date] = key.split("::");
-        const existing = sharedRecords.find(
-          (r) => r.studentId === studentId && r.date === date && r.classId === academicClass.id
+      if (!isOnline) {
+        await queueAttendanceOffline(rows, "regular");
+        setPendingEdits({});
+        setIsConfirmSaveOpen(false);
+        setIsEditMode(false);
+        setSaveSuccessMsg(
+          `Saved offline (${rows.length} change(s)) — will sync when online.`
         );
-        return {
-          studentId,
-          date,
-          status,
-          note: existing?.note,
-          documentUrl: existing?.documentUrl,
-        };
-      });
+        setTimeout(() => setSaveSuccessMsg(null), 3500);
+        return;
+      }
 
       await saveAttendance(supabase, academicClass.id, rows);
       const uniqueDates = Array.from(new Set(rows.map((r) => r.date)));
@@ -377,7 +484,18 @@ export function ClassAttendanceSheet({
       setSaveSuccessMsg(`Saved ${rows.length} attendance change(s).`);
       setTimeout(() => setSaveSuccessMsg(null), 3500);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to save attendance changes");
+      if (isLikelyNetworkError(err)) {
+        await queueAttendanceOffline(rows, "regular");
+        setPendingEdits({});
+        setIsConfirmSaveOpen(false);
+        setIsEditMode(false);
+        setSaveSuccessMsg(
+          `Saved offline (${rows.length} change(s)) — will sync when online.`
+        );
+        setTimeout(() => setSaveSuccessMsg(null), 3500);
+      } else {
+        alert(err instanceof Error ? err.message : "Failed to save attendance changes");
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -414,17 +532,25 @@ export function ClassAttendanceSheet({
     if (isSessionExemptFromFDA(activeSessionType)) return;
     if (blankActiveStudentsForSelectedDate.length === 0) return;
 
+    const rows = blankActiveStudentsForSelectedDate.map((s) => ({
+      studentId: s.id,
+      date: selectedDate,
+      status: "A" as AttendanceStatus,
+    }));
+
     setIsProcessing(true);
     try {
-      await saveAttendance(
-        supabase,
-        academicClass.id,
-        blankActiveStudentsForSelectedDate.map((s) => ({
-          studentId: s.id,
-          date: selectedDate,
-          status: "A" as AttendanceStatus,
-        }))
-      );
+      if (!isOnline) {
+        await queueAttendanceOffline(rows, "regular");
+        setIsConfirmMarkBlankAbsentOpen(false);
+        setSaveSuccessMsg(
+          `Saved offline (${rows.length} absent cell(s)) — will sync when online.`
+        );
+        setTimeout(() => setSaveSuccessMsg(null), 3500);
+        return;
+      }
+
+      await saveAttendance(supabase, academicClass.id, rows);
       if (!sessionTypes[selectedDate]) {
         await upsertSession(supabase, academicClass.id, selectedDate, "regular");
       }
@@ -435,7 +561,16 @@ export function ClassAttendanceSheet({
       );
       setTimeout(() => setSaveSuccessMsg(null), 3500);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to mark blank cells as absent");
+      if (isLikelyNetworkError(err)) {
+        await queueAttendanceOffline(rows, "regular");
+        setIsConfirmMarkBlankAbsentOpen(false);
+        setSaveSuccessMsg(
+          `Saved offline (${rows.length} absent cell(s)) — will sync when online.`
+        );
+        setTimeout(() => setSaveSuccessMsg(null), 3500);
+      } else {
+        alert(err instanceof Error ? err.message : "Failed to mark blank cells as absent");
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -577,7 +712,13 @@ export function ClassAttendanceSheet({
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Excuse Slips Queue Button */}
           <button
-            onClick={() => setIsExcuseModalOpen(true)}
+            onClick={() => {
+              if (!isOnline) {
+                showOnlineOnlyAlert("Resolving excuse slips");
+                return;
+              }
+              setIsExcuseModalOpen(true);
+            }}
             className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white border border-zinc-200 hover:border-[#7C1D26]/40 hover:bg-zinc-50 text-zinc-800 text-xs font-bold shadow-xs transition cursor-pointer"
           >
             <ShieldCheck className="w-4 h-4 text-[#7C1D26]" />

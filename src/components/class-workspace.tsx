@@ -2,6 +2,19 @@
 
 import React, { useEffect, useState, useCallback, useSyncExternalStore } from "react";
 import { useAuth } from "@/features/auth/auth-context";
+import { useOffline } from "@/features/offline/offline-context";
+import {
+  applyOutboxToAttendance,
+  applyOutboxToGrades,
+  applyOutboxToNotes,
+} from "@/lib/offline/conflict-engine";
+import {
+  isLikelyNetworkError,
+  listOutboxForUser,
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "@/lib/offline/offline-db";
+import { type WorkspaceBundle } from "@/lib/offline/offline-prefetch";
 import type {
   AcademicClass,
   AttendanceRecord,
@@ -45,6 +58,8 @@ import {
   Plus,
   Pencil,
   X,
+  WifiOff,
+  RefreshCw,
 } from "lucide-react";
 import { DeleteClassModal } from "./delete-class-modal";
 import { DeleteClassNoteModal } from "./delete-class-note-modal";
@@ -79,11 +94,23 @@ export function ClassWorkspace({
   onDeleteClass,
 }: ClassWorkspaceProps) {
   const { supabase, currentUser } = useAuth();
+  const {
+    isOnline,
+    outboxItems,
+    queueMutation,
+    checkConnectionNow,
+    isCheckingNetwork,
+  } = useOffline();
+  const outboxRef = React.useRef(outboxItems);
+  useEffect(() => {
+    outboxRef.current = outboxItems;
+  }, [outboxItems]);
   const [copiedCode, setCopiedCode] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isOfflineUncached, setIsOfflineUncached] = useState(false);
 
   const isMounted = useSyncExternalStore(
     emptySubscribe,
@@ -126,16 +153,47 @@ export function ClassWorkspace({
 
   const loadNotes = useCallback(async () => {
     if (!supabase || !academicClass.id) return;
+    const notesCacheKey = `class_notes_${academicClass.id}`;
+    const latestOutbox = currentUser
+      ? await listOutboxForUser(currentUser.id)
+      : outboxRef.current;
+    if (!isOnline && currentUser) {
+      const snap = await loadOfflineSnapshot<ClassNote[]>(
+        currentUser.id,
+        notesCacheKey
+      );
+      if (snap) {
+        setClassNotes(
+          applyOutboxToNotes(snap.data, latestOutbox, academicClass.id)
+        );
+      }
+      setIsLoadingNotes(false);
+      return;
+    }
     setIsLoadingNotes(true);
     try {
       const notes = await listClassNotes(supabase, academicClass.id);
-      setClassNotes(notes);
+      if (currentUser) {
+        void saveOfflineSnapshot(currentUser.id, notesCacheKey, notes);
+      }
+      setClassNotes(applyOutboxToNotes(notes, latestOutbox, academicClass.id));
     } catch (e) {
       console.warn("Failed to load notes:", e);
+      if (currentUser) {
+        const snap = await loadOfflineSnapshot<ClassNote[]>(
+          currentUser.id,
+          notesCacheKey
+        );
+        if (snap) {
+          setClassNotes(
+            applyOutboxToNotes(snap.data, latestOutbox, academicClass.id)
+          );
+        }
+      }
     } finally {
       setIsLoadingNotes(false);
     }
-  }, [supabase, academicClass.id]);
+  }, [supabase, academicClass.id, isOnline, currentUser]);
 
   useEffect(() => {
     if (activeTab === "notes") {
@@ -165,11 +223,101 @@ export function ClassWorkspace({
     e.preventDefault();
     if (!supabase || !currentUser || !noteTitle.trim() || !noteContent.trim()) return;
     setNoteSaving(true);
+    const trimmedTitle = noteTitle.trim();
+    const trimmedContent = noteContent.trim();
+
+    const queueOfflineNoteSave = async () => {
+      const notesCacheKey = `class_notes_${academicClass.id}`;
+      if (editingNote) {
+        const baseSnap = {
+          title: editingNote.title,
+          content: editingNote.content,
+          isPinned: editingNote.isPinned,
+        };
+        const localSnap = {
+          title: trimmedTitle,
+          content: trimmedContent,
+          isPinned: noteIsPinned,
+        };
+        await queueMutation({
+          kind: "note_update",
+          entityKey: `note::${editingNote.id}`,
+          label: `Update Note "${trimmedTitle}"`,
+          classId: academicClass.id,
+          baseValue: baseSnap,
+          localValue: localSnap,
+          payload: {
+            noteId: editingNote.id,
+            classId: academicClass.id,
+            title: trimmedTitle,
+            content: trimmedContent,
+            isPinned: noteIsPinned,
+          },
+        });
+        const nextNotes = classNotes.map((n) =>
+          n.id === editingNote.id
+            ? {
+                ...n,
+                title: trimmedTitle,
+                content: trimmedContent,
+                isPinned: noteIsPinned,
+                updatedAt: new Date().toISOString(),
+              }
+            : n
+        );
+        setClassNotes(nextNotes);
+        void saveOfflineSnapshot(currentUser.id, notesCacheKey, nextNotes);
+        showToast("Note update saved offline — will sync when online.");
+      } else {
+        const tempId = `offline_note_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const localSnap = {
+          title: trimmedTitle,
+          content: trimmedContent,
+          isPinned: noteIsPinned,
+        };
+        await queueMutation({
+          kind: "note_create",
+          entityKey: `note::${tempId}`,
+          label: `New Note "${trimmedTitle}"`,
+          classId: academicClass.id,
+          baseValue: null,
+          localValue: localSnap,
+          payload: {
+            tempId,
+            classId: academicClass.id,
+            authorId: currentUser.id,
+            title: trimmedTitle,
+            content: trimmedContent,
+            isPinned: noteIsPinned,
+          },
+        });
+        const newNote: ClassNote = {
+          id: tempId,
+          classId: academicClass.id,
+          authorId: currentUser.id,
+          title: trimmedTitle,
+          content: trimmedContent,
+          isPinned: noteIsPinned,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        const nextNotes = [newNote, ...classNotes];
+        setClassNotes(nextNotes);
+        void saveOfflineSnapshot(currentUser.id, notesCacheKey, nextNotes);
+        showToast("Class note saved offline — will sync when online.");
+      }
+      setIsNoteModalOpen(false);
+    };
+
     try {
+      if (!isOnline) {
+        await queueOfflineNoteSave();
+        return;
+      }
       if (editingNote) {
         await updateClassNote(supabase, editingNote.id, academicClass.id, {
-          title: noteTitle.trim(),
-          content: noteContent.trim(),
+          title: trimmedTitle,
+          content: trimmedContent,
           isPinned: noteIsPinned,
         });
         showToast("Class note updated successfully.");
@@ -177,8 +325,8 @@ export function ClassWorkspace({
         await createClassNote(supabase, {
           classId: academicClass.id,
           authorId: currentUser.id,
-          title: noteTitle.trim(),
-          content: noteContent.trim(),
+          title: trimmedTitle,
+          content: trimmedContent,
           isPinned: noteIsPinned,
         });
         showToast("Class note published and students notified.");
@@ -186,7 +334,11 @@ export function ClassWorkspace({
       setIsNoteModalOpen(false);
       await loadNotes();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Failed to save class note.");
+      if (isLikelyNetworkError(err)) {
+        await queueOfflineNoteSave();
+      } else {
+        showToast(err instanceof Error ? err.message : "Failed to save class note.");
+      }
     } finally {
       setNoteSaving(false);
     }
@@ -194,123 +346,251 @@ export function ClassWorkspace({
 
   const handleConfirmDeleteNote = async () => {
     if (!supabase || !notePendingDelete) return;
+    const queueOfflineDelete = async () => {
+      if (!currentUser) return;
+      await queueMutation({
+        kind: "note_delete",
+        entityKey: `note::${notePendingDelete.id}`,
+        label: `Delete Note "${notePendingDelete.title}"`,
+        classId: academicClass.id,
+        baseValue: {
+          title: notePendingDelete.title,
+          content: notePendingDelete.content,
+          isPinned: notePendingDelete.isPinned,
+        },
+        localValue: null,
+        payload: {
+          noteId: notePendingDelete.id,
+          classId: academicClass.id,
+        },
+      });
+      const nextNotes = classNotes.filter((n) => n.id !== notePendingDelete.id);
+      setClassNotes(nextNotes);
+      void saveOfflineSnapshot(
+        currentUser.id,
+        `class_notes_${academicClass.id}`,
+        nextNotes
+      );
+      setNotePendingDelete(null);
+      showToast("Note removal saved offline — will sync when online.");
+    };
+
     try {
+      if (!isOnline) {
+        await queueOfflineDelete();
+        return;
+      }
       await deleteClassNote(supabase, notePendingDelete.id, academicClass.id);
       showToast("Class note removed.");
       setNotePendingDelete(null);
       await loadNotes();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Failed to delete note.");
+      if (isLikelyNetworkError(err)) {
+        await queueOfflineDelete();
+      } else {
+        showToast(err instanceof Error ? err.message : "Failed to delete note.");
+      }
     }
   };
 
   const handleTogglePin = async (note: ClassNote) => {
     if (!supabase) return;
+    const queueOfflinePin = async () => {
+      if (!currentUser) return;
+      await queueMutation({
+        kind: "note_update",
+        entityKey: `note::${note.id}`,
+        label: `${note.isPinned ? "Unpin" : "Pin"} Note "${note.title}"`,
+        classId: academicClass.id,
+        baseValue: {
+          title: note.title,
+          content: note.content,
+          isPinned: note.isPinned,
+        },
+        localValue: {
+          title: note.title,
+          content: note.content,
+          isPinned: !note.isPinned,
+        },
+        payload: {
+          noteId: note.id,
+          classId: academicClass.id,
+          isPinned: !note.isPinned,
+        },
+      });
+      const nextNotes = classNotes.map((n) =>
+        n.id === note.id ? { ...n, isPinned: !note.isPinned } : n
+      );
+      setClassNotes(nextNotes);
+      void saveOfflineSnapshot(
+        currentUser.id,
+        `class_notes_${academicClass.id}`,
+        nextNotes
+      );
+      showToast("Pin status saved offline — will sync when online.");
+    };
+
     try {
+      if (!isOnline) {
+        await queueOfflinePin();
+        return;
+      }
       await updateClassNote(supabase, note.id, academicClass.id, {
         isPinned: !note.isPinned,
       });
       showToast(note.isPinned ? "Note unpinned." : "Note pinned to top.");
       await loadNotes();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Failed to update pin.");
+      if (isLikelyNetworkError(err)) {
+        await queueOfflinePin();
+      } else {
+        showToast(err instanceof Error ? err.message : "Failed to update pin.");
+      }
     }
   };
 
   const today = isMounted ? new Date() : null;
   const todayIso = today ? toLocalISODate(today) : "";
 
-  // Load all class data from Supabase
-  useEffect(() => {
-    if (!supabase || !academicClass.id) return;
+  // Load all class data from Supabase (with IndexedDB offline fallback + pending outbox overlay)
+  const loadWorkspaceBundle = useCallback(async () => {
+    if (!supabase || !academicClass.id || !currentUser) return;
 
-    let cancelled = false;
     const cacheKey = `workspace_bundle_${academicClass.id}`;
+    const latestOutbox = await listOutboxForUser(currentUser.id);
 
-    void (async () => {
-      // SWR: serve instantly from cache if available to eliminate blank loading screens
-      const cached = appCache.get<{
-        students: RosterStudent[];
-        joinRequests: JoinRequest[];
-        attendanceRecords: AttendanceRecord[];
-        sessions: ClassSession[];
-        gradeItems: GradeItem[];
-        studentGrades: StudentGrade[];
-        excuseRequests: ExcuseRequest[];
-      }>(cacheKey);
+    const applyBundle = (bundle: WorkspaceBundle) => {
+      setStudents(bundle.students);
+      setJoinRequests(bundle.joinRequests);
+      setAttendanceRecords(
+        applyOutboxToAttendance(
+          bundle.attendanceRecords,
+          latestOutbox,
+          academicClass.id
+        )
+      );
+      setSessions(bundle.sessions);
+      setGradeItems(bundle.gradeItems);
+      setStudentGrades(
+        applyOutboxToGrades(
+          bundle.studentGrades,
+          latestOutbox,
+          academicClass.id
+        )
+      );
+      setExcuseRequests(bundle.excuseRequests);
+      if (bundle.classPolicy) setClassPolicy(bundle.classPolicy);
+    };
 
-      if (cached) {
-        setStudents(cached.students);
-        setJoinRequests(cached.joinRequests);
-        setAttendanceRecords(cached.attendanceRecords);
-        setSessions(cached.sessions);
-        setGradeItems(cached.gradeItems);
-        setStudentGrades(cached.studentGrades);
-        setExcuseRequests(cached.excuseRequests);
+    const cached = appCache.get<WorkspaceBundle>(cacheKey);
+    let hasFallbackData = false;
+
+    if (cached) {
+      applyBundle(cached);
+      setIsOfflineUncached(false);
+      hasFallbackData = true;
+      setIsLoading(false);
+    } else {
+      const offlineSnap = await loadOfflineSnapshot<WorkspaceBundle>(
+        currentUser.id,
+        cacheKey
+      );
+      if (offlineSnap) {
+        applyBundle(offlineSnap.data);
+        setIsOfflineUncached(false);
+        hasFallbackData = true;
         setIsLoading(false);
       } else {
         setIsLoading(true);
       }
-      setError(null);
-      try {
-        const [
-          rosterData,
-          requestsData,
-          attendanceData,
-          sessionsData,
-          gradesItemsData,
-          gradesData,
-          excusesData,
-          policyData,
-        ] = await Promise.all([
-          listRoster(supabase, academicClass.id),
-          listJoinRequests(supabase, academicClass.id),
-          listAttendance(supabase, academicClass.id),
-          listSessions(supabase, academicClass.id),
-          listGradeItems(supabase, academicClass.id),
-          listStudentGrades(supabase, academicClass.id),
-          listExcuses(supabase, academicClass.id),
-          getClassPolicy(supabase, academicClass.id),
-        ]);
+    }
 
-        if (cancelled) return;
+    setError(null);
+    if (!isOnline) {
+      if (!hasFallbackData) {
+        setStudents([]);
+        setJoinRequests([]);
+        setAttendanceRecords([]);
+        setSessions([]);
+        setGradeItems([]);
+        setStudentGrades([]);
+        setExcuseRequests([]);
+        setIsOfflineUncached(true);
+      }
+      setIsLoading(false);
+      return;
+    }
 
-        setStudents(rosterData);
-        setJoinRequests(requestsData);
-        setAttendanceRecords(attendanceData);
-        setSessions(sessionsData);
-        setGradeItems(gradesItemsData);
-        setStudentGrades(gradesData);
-        setExcuseRequests(excusesData);
-        setClassPolicy(policyData);
+    try {
+      const [
+        rosterData,
+        requestsData,
+        attendanceData,
+        sessionsData,
+        gradesItemsData,
+        gradesData,
+        excusesData,
+        policyData,
+      ] = await Promise.all([
+        listRoster(supabase, academicClass.id),
+        listJoinRequests(supabase, academicClass.id),
+        listAttendance(supabase, academicClass.id),
+        listSessions(supabase, academicClass.id),
+        listGradeItems(supabase, academicClass.id),
+        listStudentGrades(supabase, academicClass.id),
+        listExcuses(supabase, academicClass.id),
+        getClassPolicy(supabase, academicClass.id),
+      ]);
 
-        appCache.set(
-          cacheKey,
-          {
-            students: rosterData,
-            joinRequests: requestsData,
-            attendanceRecords: attendanceData,
-            sessions: sessionsData,
-            gradeItems: gradesItemsData,
-            studentGrades: gradesData,
-            excuseRequests: excusesData,
-          },
-          60_000,
-          [`class-${academicClass.id}`, "grades", "attendance", "roster"]
-        );
-      } catch (err) {
-        if (!cancelled) {
+      const freshBundle: WorkspaceBundle = {
+        students: rosterData,
+        joinRequests: requestsData,
+        attendanceRecords: attendanceData,
+        sessions: sessionsData,
+        gradeItems: gradesItemsData,
+        studentGrades: gradesData,
+        excuseRequests: excusesData,
+        classPolicy: policyData,
+      };
+
+      applyBundle(freshBundle);
+      setIsOfflineUncached(false);
+      appCache.set(
+        cacheKey,
+        freshBundle,
+        60_000,
+        [`class-${academicClass.id}`, "grades", "attendance", "roster"]
+      );
+      void saveOfflineSnapshot(currentUser.id, cacheKey, freshBundle);
+    } catch (err) {
+      if (!hasFallbackData) {
+        if (!isOnline || isLikelyNetworkError(err)) {
+          setIsOfflineUncached(true);
+        } else {
           setError(err instanceof Error ? err.message : "Failed to load class data");
         }
-      } finally {
-        if (!cancelled) setIsLoading(false);
       }
-    })();
+    } finally {
+      setIsLoading(false);
+    }
+  }, [supabase, academicClass.id, currentUser, isOnline]);
 
-    return () => {
-      cancelled = true;
+  useEffect(() => {
+    queueMicrotask(() => {
+      void loadWorkspaceBundle();
+    });
+  }, [loadWorkspaceBundle]);
+
+  useEffect(() => {
+    const onSyncComplete = () => {
+      void loadWorkspaceBundle();
+      if (activeTab === "notes") {
+        void loadNotes();
+      }
     };
-  }, [supabase, academicClass.id]);
+    window.addEventListener("koalify:sync-complete", onSyncComplete);
+    return () => window.removeEventListener("koalify:sync-complete", onSyncComplete);
+  }, [loadWorkspaceBundle, loadNotes, activeTab]);
 
   // Cross-Module Discrepancy Detection (Scenario A/B verification)
   const discrepancies = detectCrossModuleDiscrepancies({
@@ -555,6 +835,39 @@ export function ClassWorkspace({
         className="stagger-block p-4 md:p-6 rounded-3xl bg-white border border-zinc-200/80 shadow-sm min-h-[400px] min-w-0"
         style={{ "--i": 1 } as React.CSSProperties}
       >
+        {isOfflineUncached ? (
+          <div className="flex flex-col items-center justify-center text-center py-14 px-6 space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-700 flex items-center justify-center shadow-xs">
+              <WifiOff className="w-5 h-5" />
+            </div>
+            <div className="space-y-1.5 max-w-md">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-200/80">
+                Offline Mode
+              </span>
+              <h3 className="text-base font-bold text-zinc-950 tracking-tight">
+                Class not cached for offline use yet
+              </h3>
+              <p className="text-xs text-zinc-500 leading-relaxed">
+                You are currently offline and this class&apos;s roster, attendance, and grades haven&apos;t been downloaded to this device yet. Connect to the internet briefly so Koalify can cache it automatically for offline work.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isCheckingNetwork}
+              onClick={() => void checkConnectionNow()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-zinc-200 hover:bg-zinc-50 text-xs font-semibold text-zinc-700 shadow-xs transition cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-[#7C1D26] ${
+                  isCheckingNetwork ? "animate-spin" : ""
+                }`}
+              />
+              <span>
+                {isCheckingNetwork ? "Checking…" : "Check Connection"}
+              </span>
+            </button>
+          </div>
+        ) : (
         <div>
           {activeTab === "roster" && (
             <ClassRosterTable
@@ -740,6 +1053,7 @@ export function ClassWorkspace({
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Note Creation / Editing Modal */}

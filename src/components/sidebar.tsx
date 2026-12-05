@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/features/auth/auth-context";
+import { useOffline } from "@/features/offline/offline-context";
+import { ClientPortal } from "@/components/client-portal";
 import {
   BookOpen,
   User,
@@ -16,6 +18,11 @@ import {
   Menu,
   X,
   LogOut,
+  Wifi,
+  WifiOff,
+  AlertTriangle,
+  ChevronRight,
+  RefreshCw,
 } from "lucide-react";
 import {
   getSidebarAriaAttributes,
@@ -77,9 +84,160 @@ export function Sidebar({
     activeView,
     signOut,
   } = useAuth();
+  const {
+    isOnline,
+    isSyncing,
+    pendingCount,
+    conflictCount,
+    errorCount,
+    openSyncModal,
+    syncNow,
+  } = useOffline();
 
   const [internalIndex, setInternalIndex] = useState(defaultActiveIndex);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [showSignOutWarning, setShowSignOutWarning] = useState(false);
+
+  const unsyncedCount = pendingCount + conflictCount + errorCount;
+
+  const handleSignOutRequest = () => {
+    setMobileDrawerOpen(false);
+    if (unsyncedCount > 0) {
+      setShowSignOutWarning(true);
+      return;
+    }
+    void signOut();
+  };
+
+  const renderModePill = (compact = false) => {
+    const hasConflicts = conflictCount > 0;
+
+    const statusIcon = hasConflicts ? (
+      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+    ) : !isOnline ? (
+      <WifiOff className="w-3.5 h-3.5 shrink-0" />
+    ) : isSyncing ? (
+      <RefreshCw className="w-3.5 h-3.5 shrink-0 animate-spin" />
+    ) : (
+      <Wifi className="w-3.5 h-3.5 shrink-0" />
+    );
+
+    if (compact) {
+      const compactColors = hasConflicts
+        ? "bg-rose-50/90 text-[#7C1D26] border-rose-200 hover:bg-rose-100/80"
+        : !isOnline
+        ? "bg-amber-50/80 text-amber-800 border-amber-200/90 hover:bg-amber-100/70"
+        : isSyncing
+        ? "bg-sky-50/80 text-sky-800 border-sky-200 hover:bg-sky-100/70"
+        : unsyncedCount > 0
+        ? "bg-rose-50/60 text-[#7C1D26] border-[#7C1D26]/25 hover:bg-rose-50"
+        : "bg-white text-zinc-700 border-zinc-200/90 hover:bg-zinc-50";
+
+      const compactLabel = !isOnline
+        ? "Offline"
+        : hasConflicts
+        ? `${conflictCount} Conflict${conflictCount === 1 ? "" : "s"}`
+        : isSyncing
+        ? "Syncing…"
+        : "Online";
+
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setMobileDrawerOpen(false);
+            openSyncModal();
+          }}
+          title="Open Sync Center"
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border shadow-xs text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${compactColors}`}
+        >
+          {hasConflicts ? (
+            <AlertTriangle className="w-3 h-3 text-[#7C1D26] shrink-0" />
+          ) : !isOnline ? (
+            <WifiOff className="w-3 h-3 text-amber-600 shrink-0" />
+          ) : isSyncing ? (
+            <RefreshCw className="w-3 h-3 text-sky-600 animate-spin shrink-0" />
+          ) : unsyncedCount > 0 ? (
+            <span className="w-2 h-2 rounded-full bg-[#7C1D26] shrink-0" />
+          ) : (
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+          )}
+          <span className="truncate">{compactLabel}</span>
+          {unsyncedCount > 0 && !hasConflicts && (
+            <span className="px-1.5 py-0.2 rounded-full bg-[#7C1D26]/10 text-[#7C1D26] text-[10px] font-mono font-bold shrink-0">
+              {unsyncedCount}
+            </span>
+          )}
+        </button>
+      );
+    }
+
+    const cardIconTone = hasConflicts
+      ? "bg-[#7C1D26]/10 border-[#7C1D26]/20 text-[#7C1D26]"
+      : !isOnline
+      ? "bg-amber-50 border-amber-200/80 text-amber-700"
+      : isSyncing
+      ? "bg-sky-50 border-sky-200 text-sky-700"
+      : unsyncedCount > 0
+      ? "bg-[#7C1D26]/10 border-[#7C1D26]/20 text-[#7C1D26]"
+      : "bg-emerald-50 border-emerald-200/80 text-emerald-700";
+
+    const cardTitle = hasConflicts
+      ? "Sync Conflicts"
+      : !isOnline
+      ? "Offline Mode"
+      : isSyncing
+      ? "Syncing…"
+      : "Online Mode";
+
+    const cardSubtitle = hasConflicts
+      ? `${conflictCount} need review`
+      : unsyncedCount > 0
+      ? `${unsyncedCount} pending sync`
+      : !isOnline
+      ? "Saving locally"
+      : "Cloud connected";
+
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setMobileDrawerOpen(false);
+          openSyncModal();
+        }}
+        title="Open Sync Center"
+        className="w-full flex items-center justify-between gap-2.5 p-2 rounded-2xl bg-white border border-zinc-200/80 shadow-xs hover:border-[#7C1D26]/30 transition text-left cursor-pointer"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${cardIconTone}`}
+          >
+            {statusIcon}
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-zinc-900 truncate">
+              {cardTitle}
+            </p>
+            <p className="text-[10px] text-zinc-500 truncate">{cardSubtitle}</p>
+          </div>
+        </div>
+
+        {unsyncedCount > 0 ? (
+          <span
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold shrink-0 ${
+              hasConflicts
+                ? "bg-[#7C1D26] text-white"
+                : "bg-[#7C1D26]/10 text-[#7C1D26]"
+            }`}
+          >
+            {unsyncedCount}
+          </span>
+        ) : (
+          <ChevronRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+        )}
+      </button>
+    );
+  };
 
   // Default dynamic tabs corresponding to the active role
   const defaultItemsForRole: SidebarNavItem[] = React.useMemo(() => {
@@ -296,6 +454,8 @@ export function Sidebar({
       ) : (
         <div className="mt-auto pt-6 pr-4 border-t border-zinc-200/70">
           <div className="flex flex-col gap-2">
+            {renderModePill(false)}
+
             <div className="w-full flex items-center gap-2.5 p-2 rounded-2xl bg-white border border-zinc-200/80 shadow-xs text-left">
               <div className="w-8 h-8 rounded-full bg-[#7C1D26]/10 border border-[#7C1D26]/20 flex items-center justify-center text-[#7C1D26] font-bold text-xs shrink-0">
                 <User className="w-4 h-4" />
@@ -318,10 +478,7 @@ export function Sidebar({
 
             <button
               type="button"
-              onClick={() => {
-                setMobileDrawerOpen(false);
-                void signOut();
-              }}
+              onClick={handleSignOutRequest}
               className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-[11px] font-semibold text-[#7C1D26] bg-rose-50 hover:bg-rose-100 transition cursor-pointer border border-[#7C1D26]/20 whitespace-nowrap"
             >
               <LogOut className="w-3 h-3" />
@@ -336,25 +493,29 @@ export function Sidebar({
   return (
     <>
       {/* Mobile Header Bar (< md) */}
-      <div className="md:hidden sticky top-0 z-40 flex items-center gap-3 px-4 py-3 bg-[#F4F4F6] border-b border-zinc-200">
-        <button
-          type="button"
-          onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
-          className="p-2 rounded-xl bg-white border border-zinc-200 text-zinc-700 shadow-xs cursor-pointer shrink-0"
-          aria-label="Toggle navigation menu"
-        >
-          {mobileDrawerOpen ? (
-            <X className="w-5 h-5" />
-          ) : (
-            <Menu className="w-5 h-5" />
-          )}
-        </button>
+      <div className="md:hidden sticky top-0 z-40 flex items-center justify-between gap-2 px-4 py-3 bg-[#F4F4F6] border-b border-zinc-200">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
+            className="p-2 rounded-xl bg-white border border-zinc-200 text-zinc-700 shadow-xs cursor-pointer shrink-0"
+            aria-label="Toggle navigation menu"
+          >
+            {mobileDrawerOpen ? (
+              <X className="w-5 h-5" />
+            ) : (
+              <Menu className="w-5 h-5" />
+            )}
+          </button>
 
-        <BrandLogo
-          variant="light"
-          size="md"
-          href="/"
-        />
+          <BrandLogo
+            variant="light"
+            size="md"
+            href="/"
+          />
+        </div>
+
+        <div className="shrink-0">{renderModePill(true)}</div>
       </div>
 
       {/* Mobile Drawer Overlay */}
@@ -398,6 +559,85 @@ export function Sidebar({
       >
         {sidebarContent}
       </aside>
+
+      {showSignOutWarning && (
+        <ClientPortal>
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-sm animate-in fade-in duration-150"
+            onClick={() => setShowSignOutWarning(false)}
+          >
+            <div
+              className="w-full max-w-md bg-white rounded-3xl border border-zinc-200/80 shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="p-6 flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-700 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-zinc-950 tracking-tight">
+                      Unsynced Offline Changes ({unsyncedCount})
+                    </h3>
+                    <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
+                      You have {unsyncedCount} local change{unsyncedCount === 1 ? "" : "s"} saved under this account that have not synced to the server yet. If you sign out now, they will stay safely queued on this device until you sign back in with this exact account.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSignOutWarning(false)}
+                  aria-label="Close sign out confirmation"
+                  className="p-1.5 rounded-xl hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 transition cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="px-6 py-4 bg-zinc-50/70 border-t border-zinc-100 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSignOutWarning(false)}
+                  className="px-4 py-2 rounded-xl border border-zinc-200 bg-white text-xs font-semibold text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSignOutWarning(false);
+                    void signOut();
+                  }}
+                  className="px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-[#7C1D26] transition cursor-pointer"
+                >
+                  Sign Out (Keep Saved)
+                </button>
+                {isOnline && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void (async () => {
+                        const summary = await syncNow();
+                        setShowSignOutWarning(false);
+                        if (summary.remainingCount === 0) {
+                          void signOut();
+                        } else {
+                          openSyncModal();
+                        }
+                      })();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-xs shadow-[#7C1D26]/20 transition cursor-pointer"
+                  >
+                    Sync &amp; Sign Out
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </ClientPortal>
+      )}
     </>
   );
 }

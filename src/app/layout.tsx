@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Poppins, Righteous } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/features/auth/auth-context";
+import { OfflineProvider } from "@/features/offline/offline-context";
 import { MobileRuntime } from "@/components/mobile-runtime";
+import { OfflineSyncModal } from "@/components/offline-sync-modal";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -99,8 +101,11 @@ export default function RootLayout({
         className="min-h-full flex flex-col bg-[#FAFAFA] text-zinc-950"
       >
         <AuthProvider>
-          <MobileRuntime />
-          {children}
+          <OfflineProvider>
+            <MobileRuntime />
+            <OfflineSyncModal />
+            {children}
+          </OfflineProvider>
         </AuthProvider>
       </body>
     </html>

@@ -1,9 +1,17 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { WifiOff, Wifi, RefreshCw, ArrowDown } from "lucide-react";
+import {
+  WifiOff,
+  Wifi,
+  RefreshCw,
+  ArrowDown,
+  AlertTriangle,
+  CloudUpload,
+} from "lucide-react";
 import { useAuth } from "@/features/auth/auth-context";
+import { useOffline } from "@/features/offline/offline-context";
 import { subscribeToNotifications } from "@/lib/data/notifications";
 import { appCache } from "@/lib/cache/data-cache";
 import {
@@ -48,13 +56,21 @@ export function MobileRuntime() {
   const router = useRouter();
   const pathname = usePathname();
   const { supabase, currentUser } = useAuth();
+  const {
+    isOnline,
+    justReconnected,
+    isSyncing,
+    pendingCount,
+    conflictCount,
+    errorCount,
+    openSyncModal,
+    syncNow,
+  } = useOffline();
 
-  const [isOffline, setIsOffline] = useState(false);
-  const [justReconnected, setJustReconnected] = useState(false);
-  const [isCheckingNetwork, setIsCheckingNetwork] = useState(false);
   const [exitToastVisible, setExitToastVisible] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
   const [isRefreshingPull, setIsRefreshingPull] = useState(false);
+  const [pullNotice, setPullNotice] = useState<string | null>(null);
   const [callbackError, setCallbackError] = useState<{
     message: string;
     details?: string;
@@ -62,7 +78,6 @@ export function MobileRuntime() {
 
   const lastBackPressRef = useRef<number>(0);
   const pathnameRef = useRef<string>(normalizePath(pathname));
-  const wasOfflineRef = useRef<boolean>(false);
   const pullStartYRef = useRef<number | null>(null);
   const pullDistanceRef = useRef<number>(0);
 
@@ -275,62 +290,7 @@ export function MobileRuntime() {
     };
   }, [currentUser, supabase, router]);
 
-  // 4. Global Offline / Network Connectivity Monitoring (Android + Web)
-  const applyConnectivity = useCallback((connected: boolean) => {
-    if (!connected) {
-      wasOfflineRef.current = true;
-      setIsOffline(true);
-      setJustReconnected(false);
-    } else {
-      setIsOffline(false);
-      if (wasOfflineRef.current) {
-        wasOfflineRef.current = false;
-        setJustReconnected(true);
-        window.setTimeout(() => setJustReconnected(false), 3000);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    let removeNetworkListener: (() => Promise<void>) | null = null;
-
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      queueMicrotask(() => applyConnectivity(false));
-    }
-
-    const handleOnline = () => applyConnectivity(true);
-    const handleOffline = () => applyConnectivity(false);
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-
-    if (isNativePlatform()) {
-      void (async () => {
-        try {
-          const { Network } = await import("@capacitor/network");
-          const status = await Network.getStatus();
-          applyConnectivity(status.connected);
-
-          const handle = await Network.addListener(
-            "networkStatusChange",
-            (nextStatus) => {
-              applyConnectivity(nextStatus.connected);
-            }
-          );
-          removeNetworkListener = () => handle.remove();
-        } catch {
-          // Browser online/offline events remain active as fallback
-        }
-      })();
-    }
-
-    return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-      if (removeNetworkListener) void removeNetworkListener();
-    };
-  }, [applyConnectivity]);
-
-  // 5. Pull-to-Refresh gesture (drag down at top of screen and release to reload fresh data)
+  // 4. Pull-to-Refresh gesture (safe against losing offline/unsynced edits)
   useEffect(() => {
     const PULL_THRESHOLD = 68;
 
@@ -400,12 +360,37 @@ export function MobileRuntime() {
       pullDistanceRef.current = 0;
 
       if (finalPull >= PULL_THRESHOLD) {
+        if (!isOnline) {
+          setPullDistance(0);
+          setPullNotice("Offline Mode — reconnect to refresh from server");
+          window.setTimeout(() => setPullNotice(null), 2600);
+          return;
+        }
+
         setIsRefreshingPull(true);
         setPullDistance(PULL_THRESHOLD);
-        appCache.clear();
-        window.setTimeout(() => {
-          window.location.reload();
-        }, 250);
+
+        void (async () => {
+          try {
+            if (pendingCount + conflictCount + errorCount > 0) {
+              const summary = await syncNow();
+              if (summary.remainingCount > 0) {
+                setIsRefreshingPull(false);
+                setPullDistance(0);
+                setPullNotice(
+                  "Some changes still need review in Sync Center before refreshing"
+                );
+                window.setTimeout(() => setPullNotice(null), 3000);
+                return;
+              }
+            }
+            appCache.clear();
+            window.location.reload();
+          } catch {
+            setIsRefreshingPull(false);
+            setPullDistance(0);
+          }
+        })();
       } else {
         setPullDistance(0);
       }
@@ -422,29 +407,9 @@ export function MobileRuntime() {
       window.removeEventListener("touchend", handleTouchEnd);
       window.removeEventListener("touchcancel", handleTouchEnd);
     };
-  }, [isRefreshingPull]);
+  }, [isRefreshingPull, isOnline, pendingCount, conflictCount, errorCount, syncNow]);
 
-  const handleRetryConnection = async () => {
-    setIsCheckingNetwork(true);
-    try {
-      if (isNativePlatform()) {
-        const { Network } = await import("@capacitor/network");
-        const status = await Network.getStatus();
-        applyConnectivity(status.connected);
-        if (status.connected) {
-          router.refresh();
-        }
-      } else {
-        const online = typeof navigator !== "undefined" ? navigator.onLine : true;
-        applyConnectivity(online);
-        if (online) {
-          router.refresh();
-        }
-      }
-    } finally {
-      window.setTimeout(() => setIsCheckingNetwork(false), 400);
-    }
-  };
+  const totalUnsynced = pendingCount + conflictCount + errorCount;
 
   return (
     <>
@@ -460,59 +425,152 @@ export function MobileRuntime() {
             {isRefreshingPull ? (
               <>
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span>Refreshing…</span>
+                <span>Syncing &amp; Refreshing…</span>
               </>
             ) : pullDistance >= 68 ? (
               <>
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Release to refresh</span>
+                <span>{isOnline ? "Release to refresh" : "Offline Mode"}</span>
               </>
             ) : (
               <>
                 <ArrowDown className="w-3.5 h-3.5" />
-                <span>Pull to refresh</span>
+                <span>{isOnline ? "Pull to refresh" : "Offline Mode"}</span>
               </>
             )}
           </div>
         </div>
       )}
 
-      {isOffline && (
+      {pullNotice && (
         <div
-          role="alert"
-          aria-live="assertive"
-          className="fixed top-0 inset-x-0 z-[100] bg-[#7C1D26] text-white px-4 py-2.5 shadow-lg border-b border-[#5E141B]"
+          role="status"
+          className="fixed top-12 left-1/2 -translate-x-1/2 z-[105] bg-white/95 backdrop-blur-md text-zinc-900 border border-amber-200/90 px-4 py-2 rounded-full shadow-lg shadow-zinc-950/10 text-xs font-semibold whitespace-nowrap max-w-[92vw] truncate flex items-center gap-2"
         >
-          <div className="max-w-5xl mx-auto flex items-center justify-between gap-3 text-xs sm:text-sm">
+          <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+          <span className="truncate">{pullNotice}</span>
+        </div>
+      )}
+
+      {!isOnline && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-3 right-3 left-3 sm:left-auto sm:max-w-md z-[85] bg-white/95 backdrop-blur-md text-zinc-900 px-3.5 py-2.5 rounded-2xl shadow-lg shadow-zinc-950/10 border border-zinc-200/90 border-l-4 border-l-amber-500"
+        >
+          <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <WifiOff className="w-4 h-4 shrink-0 text-amber-200" />
-              <span className="font-semibold leading-snug">
-                No internet connection. Connect to Wi-Fi or mobile data to load or save records.
-              </span>
+              <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-700 flex items-center justify-center shrink-0">
+                <WifiOff className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-zinc-900 truncate">
+                  Offline Mode
+                </p>
+                <p className="text-[11px] text-zinc-500 truncate">
+                  {totalUnsynced > 0
+                    ? `${totalUnsynced} saved locally · Syncs when online`
+                    : "Changes save locally on this device"}
+                </p>
+              </div>
             </div>
             <button
               type="button"
-              onClick={() => void handleRetryConnection()}
-              disabled={isCheckingNetwork}
-              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition cursor-pointer disabled:opacity-60"
+              onClick={openSyncModal}
+              className="shrink-0 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200/80 border border-zinc-200/80 text-zinc-800 text-[11px] font-semibold transition cursor-pointer whitespace-nowrap"
             >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${isCheckingNetwork ? "animate-spin" : ""}`}
-              />
-              <span>Retry</span>
+              Sync Center
             </button>
           </div>
         </div>
       )}
 
-      {justReconnected && !isOffline && (
+      {isOnline && conflictCount > 0 && (
+        <div
+          role="alert"
+          className="fixed bottom-3 right-3 left-3 sm:left-auto sm:max-w-md z-[85] bg-white/95 backdrop-blur-md text-zinc-900 px-3.5 py-2.5 rounded-2xl shadow-lg shadow-zinc-950/10 border border-zinc-200/90 border-l-4 border-l-[#7C1D26]"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-[#7C1D26]/10 border border-[#7C1D26]/20 text-[#7C1D26] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-zinc-900 truncate">
+                  {conflictCount} sync conflict{conflictCount === 1 ? "" : "s"}
+                </p>
+                <p className="text-[11px] text-zinc-500 truncate">
+                  Tap to choose which version to keep
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={openSyncModal}
+              className="shrink-0 px-3 py-1.5 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-[11px] font-bold shadow-xs shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
+            >
+              Resolve
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isOnline && conflictCount === 0 && (pendingCount > 0 || errorCount > 0) && (
+        <div
+          role="status"
+          className="fixed bottom-3 right-3 left-3 sm:left-auto sm:max-w-md z-[85] bg-white/95 backdrop-blur-md text-zinc-900 px-3.5 py-2.5 rounded-2xl shadow-lg shadow-zinc-950/10 border border-zinc-200/90 border-l-4 border-l-[#7C1D26]"
+        >
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-[#7C1D26]/10 border border-[#7C1D26]/20 text-[#7C1D26] flex items-center justify-center shrink-0">
+                <CloudUpload
+                  className={`w-4 h-4 ${isSyncing ? "animate-pulse" : ""}`}
+                />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-zinc-900 truncate">
+                  {isSyncing
+                    ? "Syncing offline changes…"
+                    : `${pendingCount + errorCount} local change${
+                        pendingCount + errorCount === 1 ? "" : "s"
+                      }`}
+                </p>
+                <p className="text-[11px] text-zinc-500 truncate">
+                  {isSyncing ? "Uploading safely to cloud" : "Ready to sync with cloud"}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={isSyncing}
+                onClick={() => void syncNow()}
+                className="px-3 py-1.5 rounded-xl bg-[#7C1D26] text-white text-[11px] font-bold hover:bg-[#5E141B] disabled:opacity-50 shadow-xs shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
+              >
+                {isSyncing ? "Syncing" : "Sync Now"}
+              </button>
+              <button
+                type="button"
+                onClick={openSyncModal}
+                className="px-2.5 py-1.5 rounded-xl bg-zinc-100 border border-zinc-200/80 text-zinc-700 text-[11px] font-semibold hover:bg-zinc-200/80 transition cursor-pointer whitespace-nowrap"
+              >
+                View
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {justReconnected && isOnline && totalUnsynced === 0 && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-3 left-1/2 -translate-x-1/2 z-[100] bg-emerald-700 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs font-bold"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-[100] bg-white/95 backdrop-blur-md text-zinc-900 border border-emerald-200 px-3.5 py-2 rounded-full shadow-lg shadow-zinc-950/10 flex items-center gap-2 text-xs font-semibold whitespace-nowrap"
         >
-          <Wifi className="w-3.5 h-3.5" />
-          <span>Back online</span>
+          <span className="w-5 h-5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+            <Wifi className="w-3 h-3" />
+          </span>
+          <span>Back online · All synced</span>
         </div>
       )}
 

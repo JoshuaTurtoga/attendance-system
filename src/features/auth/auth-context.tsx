@@ -103,6 +103,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const hydrateProfile = useCallback(
     async (client: SupabaseClient, userId: string): Promise<UserProfile | null> => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        return null;
+      }
       // The profile row is created by a DB trigger on sign-up; retry briefly
       // so a brand-new account is not shown as missing.
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -161,15 +164,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           sessionStorage.setItem("acad_session_active", "true");
         }
 
-        // Fast-boot: if profile is in session storage, display immediately without blocking
+        // Fast-boot & offline resilience: display cached profile immediately
         const cached = getCachedUserProfile(user.id);
         if (cached) {
           applyProfile(cached);
           if (!cancelled) setIsLoading(false);
         }
-        const fresh = await hydrateProfile(supabase, user.id);
-        if (fresh) {
-          applyProfile(fresh);
+        try {
+          const fresh = await hydrateProfile(supabase, user.id);
+          if (fresh) {
+            applyProfile(fresh);
+          }
+        } catch {
+          // Keep cached profile if device is offline during startup
         }
       }
       if (!cancelled) setIsLoading(false);
@@ -177,11 +184,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const { data: subscription } = supabase.auth.onAuthStateChange(
       (event, session) => {
-        if (event === "SIGNED_OUT" || !session?.user) {
+        if (event === "SIGNED_OUT") {
           applyProfile(null);
           return;
         }
-        void hydrateProfile(supabase, session.user.id).then(applyProfile);
+        if (!session?.user) {
+          if (typeof navigator === "undefined" || navigator.onLine !== false) {
+            applyProfile(null);
+          }
+          return;
+        }
+        const cached = getCachedUserProfile(session.user.id);
+        if (cached) {
+          applyProfile(cached);
+        }
+        void hydrateProfile(supabase, session.user.id)
+          .then((fresh) => {
+            if (fresh) applyProfile(fresh);
+          })
+          .catch(() => {
+            // Preserve cached profile if device is offline
+          });
       }
     );
 
@@ -234,6 +257,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   ): Promise<AuthResult> => {
     if (!supabase) {
       return { ok: false, error: "Supabase is not configured for this deployment." };
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return {
+        ok: false,
+        error: "You are offline. Connect to the internet to sign in.",
+      };
     }
     if (!validateEmail(email)) {
       return { ok: false, error: "Please enter a valid email address." };
@@ -317,6 +346,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   ): Promise<AuthResult> => {
     if (!supabase) {
       return { ok: false, error: "Supabase is not configured for this deployment." };
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return {
+        ok: false,
+        error: "You are offline. Connect to the internet to create an account.",
+      };
     }
     if (!validateEmail(input.email)) {
       return { ok: false, error: "Please enter a valid email address." };
@@ -409,6 +444,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const requestPasswordReset = async (email: string): Promise<AuthResult> => {
     if (!supabase) {
       return { ok: false, error: "Supabase is not configured for this deployment." };
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return {
+        ok: false,
+        error: "You are offline. Connect to the internet to request a password reset.",
+      };
     }
     if (!validateEmail(email)) {
       return { ok: false, error: "Please enter a valid email address." };

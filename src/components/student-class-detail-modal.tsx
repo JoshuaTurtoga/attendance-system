@@ -15,6 +15,11 @@ import {
   isPdfUrlOrFile,
 } from "@/lib/student/student-portal-engine";
 import { useAuth } from "@/features/auth/auth-context";
+import { useOffline } from "@/features/offline/offline-context";
+import {
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "@/lib/offline/offline-db";
 import { EmptyState } from "./empty-state";
 import { CancelExcuseModal } from "@/components/cancel-excuse-modal";
 import { listClassNotes } from "@/lib/data/notes";
@@ -164,7 +169,8 @@ export function StudentClassDetailModal({
   onCancelExcuseRequest,
   defaultTab,
 }: StudentClassDetailModalProps) {
-  const { supabase } = useAuth();
+  const { supabase, currentUser } = useAuth();
+  const { isOnline } = useOffline();
   const isMounted = React.useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -180,24 +186,52 @@ export function StudentClassDetailModal({
   useEffect(() => {
     if (!isOpen || !academicClass || !supabase) return;
     let isCancelled = false;
-    queueMicrotask(() => {
-      if (isCancelled) return;
-      setIsLoadingNotes(true);
-      listClassNotes(supabase, academicClass.id)
-        .then((notes) => {
-          if (!isCancelled) setClassNotes(notes);
-        })
-        .catch((err) => {
+    const notesCacheKey = `class_notes_${academicClass.id}`;
+
+    void (async () => {
+      let hasCachedNotes = false;
+      if (currentUser) {
+        const snap = await loadOfflineSnapshot<ClassNote[]>(
+          currentUser.id,
+          notesCacheKey
+        );
+        if (!isCancelled && snap) {
+          setClassNotes(snap.data);
+          hasCachedNotes = true;
+          setIsLoadingNotes(false);
+        }
+      }
+
+      if (!isOnline) {
+        if (!isCancelled) setIsLoadingNotes(false);
+        return;
+      }
+
+      if (!isCancelled && !hasCachedNotes) {
+        setIsLoadingNotes(true);
+      }
+
+      try {
+        const notes = await listClassNotes(supabase, academicClass.id);
+        if (!isCancelled) {
+          setClassNotes(notes);
+          if (currentUser) {
+            void saveOfflineSnapshot(currentUser.id, notesCacheKey, notes);
+          }
+        }
+      } catch (err) {
+        if (!hasCachedNotes) {
           console.warn("Failed to load class notes:", err);
-        })
-        .finally(() => {
-          if (!isCancelled) setIsLoadingNotes(false);
-        });
-    });
+        }
+      } finally {
+        if (!isCancelled) setIsLoadingNotes(false);
+      }
+    })();
+
     return () => {
       isCancelled = true;
     };
-  }, [isOpen, academicClass, supabase]);
+  }, [isOpen, academicClass, supabase, currentUser, isOnline]);
   const [isFilingExcuse, setIsFilingExcuse] = useState(false);
   const [editingExcuseId, setEditingExcuseId] = useState<string | null>(null);
   const [editingOldDocUrl, setEditingOldDocUrl] = useState<string | null>(null);

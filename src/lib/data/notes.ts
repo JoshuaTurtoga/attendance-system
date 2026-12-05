@@ -39,9 +39,16 @@ export async function listClassNotes(
     .order("created_at", { ascending: false });
 
   if (error) {
-    // If table does not exist yet (e.g. before migration), return empty array gracefully
-    console.warn("Could not list class notes:", error.message);
-    return [];
+    const isMissingTable =
+      error.code === "42P01" ||
+      error.code === "PGRST205" ||
+      /does not exist|schema cache/i.test(error.message || "");
+    if (isMissingTable) {
+      // If table does not exist yet (e.g. before migration), return empty array gracefully
+      console.warn("Could not list class notes:", error.message);
+      return [];
+    }
+    throw error;
   }
 
   return ((data as ClassNoteRow[] | null) ?? []).map(mapClassNoteRow);

@@ -1,0 +1,322 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  classifyThreeWaySync,
+  coalesceOutboxMutation,
+  formatOfflineValueSummary,
+  applyOutboxToAttendance,
+  applyOutboxToGrades,
+  applyOutboxToNotes,
+  applyOutboxToPolicy,
+  type OfflineOutboxItem,
+} from "../src/lib/offline/conflict-engine.ts";
+import { DEFAULT_SYSTEM_POLICY } from "../src/lib/admin/admin-portal-engine.ts";
+
+test("Offline Sync: classifyThreeWaySync handles apply_local, already_synced, and conflict for attendance", () => {
+  // Server unchanged from baseValue -> apply_local
+  assert.equal(
+    classifyThreeWaySync(
+      "attendance_upsert",
+      { status: "P", note: null },
+      { status: "L", note: "Traffic" },
+      { status: "P", note: "" }
+    ),
+    "apply_local"
+  );
+
+  // Server already matches localValue -> already_synced
+  assert.equal(
+    classifyThreeWaySync(
+      "attendance_upsert",
+      null,
+      { status: "A", note: null },
+      { status: "A", note: "" }
+    ),
+    "already_synced"
+  );
+
+  // Server diverged from both baseValue and localValue -> conflict
+  assert.equal(
+    classifyThreeWaySync(
+      "attendance_upsert",
+      { status: "P", note: null },
+      { status: "L", note: "Traffic" },
+      { status: "E", note: "Medical" }
+    ),
+    "conflict"
+  );
+});
+
+test("Offline Sync: classifyThreeWaySync handles grades, notes, and policies", () => {
+  // Grade: base=18, local=20, server=18 -> apply_local
+  assert.equal(
+    classifyThreeWaySync(
+      "grade_upsert",
+      { score: 18, feedback: null },
+      { score: 20, feedback: "Good" },
+      { score: 18, feedback: "" }
+    ),
+    "apply_local"
+  );
+
+  // Grade: base=18, local=20, server=22 -> conflict
+  assert.equal(
+    classifyThreeWaySync(
+      "grade_upsert",
+      { score: 18, feedback: null },
+      { score: 20, feedback: null },
+      { score: 22, feedback: null }
+    ),
+    "conflict"
+  );
+
+  // Policy: server changed threshold while offline -> conflict
+  assert.equal(
+    classifyThreeWaySync(
+      "policy_update",
+      DEFAULT_SYSTEM_POLICY,
+      { ...DEFAULT_SYSTEM_POLICY, maxAbsenceThreshold: 5 },
+      { ...DEFAULT_SYSTEM_POLICY, maxAbsenceThreshold: 6 }
+    ),
+    "conflict"
+  );
+});
+
+test("Offline Sync: coalesceOutboxMutation preserves original baseValue across repeated offline edits", () => {
+  const first = coalesceOutboxMutation(
+    null,
+    {
+      userId: "user-1",
+      kind: "grade_upsert",
+      entityKey: "grade::item-1::stu-1",
+      label: "Quiz 1 · Doe, Jane",
+      classId: "cls-1",
+      baseValue: { score: 10, feedback: null },
+      localValue: { score: 15, feedback: null },
+      payload: {
+        classId: "cls-1",
+        gradeItemId: "item-1",
+        studentId: "stu-1",
+        score: 15,
+        feedback: null,
+      },
+    },
+    1000
+  );
+  assert.ok(first);
+  assert.deepEqual(first.baseValue, { score: 10, feedback: null });
+
+  // Second offline edit on the same cell passes stale local state as incoming baseValue,
+  // but coalescing MUST keep the original pre-offline baseValue (score: 10)
+  const second = coalesceOutboxMutation(
+    first,
+    {
+      userId: "user-1",
+      kind: "grade_upsert",
+      entityKey: "grade::item-1::stu-1",
+      label: "Quiz 1 · Doe, Jane",
+      classId: "cls-1",
+      baseValue: { score: 15, feedback: null },
+      localValue: { score: 19, feedback: "Updated" },
+      payload: {
+        classId: "cls-1",
+        gradeItemId: "item-1",
+        studentId: "stu-1",
+        score: 19,
+        feedback: "Updated",
+      },
+    },
+    2000
+  );
+  assert.ok(second);
+  assert.equal(second.id, first.id);
+  assert.deepEqual(second.baseValue, { score: 10, feedback: null });
+  assert.deepEqual(second.localValue, { score: 19, feedback: "Updated" });
+  assert.equal(second.updatedAt, 2000);
+});
+
+test("Offline Sync: coalesceOutboxMutation merges note_create+update and cancels note_create+delete", () => {
+  const created = coalesceOutboxMutation(
+    null,
+    {
+      userId: "user-1",
+      kind: "note_create",
+      entityKey: "note::temp-1",
+      label: "New Note",
+      classId: "cls-1",
+      baseValue: null,
+      localValue: { title: "Draft", content: "Body 1", isPinned: false },
+      payload: {
+        tempId: "temp-1",
+        classId: "cls-1",
+        authorId: "user-1",
+        title: "Draft",
+        content: "Body 1",
+        isPinned: false,
+      },
+    },
+    1000
+  );
+  assert.ok(created);
+
+  const updated = coalesceOutboxMutation(
+    created,
+    {
+      userId: "user-1",
+      kind: "note_update",
+      entityKey: "note::temp-1",
+      label: "Update Note",
+      classId: "cls-1",
+      baseValue: { title: "Draft", content: "Body 1", isPinned: false },
+      localValue: { title: "Final", content: "Body 2", isPinned: true },
+      payload: {
+        noteId: "temp-1",
+        classId: "cls-1",
+        title: "Final",
+        content: "Body 2",
+        isPinned: true,
+      },
+    },
+    2000
+  );
+  assert.ok(updated);
+  assert.equal(updated.kind, "note_create");
+  assert.equal(updated.payload.title, "Final");
+  assert.equal(updated.payload.isPinned, true);
+
+  const cancelled = coalesceOutboxMutation(
+    updated,
+    {
+      userId: "user-1",
+      kind: "note_delete",
+      entityKey: "note::temp-1",
+      label: "Delete Note",
+      classId: "cls-1",
+      baseValue: { title: "Final", content: "Body 2", isPinned: true },
+      localValue: null,
+      payload: { noteId: "temp-1", classId: "cls-1" },
+    },
+    3000
+  );
+  assert.equal(cancelled, null);
+});
+
+test("Offline Sync: overlay helpers merge pending attendance, grades, notes, and policy", () => {
+  const outbox: OfflineOutboxItem[] = [
+    {
+      id: "m1",
+      userId: "u1",
+      kind: "attendance_upsert",
+      entityKey: "att::c1::s1::2026-12-06",
+      label: "Att",
+      classId: "c1",
+      baseValue: null,
+      localValue: { status: "P", note: "On time" },
+      payload: {
+        classId: "c1",
+        studentId: "s1",
+        date: "2026-12-06",
+        status: "P",
+        note: "On time",
+      },
+      createdAt: 1,
+      updatedAt: 1,
+      status: "pending",
+    },
+    {
+      id: "m2",
+      userId: "u1",
+      kind: "grade_upsert",
+      entityKey: "grade::g1::s1",
+      label: "Grade",
+      classId: "c1",
+      baseValue: null,
+      localValue: { score: 24, feedback: "Nice" },
+      payload: {
+        classId: "c1",
+        gradeItemId: "g1",
+        studentId: "s1",
+        score: 24,
+        feedback: "Nice",
+      },
+      createdAt: 2,
+      updatedAt: 2,
+      status: "pending",
+    },
+    {
+      id: "m3",
+      userId: "u1",
+      kind: "note_create",
+      entityKey: "note::temp-note",
+      label: "Note",
+      classId: "c1",
+      baseValue: null,
+      localValue: { title: "Offline Note", content: "Hello", isPinned: true },
+      payload: {
+        tempId: "temp-note",
+        classId: "c1",
+        authorId: "u1",
+        title: "Offline Note",
+        content: "Hello",
+        isPinned: true,
+      },
+      createdAt: 3,
+      updatedAt: 3,
+      status: "pending",
+    },
+    {
+      id: "m4",
+      userId: "u1",
+      kind: "policy_update",
+      entityKey: "system_policy::1",
+      label: "Policy",
+      baseValue: DEFAULT_SYSTEM_POLICY,
+      localValue: { ...DEFAULT_SYSTEM_POLICY, maxAbsenceThreshold: 6 },
+      payload: {
+        config: { ...DEFAULT_SYSTEM_POLICY, maxAbsenceThreshold: 6 },
+      },
+      createdAt: 4,
+      updatedAt: 4,
+      status: "pending",
+    },
+  ];
+
+  const att = applyOutboxToAttendance([], outbox, "c1");
+  assert.equal(att.length, 1);
+  assert.equal(att[0].status, "P");
+  assert.equal(att[0].note, "On time");
+
+  const grades = applyOutboxToGrades([], outbox, "c1");
+  assert.equal(grades.length, 1);
+  assert.equal(grades[0].score, 24);
+
+  const notes = applyOutboxToNotes([], outbox, "c1");
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].title, "Offline Note");
+  assert.equal(notes[0].isPinned, true);
+
+  const policy = applyOutboxToPolicy(DEFAULT_SYSTEM_POLICY, outbox);
+  assert.equal(policy.maxAbsenceThreshold, 6);
+});
+
+test("Offline Sync: formatOfflineValueSummary produces human-readable descriptions", () => {
+  assert.equal(
+    formatOfflineValueSummary("attendance_upsert", null),
+    "Unmarked"
+  );
+  assert.equal(
+    formatOfflineValueSummary("attendance_upsert", {
+      status: "L",
+      note: "Rain",
+    }),
+    'Late (L) · "Rain"'
+  );
+  assert.equal(
+    formatOfflineValueSummary("grade_upsert", { score: null, feedback: null }),
+    "Ungraded (--)"
+  );
+  assert.equal(
+    formatOfflineValueSummary("grade_upsert", { score: 20, feedback: null }),
+    "20"
+  );
+});
