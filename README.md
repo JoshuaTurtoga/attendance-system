@@ -20,4 +20,5 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Documentation
 
-See [DOCUMENTATION.md](./DOCUMENTATION.md) for the full product specification.
+- [Developer wiki](./docs/wiki/README.md) — architecture, routing, auth, portals, data layer, testing and glossary, written from the source code.
+- [DOCUMENTATION.md](./DOCUMENTATION.md) — full product specification.
