@@ -2,7 +2,7 @@
 
 import { ClientPortal } from "./client-portal";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useEffectEvent, useRef } from "react";
 import type {
   GradeItem,
   RosterStudent,
@@ -43,6 +43,13 @@ interface RapidGradingOverlayProps {
   ) => void;
 }
 
+interface GradeDraft {
+  scoreInput: string;
+  score: number | null;
+  scoreError?: string;
+  feedback: string;
+}
+
 export function RapidGradingOverlay({
   gradeItem,
   students,
@@ -81,41 +88,29 @@ export function RapidGradingOverlay({
       ? pendingStudents
       : sortedStudents;
 
-  // Track scores by studentId
-  const [gradesMap, setGradesMap] = useState<
-    Record<string, { score: number | null; feedback: string }>
-  >(() => {
-    const map: Record<string, { score: number | null; feedback: string }> = {};
+  const [gradesMap, setGradesMap] = useState<Record<string, GradeDraft>>(() => {
+    const map: Record<string, GradeDraft> = {};
     for (const s of sortedStudents) {
       const existing = initialGrades.find((g) => g.studentId === s.id);
+      const score = existing?.score ?? null;
       map[s.id] = {
-        score: existing?.score ?? null,
+        scoreInput: score === null ? "" : String(score),
+        score,
         feedback: existing?.feedback ?? "",
       };
     }
     return map;
   });
 
-  // Track input drafts without needing synchronous setState in effects
-  const [draftScores, setDraftScores] = useState<Record<string, string>>(() => {
-    const drafts: Record<string, string> = {};
-    for (const s of sortedStudents) {
-      const existing = initialGrades.find((g) => g.studentId === s.id);
-      drafts[s.id] =
-        existing?.score !== null && existing?.score !== undefined
-          ? String(existing.score)
-          : "";
-    }
-    return drafts;
-  });
-
   const [currentIndex, setCurrentIndex] = useState(0);
   const [skipAbsentToday, setSkipAbsentToday] = useState(true);
   const [showSummaryModal, setShowSummaryModal] = useState(false);
-  const [inputError, setInputError] = useState<string | null>(null);
 
   const activeCardRef = useRef<HTMLDivElement | null>(null);
   const scoreInputRef = useRef<HTMLInputElement | null>(null);
+  const finishButtonRef = useRef<HTMLButtonElement | null>(null);
+  const summaryRef = useRef<HTMLDialogElement | null>(null);
+  const summaryTitleRef = useRef<HTMLHeadingElement | null>(null);
 
   const eligibility = determineEligibleStudentsForGrading(
     sortedStudents,
@@ -133,17 +128,50 @@ export function RapidGradingOverlay({
 
   // Focus input and scroll into view smoothly
   useEffect(() => {
-    if (isOpen && activeCardRef.current) {
-      activeCardRef.current.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-      scoreInputRef.current?.focus();
+    if (!isOpen) return;
+    if (showSummaryModal) {
+      const summary = summaryRef.current;
+      if (summary && !summary.open) {
+        summary.showModal();
+        summaryTitleRef.current?.focus();
+      }
+      return;
     }
-  }, [currentIndex, isOpen, skipAlreadyGraded]);
+    if (!activeCardRef.current) {
+      finishButtonRef.current?.focus();
+      return;
+    }
+    activeCardRef.current.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+    scoreInputRef.current?.focus();
+  }, [currentStudent?.id, isOpen, showSummaryModal]);
+
+  const reviewInvalidScore = (updatedStudentId?: string) => {
+    const invalidStudent = sortedStudents.find(
+      (student) => student.id !== updatedStudentId && gradesMap[student.id]?.scoreError
+    );
+    if (!invalidStudent) return false;
+
+    setShowSummaryModal(false);
+    const activeIndex = activeStudents.indexOf(invalidStudent);
+    if (activeIndex === -1) {
+      setSkipAlreadyGraded(false);
+      setCurrentIndex(sortedStudents.indexOf(invalidStudent));
+    } else {
+      setCurrentIndex(activeIndex);
+    }
+    if (invalidStudent.id === currentStudent?.id) scoreInputRef.current?.focus();
+    return true;
+  };
+
+  const openSummary = (updatedStudentId?: string) => {
+    if (!reviewInvalidScore(updatedStudentId)) setShowSummaryModal(true);
+  };
 
   // Advance to next eligible student in active queue
-  const advanceToNext = (fromIndex: number) => {
+  const advanceToNext = (fromIndex: number, updatedStudentId?: string) => {
     let nextIdx = fromIndex + 1;
     if (skipAbsentToday && todayAttendance && todayAttendance.length > 0) {
       while (
@@ -155,7 +183,7 @@ export function RapidGradingOverlay({
     }
 
     if (nextIdx >= activeStudents.length) {
-      setShowSummaryModal(true);
+      openSummary(updatedStudentId);
     } else {
       setCurrentIndex(nextIdx);
     }
@@ -175,76 +203,62 @@ export function RapidGradingOverlay({
     }
   };
 
-  // Confirm score for current student and advance
-  const handleScoreConfirm = () => {
-    if (!currentStudent) return;
-    const currentInput = draftScores[currentStudent.id] ?? "";
-    const validation = validateScoreInput(currentInput, gradeItem.maxScore);
-    if (!validation.valid) {
-      setInputError(validation.error || "Invalid score");
-      return;
-    }
-
+  const updateScore = (studentId: string, scoreInput: string, badInput = false) => {
+    const validation = validateScoreInput(badInput ? Number.NaN : scoreInput, gradeItem.maxScore);
     setGradesMap((prev) => ({
       ...prev,
-      [currentStudent.id]: {
+      [studentId]: {
+        scoreInput,
         score: validation.score,
-        feedback: prev[currentStudent.id]?.feedback || "",
+        scoreError: validation.error,
+        feedback: prev[studentId]?.feedback ?? "",
       },
     }));
+    return validation.valid;
+  };
 
-    setInputError(null);
-    advanceToNext(currentIndex);
+  const handleScoreConfirm = () => {
+    if (!currentStudent) return;
+    const draft = gradesMap[currentStudent.id];
+    if (draft?.scoreError) return;
+    if (updateScore(currentStudent.id, draft?.scoreInput ?? "")) {
+      advanceToNext(currentIndex, currentStudent.id);
+    }
   };
 
   const handleQuickScore = (val: number | null) => {
     if (!currentStudent) return;
-    setDraftScores((prev) => ({
-      ...prev,
-      [currentStudent.id]: val !== null ? String(val) : "",
-    }));
-    setInputError(null);
-    setGradesMap((prev) => ({
-      ...prev,
-      [currentStudent.id]: {
-        score: val,
-        feedback: prev[currentStudent.id]?.feedback || "",
-      },
-    }));
-    advanceToNext(currentIndex);
+    if (updateScore(currentStudent.id, val === null ? "" : String(val))) {
+      advanceToNext(currentIndex, currentStudent.id);
+    }
   };
 
   // Keyboard navigation handler
+  const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key === "Escape" && !showSummaryModal) {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+
+    if (e.key === "Enter" && !showSummaryModal) {
+      e.preventDefault();
+      handleScoreConfirm();
+      return;
+    }
+
+    if (e.key === "ArrowUp" && !showSummaryModal) {
+      e.preventDefault();
+      moveToPrev(currentIndex);
+    }
+  });
+
   useEffect(() => {
     if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        if (showSummaryModal) {
-          setShowSummaryModal(false);
-        } else {
-          onClose();
-        }
-        return;
-      }
-
-      if (e.key === "Enter" && !showSummaryModal) {
-        e.preventDefault();
-        handleScoreConfirm();
-        return;
-      }
-
-      if (e.key === "ArrowUp" && !showSummaryModal) {
-        e.preventDefault();
-        moveToPrev(currentIndex);
-        return;
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, showSummaryModal, currentIndex, draftScores, onClose]);
+    const listener = (e: KeyboardEvent) => handleKeyDown(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [isOpen]);
 
   // Calculate grading progress and summary
   const scoredCount = Object.values(gradesMap).filter(
@@ -254,11 +268,18 @@ export function RapidGradingOverlay({
     sortedStudents.length > 0
       ? Math.round((scoredCount / sortedStudents.length) * 100)
       : 0;
+  const roundedThreeQuarterScore = Math.round(gradeItem.maxScore * 0.75);
+  const threeQuarterScore =
+    roundedThreeQuarterScore > gradeItem.maxScore
+      ? Math.round(gradeItem.maxScore * 75) / 100
+      : roundedThreeQuarterScore;
 
   // Check if today's attendance was already recorded
   const hasAttendanceToday = Boolean(todayAttendance && todayAttendance.length > 0);
 
   const handleFinalCommit = (autoGenAttendance: boolean) => {
+    if (reviewInvalidScore()) return;
+
     const updatedGrades: StudentGrade[] = sortedStudents.map((s) => ({
       id: `sg_${gradeItem.id}_${s.id}`,
       gradeItemId: gradeItem.id,
@@ -369,7 +390,8 @@ export function RapidGradingOverlay({
         {/* Right: Actions */}
         <div className="flex items-center gap-3">
           <button
-            onClick={() => setShowSummaryModal(true)}
+            ref={finishButtonRef}
+            onClick={() => openSummary()}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-semibold shadow-sm transition cursor-pointer"
           >
             <Check className="w-3.5 h-3.5" />
@@ -396,7 +418,7 @@ export function RapidGradingOverlay({
             <kbd className="px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-700 font-mono mr-1">
               Enter
             </kbd>
-            Save & Next
+            Save &amp; Next
           </span>
           <span>
             <kbd className="px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-700 font-mono mr-1">
@@ -412,7 +434,7 @@ export function RapidGradingOverlay({
           </span>
         </div>
         <div className="text-zinc-400">
-          Strict Policy: Leaving score blank or &quot;--&quot; stores NULL (does not deflate grade)
+          Leave the score empty or select Missing / Blank to leave it ungraded.
         </div>
       </div>
 
@@ -420,7 +442,9 @@ export function RapidGradingOverlay({
       <div className="flex-1 overflow-y-auto p-6 md:p-12 space-y-4 max-w-4xl w-full mx-auto">
         {activeStudents.map((student, index) => {
           const isActive = index === currentIndex;
-          const studentScore = gradesMap[student.id]?.score;
+          const draft = gradesMap[student.id];
+          const studentScore = draft?.score;
+          const inputError = draft?.scoreError;
           const isGraded = studentScore !== null && studentScore !== undefined;
           const isAbsent = eligibilityMap[student.id];
 
@@ -553,7 +577,7 @@ export function RapidGradingOverlay({
                     Earned Score (Max {gradeItem.maxScore} pts):
                   </label>
                   {inputError && (
-                    <span className="text-xs font-bold text-rose-600">
+                    <span id="student-score-error" role="alert" className="text-xs font-bold text-rose-600">
                       {inputError}
                     </span>
                   )}
@@ -568,11 +592,12 @@ export function RapidGradingOverlay({
                       step="any"
                       min="0"
                       max={gradeItem.maxScore}
-                      value={draftScores[student.id] ?? ""}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setDraftScores((prev) => ({ ...prev, [student.id]: val }));
-                        setInputError(null);
+                      value={draft?.scoreInput ?? ""}
+                      aria-invalid={Boolean(inputError)}
+                      aria-describedby={inputError ? "student-score-error" : undefined}
+                      onInput={(e) => {
+                        const { value, validity } = e.currentTarget;
+                        updateScore(student.id, value, validity.badInput);
                       }}
                       placeholder="Enter score or leave blank..."
                       className={`w-full px-5 py-3.5 rounded-2xl border text-xl font-black font-mono text-zinc-950 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 transition ${
@@ -591,7 +616,7 @@ export function RapidGradingOverlay({
                     onClick={handleScoreConfirm}
                     className="px-6 py-3.5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer"
                   >
-                    Confirm & Next (Enter)
+                    Confirm &amp; Next (Enter)
                   </button>
                 </div>
 
@@ -609,12 +634,10 @@ export function RapidGradingOverlay({
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      handleQuickScore(Math.round(gradeItem.maxScore * 0.75))
-                    }
+                    onClick={() => handleQuickScore(threeQuarterScore)}
                     className="px-3 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold border border-blue-200 transition cursor-pointer"
                   >
-                    75% ({Math.round(gradeItem.maxScore * 0.75)})
+                    75% ({threeQuarterScore})
                   </button>
                   <button
                     type="button"
@@ -656,7 +679,9 @@ export function RapidGradingOverlay({
                     setGradesMap((prev) => ({
                       ...prev,
                       [student.id]: {
+                        scoreInput: prev[student.id]?.scoreInput ?? "",
                         score: prev[student.id]?.score ?? null,
+                        scoreError: prev[student.id]?.scoreError,
                         feedback: e.target.value,
                       },
                     }))
@@ -694,13 +719,26 @@ export function RapidGradingOverlay({
 
       {/* Completion & Scenario B Modal */}
       {showSummaryModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-6">
+        <dialog
+          ref={summaryRef}
+          aria-labelledby="rapid-grading-summary-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            setShowSummaryModal(false);
+          }}
+          className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-y-auto justify-center bg-transparent p-4 open:flex backdrop:bg-zinc-950/70 backdrop:backdrop-blur-md"
+        >
+          <div className="my-auto w-full max-w-lg shrink-0 bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-6">
             <div className="text-center space-y-2">
               <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200 shadow-xs">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-black text-zinc-950 tracking-tight">
+              <h3
+                id="rapid-grading-summary-title"
+                ref={summaryTitleRef}
+                tabIndex={-1}
+                className="text-xl font-black text-zinc-950 tracking-tight"
+              >
                 Assessment Grading Completed
               </h3>
               <p className="text-xs text-zinc-500">
@@ -740,7 +778,7 @@ export function RapidGradingOverlay({
                     className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-sm transition cursor-pointer"
                   >
                     <Check className="w-3.5 h-3.5" />
-                    <span>Save Grades & Generate Attendance</span>
+                    <span>Save Grades &amp; Generate Attendance</span>
                   </button>
                 </div>
               </div>
@@ -770,7 +808,7 @@ export function RapidGradingOverlay({
               </div>
             )}
           </div>
-        </div>
+        </dialog>
       )}
     </div>
     </ClientPortal>
