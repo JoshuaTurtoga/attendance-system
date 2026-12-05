@@ -19,6 +19,12 @@ import {
   SequencedStudent,
 } from "@/lib/roster/roster-engine";
 import { evaluateDropEligibility, type DropEligibilityInfo } from "@/lib/roster/drop-engine";
+import {
+  filterAndSortStudents,
+  type StudentFilterOption,
+  type StudentSortOption,
+} from "@/lib/roster/list-filter-engine";
+import { StudentListControls } from "./shared/student-list-controls";
 import { formatDepartment } from "@/lib/auth/auth-engine";
 import { JoinRequestQueue } from "./join-request-queue";
 import { StudentRecordInspectorModal } from "./student-record-inspector-modal";
@@ -39,7 +45,6 @@ import {
   Save,
   Trash2,
   Check,
-  Search,
   FileSpreadsheet,
   AlertCircle,
   AlertTriangle,
@@ -94,6 +99,8 @@ export function ClassRosterTable({
   const isSuspended = isRestricted || Boolean(currentUser?.isSuspended);
   const [activeSubTab, setActiveSubTab] = useState<RosterSubTab>("table");
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<StudentSortOption>("name-asc");
+  const [filterBy, setFilterBy] = useState<StudentFilterOption>("all");
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -275,17 +282,13 @@ export function ClassRosterTable({
     }
   };
 
-  // Alphabetically sorted roster
+  // Alphabetically sorted roster with sequence numbers, then sorted/filtered
   const sequencedRoster: SequencedStudent[] = sortRosterAlphabetically(sharedStudents);
-
-  // Search filtered view
-  const filteredRoster = sequencedRoster.filter(
-    (s) =>
-      s.lastName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.firstName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.studentNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.program.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredRoster = filterAndSortStudents(sequencedRoster, {
+    searchQuery,
+    sortBy,
+    filterBy,
+  });
 
   const handleSaveAll = () => {
     setSavedSuccess(true);
@@ -487,19 +490,18 @@ export function ClassRosterTable({
       {/* Render Master 5-Column Roster Table */}
       {activeSubTab === "table" && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="relative w-full sm:w-64 shrink-0">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search roster by name, ID..."
-                className="pl-9 pr-4 py-1.5 text-xs rounded-xl border border-zinc-200/90 bg-white w-full focus:outline-none focus:ring-2 focus:ring-[#7C1D26]/30 font-medium"
-              />
-            </div>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+            <StudentListControls
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              sortBy={sortBy}
+              onSortChange={setSortBy}
+              filterBy={filterBy}
+              onFilterChange={setFilterBy}
+              placeholder="Search roster by name, ID..."
+            />
             <p className="text-xs text-zinc-400">
-              Pre-populated list sorted alphabetically by Student Last Name
+              Click any student name to view &amp; edit their grades and attendance
             </p>
           </div>
 

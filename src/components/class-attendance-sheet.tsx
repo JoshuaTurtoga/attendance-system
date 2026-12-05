@@ -17,6 +17,12 @@ import {
   calculateEffectiveAbsencesWithSessions,
   isSessionExemptFromFDA,
 } from "@/lib/attendance/session-engine";
+import {
+  filterAndSortStudents,
+  type StudentFilterOption,
+  type StudentSortOption,
+} from "@/lib/roster/list-filter-engine";
+import { StudentListControls } from "./shared/student-list-controls";
 import { formatDepartment } from "@/lib/auth/auth-engine";
 import { detectCrossModuleDiscrepancies } from "@/lib/sync/cross-module-sync";
 import { RapidRollCallOverlay } from "./rapid-roll-call-overlay";
@@ -37,7 +43,6 @@ import {
   XCircle,
   Sparkles,
   Calendar,
-  Search,
   AlertTriangle,
   Check,
   FileText,
@@ -48,6 +53,9 @@ import {
   Users,
   Lock,
   Info,
+  Pencil,
+  Save,
+  UserX,
 } from "lucide-react";
 
 interface ClassAttendanceSheetProps {
@@ -136,8 +144,16 @@ export function ClassAttendanceSheet({
   });
   const [isRollCallOpen, setIsRollCallOpen] = useState(!isSuspended && autoLaunchRollCall);
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<StudentSortOption>("name-asc");
+  const [filterBy, setFilterBy] = useState<StudentFilterOption>("all");
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // Explicit Edit Mode (cells are NOT editable on tap by default)
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [pendingEdits, setPendingEdits] = useState<Record<string, AttendanceStatus>>({});
+  const [isConfirmSaveOpen, setIsConfirmSaveOpen] = useState(false);
+  const [isConfirmMarkBlankAbsentOpen, setIsConfirmMarkBlankAbsentOpen] = useState(false);
 
   const sessionDates = sharedSessions.map((s) => s.date).sort();
   const sessionTypes = sharedSessions.reduce((acc, s) => {
@@ -202,16 +218,23 @@ export function ClassAttendanceSheet({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isSessionDropdownOpen]);
 
-  // Alphabetically sorted students
-  const sortedStudents = [...sharedStudents].sort((a, b) => {
-    const lastNameDiff = a.lastName.localeCompare(b.lastName);
-    if (lastNameDiff !== 0) return lastNameDiff;
-    return a.firstName.localeCompare(b.firstName);
-  });
+  // Warn before leaving page if Edit Mode has unsaved changes
+  const pendingEditCount = Object.keys(pendingEdits).length;
+  useEffect(() => {
+    if (pendingEditCount === 0) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [pendingEditCount]);
 
-  const filteredStudents = sortedStudents.filter((s) => {
-    const full = `${s.lastName} ${s.firstName} ${s.studentNumber} ${s.program}`.toLowerCase();
-    return full.includes(searchQuery.toLowerCase());
+  // Sorted and filtered students
+  const filteredStudents = filterAndSortStudents(sharedStudents, {
+    searchQuery,
+    sortBy,
+    filterBy,
   });
 
   const pendingExcuseCount = sharedExcuseRequests.filter((r) => r.status === "pending").length;
@@ -251,21 +274,18 @@ export function ClassAttendanceSheet({
     }
   };
 
-  // Toggle single student status on cell click
-  const handleCellToggle = async (studentId: string, date: string) => {
-    if (isSuspended) return;
+  // Stage single student status on cell click (only while in Edit Mode)
+  const handleCellToggle = (student: RosterStudent, date: string) => {
+    if (isSuspended || !isEditMode || student.isDropped) return;
 
-    // Feature 4: No-Class Days Protection
-    // Grayed out and locked days (holiday, suspension, faculty absence) cannot be modified,
-    // preserving existing attendance records intact.
     const sType = sessionTypes[date] || "regular";
     if (isSessionExemptFromFDA(sType)) return;
 
-    if (!supabase || isProcessing) return;
-
+    const editKey = `${student.id}::${date}`;
     const existing = sharedRecords.find(
-      (r) => r.studentId === studentId && r.date === date && r.classId === academicClass.id
+      (r) => r.studentId === student.id && r.date === date && r.classId === academicClass.id
     );
+    const currentStatus = pendingEdits[editKey] ?? existing?.status;
 
     const nextStatus: Record<string, AttendanceStatus> = {
       P: "L",
@@ -274,53 +294,101 @@ export function ClassAttendanceSheet({
       A: "P",
     };
 
-    const newStatus: AttendanceStatus = existing ? nextStatus[existing.status] || "P" : "P";
+    const newStatus: AttendanceStatus = currentStatus ? nextStatus[currentStatus] || "P" : "P";
+    setPendingEdits((prev) => ({ ...prev, [editKey]: newStatus }));
+  };
 
-    // Optimistically update shared records for instant UI feedback
-    const previousRecords = sharedRecords;
-    const optimisticRecord: AttendanceRecord = existing
-      ? { ...existing, status: newStatus }
-      : {
-          id: `temp_${studentId}_${date}`,
-          classId: academicClass.id,
+  const handleToggleEditMode = () => {
+    if (isSuspended) return;
+    if (!isEditMode) {
+      setIsEditMode(true);
+      return;
+    }
+    if (pendingEditCount > 0) {
+      setIsConfirmSaveOpen(true);
+    } else {
+      setIsEditMode(false);
+    }
+  };
+
+  const handleCommitPendingEdits = async () => {
+    if (!supabase || isProcessing || pendingEditCount === 0) return;
+    setIsProcessing(true);
+    try {
+      const rows = Object.entries(pendingEdits).map(([key, status]) => {
+        const [studentId, date] = key.split("::");
+        const existing = sharedRecords.find(
+          (r) => r.studentId === studentId && r.date === date && r.classId === academicClass.id
+        );
+        return {
           studentId,
           date,
-          status: newStatus,
-          createdAt: new Date().toISOString(),
+          status,
+          note: existing?.note,
+          documentUrl: existing?.documentUrl,
         };
+      });
 
-    const nextRecords = existing
-      ? sharedRecords.map((r) =>
-          r.studentId === studentId && r.date === date && r.classId === academicClass.id
-            ? optimisticRecord
-            : r
-        )
-      : [...sharedRecords, optimisticRecord];
+      await saveAttendance(supabase, academicClass.id, rows);
+      const uniqueDates = Array.from(new Set(rows.map((r) => r.date)));
+      for (const d of uniqueDates) {
+        if (!sessionTypes[d]) {
+          await upsertSession(supabase, academicClass.id, d, "regular");
+        }
+      }
+      await refreshAttendance();
+      setPendingEdits({});
+      setIsConfirmSaveOpen(false);
+      setIsEditMode(false);
+      setSaveSuccessMsg(`Saved ${rows.length} attendance change(s).`);
+      setTimeout(() => setSaveSuccessMsg(null), 3500);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to save attendance changes");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
 
-    onRecordsChange(nextRecords);
+  const handleDiscardPendingEdits = () => {
+    setPendingEdits({});
+    setIsConfirmSaveOpen(false);
+    setIsEditMode(false);
+  };
+
+  const blankActiveStudentsForSelectedDate = sharedStudents.filter((s) => {
+    if (s.isDropped) return false;
+    return !sharedRecords.some(
+      (r) => r.studentId === s.id && r.date === selectedDate && r.classId === academicClass.id
+    );
+  });
+
+  const handleMarkAllBlankAsAbsent = async () => {
+    if (!supabase || isProcessing || isSuspended) return;
+    if (isSessionExemptFromFDA(activeSessionType)) return;
+    if (blankActiveStudentsForSelectedDate.length === 0) return;
 
     setIsProcessing(true);
     try {
-      await saveAttendance(supabase, academicClass.id, [
-        {
-          studentId,
-          date,
-          status: newStatus,
-          note: existing?.note,
-          documentUrl: existing?.documentUrl,
-        },
-      ]);
-      // Ensure session exists
-      if (!sessionTypes[date]) {
-        await upsertSession(supabase, academicClass.id, date, "regular");
+      await saveAttendance(
+        supabase,
+        academicClass.id,
+        blankActiveStudentsForSelectedDate.map((s) => ({
+          studentId: s.id,
+          date: selectedDate,
+          status: "A" as AttendanceStatus,
+        }))
+      );
+      if (!sessionTypes[selectedDate]) {
+        await upsertSession(supabase, academicClass.id, selectedDate, "regular");
       }
       await refreshAttendance();
-    } catch (err: unknown) {
-      onRecordsChange(previousRecords);
-      const msg =
-        (err as { message?: string })?.message ||
-        (err instanceof Error ? err.message : "Failed to toggle status");
-      alert(msg);
+      setIsConfirmMarkBlankAbsentOpen(false);
+      setSaveSuccessMsg(
+        `Marked ${blankActiveStudentsForSelectedDate.length} blank cell(s) as Absent for ${selectedDate}.`
+      );
+      setTimeout(() => setSaveSuccessMsg(null), 3500);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to mark blank cells as absent");
     } finally {
       setIsProcessing(false);
     }
@@ -657,19 +725,61 @@ export function ClassAttendanceSheet({
             <CalendarDays className="w-3.5 h-3.5 text-zinc-500" />
             <span>Generate Dates</span>
           </button>
+
+          {!isSuspended && sessionDates.length > 0 && (
+            <button
+              type="button"
+              onClick={handleToggleEditMode}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                isEditMode
+                  ? "bg-amber-100 border-amber-300 text-amber-900"
+                  : "bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+              }`}
+            >
+              {isEditMode ? (
+                <>
+                  <Save className="w-3.5 h-3.5 text-amber-800" />
+                  <span>
+                    {pendingEditCount > 0
+                      ? `Save / Exit Edit (${pendingEditCount})`
+                      : "Exit Edit Mode"}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Pencil className="w-3.5 h-3.5 text-[#7C1D26]" />
+                  <span>Edit Mode</span>
+                </>
+              )}
+            </button>
+          )}
+
+          {!isSuspended &&
+            sessionDates.length > 0 &&
+            !isSessionExemptFromFDA(activeSessionType) &&
+            blankActiveStudentsForSelectedDate.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsConfirmMarkBlankAbsentOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-semibold transition cursor-pointer"
+                title={`Mark ${blankActiveStudentsForSelectedDate.length} unmarked active students as Absent on ${selectedDate}`}
+              >
+                <UserX className="w-3.5 h-3.5 text-rose-600" />
+                <span>Mark Blank Absent ({blankActiveStudentsForSelectedDate.length})</span>
+              </button>
+            )}
         </div>
 
-        {/* Search Filter */}
-        <div className="relative w-full lg:w-56">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search student or ID..."
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-zinc-200 text-xs bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26] transition"
-          />
-        </div>
+        {/* Sort, Filter & Search */}
+        <StudentListControls
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          sortBy={sortBy}
+          onSortChange={setSortBy}
+          filterBy={filterBy}
+          onFilterChange={setFilterBy}
+          placeholder="Search student or ID..."
+        />
       </div>
 
       {/* Date Metrics Pill Strip */}
@@ -803,7 +913,7 @@ export function ClassAttendanceSheet({
                           }}
                           className="px-4 py-2 rounded-xl bg-[#7C1D26] text-white text-xs font-semibold hover:bg-[#5E141B] transition cursor-pointer"
                         >
-                          Generate Semester Dates
+                          Generate Dates
                         </button>
                       }
                     />
@@ -838,7 +948,11 @@ export function ClassAttendanceSheet({
                 return (
                   <tr
                     key={student.id}
-                    className="hover:bg-zinc-50/70 transition-colors group"
+                    className={`transition-colors group ${
+                      student.isDropped
+                        ? "bg-rose-50/90 hover:bg-rose-100/70 border-l-4 border-l-rose-500"
+                        : "hover:bg-zinc-50/70"
+                    }`}
                   >
                     {/* Sequence */}
                     <td className="py-3.5 px-4 text-center font-mono font-semibold text-zinc-400">
@@ -868,10 +982,18 @@ export function ClassAttendanceSheet({
                         </div>
                         <div>
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-bold text-zinc-900">
+                            <span className={`font-bold ${student.isDropped ? "text-rose-900 line-through" : "text-zinc-900"}`}>
                               {student.lastName}, {student.firstName}{" "}
                               {student.middleInitial || ""}
                             </span>
+                            {student.isDropped && (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-200/80 text-rose-900 border border-rose-300"
+                                title={student.dropReason ? `Reason: ${student.dropReason}` : "Dropped"}
+                              >
+                                Dropped
+                              </span>
+                            )}
                             {!student.userId && (
                               <span
                                 className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80"
@@ -941,6 +1063,11 @@ export function ClassAttendanceSheet({
                         );
                       }
 
+                      const editKey = `${student.id}::${date}`;
+                      const stagedStatus = pendingEdits[editKey];
+                      const displayStatus = stagedStatus ?? rec?.status;
+                      const cellDisabled = isSuspended || !isEditMode || Boolean(student.isDropped);
+
                       return (
                         <td
                           key={date}
@@ -951,33 +1078,37 @@ export function ClassAttendanceSheet({
                           <div className="inline-flex flex-col items-center">
                             <button
                               type="button"
-                              disabled={isSuspended}
+                              disabled={cellDisabled}
                               onClick={() => {
-                                if (isSuspended) return;
-                                handleCellToggle(student.id, date);
+                                if (cellDisabled) return;
+                                handleCellToggle(student, date);
                               }}
                               title={
-                                isSuspended
+                                student.isDropped
+                                  ? "Dropped student: attendance locked"
+                                  : isSuspended
                                   ? "Account restricted: Attendance records cannot be edited."
+                                  : !isEditMode
+                                  ? "Read-only: Click 'Edit Mode' above to modify cells"
                                   : rec?.note
                                   ? `Note: ${rec.note} (Click to toggle)`
                                   : "Click to toggle (P -> L -> E -> A)"
                               }
                               className={`inline-flex items-center justify-center w-8 h-8 rounded-xl font-bold font-mono text-xs transition shadow-xs ${
-                                isSuspended ? "cursor-default opacity-85" : "cursor-pointer"
-                              } ${
-                                rec?.status === "P"
-                                  ? `bg-emerald-100 text-emerald-800 border border-emerald-300 ${!isSuspended ? "hover:bg-emerald-200" : ""}`
-                                  : rec?.status === "L"
-                                  ? `bg-amber-100 text-amber-800 border border-amber-300 ${!isSuspended ? "hover:bg-amber-200" : ""}`
-                                  : rec?.status === "E"
-                                  ? `bg-blue-100 text-blue-800 border border-blue-300 ${!isSuspended ? "hover:bg-blue-200" : ""}`
-                                  : rec?.status === "A"
-                                  ? `bg-rose-100 text-rose-800 border border-rose-300 ${!isSuspended ? "hover:bg-rose-200" : ""}`
-                                  : `bg-zinc-100 text-zinc-400 border border-zinc-200 ${!isSuspended ? "hover:bg-zinc-200" : ""}`
+                                cellDisabled ? "cursor-default opacity-85" : "cursor-pointer"
+                              } ${stagedStatus ? "ring-2 ring-amber-400" : ""} ${
+                                displayStatus === "P"
+                                  ? `bg-emerald-100 text-emerald-800 border border-emerald-300 ${!cellDisabled ? "hover:bg-emerald-200" : ""}`
+                                  : displayStatus === "L"
+                                  ? `bg-amber-100 text-amber-800 border border-amber-300 ${!cellDisabled ? "hover:bg-amber-200" : ""}`
+                                  : displayStatus === "E"
+                                  ? `bg-blue-100 text-blue-800 border border-blue-300 ${!cellDisabled ? "hover:bg-blue-200" : ""}`
+                                  : displayStatus === "A"
+                                  ? `bg-rose-100 text-rose-800 border border-rose-300 ${!cellDisabled ? "hover:bg-rose-200" : ""}`
+                                  : `bg-zinc-100 text-zinc-400 border border-zinc-200 ${!cellDisabled ? "hover:bg-zinc-200" : ""}`
                               }`}
                             >
-                              {rec?.status || "--"}
+                              {displayStatus || "--"}
                             </button>
 
                             {/* Indicators: Note or Attached Medical Document */}
@@ -1043,6 +1174,98 @@ export function ClassAttendanceSheet({
           </table>
         </div>
       </div>
+
+      {/* Confirm Save Attendance Edits Modal */}
+      {isConfirmSaveOpen && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md">
+          <div className="w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-4">
+            <h3 className="text-base font-bold text-zinc-950">
+              Confirm Attendance Changes ({pendingEditCount})
+            </h3>
+            <p className="text-xs text-zinc-500">
+              Review the attendance edits you made before saving them to the class record.
+            </p>
+            <div className="max-h-56 overflow-y-auto rounded-2xl border border-zinc-200 divide-y divide-zinc-100 text-xs">
+              {Object.entries(pendingEdits).map(([key, nextStatus]) => {
+                const [studentId, date] = key.split("::");
+                const st = sharedStudents.find((s) => s.id === studentId);
+                const prevRec = sharedRecords.find(
+                  (r) => r.studentId === studentId && r.date === date && r.classId === academicClass.id
+                );
+                return (
+                  <div key={key} className="px-3.5 py-2 flex items-center justify-between gap-2">
+                    <span className="font-semibold text-zinc-800 truncate">
+                      {st ? `${st.lastName}, ${st.firstName}` : studentId} ·{" "}
+                      <span className="font-mono text-zinc-500">{date}</span>
+                    </span>
+                    <span className="font-mono font-bold text-[#7C1D26] shrink-0">
+                      {prevRec?.status || "--"} → {nextStatus}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-zinc-100">
+              <button
+                type="button"
+                onClick={() => setIsConfirmSaveOpen(false)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardPendingEdits}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+              >
+                Discard Changes
+              </button>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={handleCommitPendingEdits}
+                className="px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold cursor-pointer"
+              >
+                {isProcessing ? "Saving..." : "Confirm & Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Mark All Blank Cells as Absent Modal */}
+      {isConfirmMarkBlankAbsentOpen && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md">
+          <div className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-4">
+            <h3 className="text-base font-bold text-zinc-950">
+              Mark All Blank Cells as Absent?
+            </h3>
+            <p className="text-xs text-zinc-600">
+              This will mark <strong>{blankActiveStudentsForSelectedDate.length}</strong> unmarked
+              active student(s) as <strong>Absent (A)</strong> for{" "}
+              <span className="font-mono font-bold text-[#7C1D26]">{selectedDate}</span>.
+              Dropped students are excluded.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsConfirmMarkBlankAbsentOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={handleMarkAllBlankAsAbsent}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+              >
+                {isProcessing ? "Updating..." : "Confirm Mark Absent"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Rapid Roll-Call Inline Glass Spotlight Overlay Modal */}
       {isRollCallOpen && (
