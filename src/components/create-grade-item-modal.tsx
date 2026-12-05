@@ -144,31 +144,31 @@ export function CreateGradeItemModal({
           <label className="text-xs font-bold text-zinc-700 uppercase tracking-wider">
             Assessment Category:
           </label>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => handleCategoryChange("quiz")}
-              className={`p-3 rounded-2xl border text-center transition cursor-pointer ${
+              className={`p-2 sm:p-3 rounded-2xl border text-center transition cursor-pointer ${
                 category === "quiz"
                   ? "border-[#7C1D26] bg-[#7C1D26]/5 text-[#7C1D26] font-bold shadow-xs"
                   : "border-zinc-200 hover:bg-zinc-50 text-zinc-600 font-medium"
               }`}
             >
               <Award className="w-4 h-4 mx-auto mb-1 opacity-70" />
-              <span className="text-xs block">Quizzes (25%)</span>
+              <span className="text-[11px] sm:text-xs block">Quizzes (25%)</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleCategoryChange("performance_task")}
-              className={`p-3 rounded-2xl border text-center transition cursor-pointer ${
+              className={`p-2 sm:p-3 rounded-2xl border text-center transition cursor-pointer ${
                 category === "performance_task"
                   ? "border-[#7C1D26] bg-[#7C1D26]/5 text-[#7C1D26] font-bold shadow-xs"
                   : "border-zinc-200 hover:bg-zinc-50 text-zinc-600 font-medium"
               }`}
             >
               <Layers className="w-4 h-4 mx-auto mb-1 opacity-70" />
-              <span className="text-xs block">PTs (45%)</span>
+              <span className="text-[11px] sm:text-xs block">PTs (45%)</span>
             </button>
 
             <button

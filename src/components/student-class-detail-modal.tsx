@@ -33,6 +33,7 @@ import {
   ChevronDown,
   Pencil,
   Upload,
+  Camera,
   Trash2,
   Loader2,
   FileText,
@@ -40,6 +41,11 @@ import {
   BookOpen,
   Pin,
 } from "lucide-react";
+import {
+  isNativePlatform,
+  pickNativeImage,
+  dataUrlToFile,
+} from "@/lib/mobile/capacitor";
 
 const DAY_MAP: Record<string, number> = {
   Sunday: 0,
@@ -1396,6 +1402,30 @@ export function StudentClassDetailModal({
                           PDF, PNG, JPG, JPEG or WebP (up to 10MB)
                         </span>
                       </label>
+
+                      {isNativePlatform() && (
+                        <button
+                          type="button"
+                          disabled={isProcessingImage}
+                          onClick={async () => {
+                            try {
+                              const picked = await pickNativeImage("Excuse Slip Photo");
+                              if (!picked) return;
+                              const file = await dataUrlToFile(
+                                picked.dataUrl,
+                                `excuse-slip-${Date.now()}.${picked.format || "jpg"}`
+                              );
+                              await handleImageFile(file);
+                            } catch (err) {
+                              console.warn("Native excuse photo pick failed:", err);
+                            }
+                          }}
+                          className="mt-2 w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#7C1D26]/5 hover:bg-[#7C1D26]/10 border border-[#7C1D26]/20 text-xs font-bold text-[#7C1D26] cursor-pointer disabled:opacity-50"
+                        >
+                          <Camera className="w-4 h-4" />
+                          <span>Take Photo or Pick from Gallery</span>
+                        </button>
+                      )}
 
                       <div className="mt-1.5 flex items-center justify-between text-[11px]">
                         <span className="text-zinc-400">Attach doctor&apos;s note or excuse letter</span>

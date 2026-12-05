@@ -63,12 +63,53 @@ export interface ParsedPortalPath {
   isWorkspace: boolean;
 }
 
+const VALID_WORKSPACE_TABS: WorkspaceTab[] = [
+  "roster",
+  "accounts",
+  "attendance",
+  "grades",
+  "notes",
+];
+
 /**
- * Parses any incoming URL pathname into portal domain components.
+ * Builds the instructor class workspace URL.
+ * Uses query-parameter routing (`/instructor/classes/workspace?classId=...&tab=...`)
+ * for Capacitor static-export builds where dynamic `[classId]` segments cannot be pre-rendered,
+ * and standard dynamic path routing on the web.
  */
-export function parsePortalPathname(pathname: string): ParsedPortalPath {
-  const cleanPath = pathname.split("?")[0].replace(/\/+$/, "") || "/";
+export function getClassWorkspaceHref(
+  classId: string,
+  tab: WorkspaceTab = "roster",
+  options?: { rollCall?: boolean; gradingToday?: boolean }
+): string {
+  const isStaticMobile = process.env.NEXT_PUBLIC_CAPACITOR_BUILD === "true";
+  const params = new URLSearchParams();
+  if (isStaticMobile) {
+    params.set("classId", classId);
+    params.set("tab", tab);
+  }
+  if (options?.rollCall) params.set("rollCall", "true");
+  if (options?.gradingToday) params.set("gradingToday", "true");
+  const query = params.toString();
+
+  if (isStaticMobile) {
+    return `/instructor/classes/workspace/?${query}`;
+  }
+  return `/instructor/classes/${classId}/${tab}${query ? `?${query}` : ""}`;
+}
+
+/**
+ * Parses any incoming URL pathname (and optional query string) into portal domain components.
+ */
+export function parsePortalPathname(
+  pathname: string,
+  search?: string
+): ParsedPortalPath {
+  const [rawPath, inlineQuery] = pathname.split("?");
+  const cleanPath = rawPath.replace(/\/+$/, "") || "/";
   const segments = cleanPath.split("/").filter(Boolean);
+  const queryStr = search !== undefined ? search : inlineQuery ?? "";
+  const searchParams = queryStr ? new URLSearchParams(queryStr) : null;
 
   if (segments.length === 0) {
     return {
@@ -102,21 +143,38 @@ export function parsePortalPathname(pathname: string): ParsedPortalPath {
   }
 
   if (first === "instructor") {
-    // Check if class workspace route: /instructor/classes/[classId]/[workspaceTab]
+    // Static mobile workspace route: /instructor/classes/workspace?classId=...&tab=...
+    if (segments[1] === "classes" && segments[2] === "workspace") {
+      const classIdParam = searchParams?.get("classId") || null;
+      const tabParam = (searchParams?.get("tab") || "roster") as WorkspaceTab;
+      if (classIdParam) {
+        return {
+          role: "instructor",
+          tab: "classes",
+          classId: classIdParam,
+          workspaceTab: VALID_WORKSPACE_TABS.includes(tabParam)
+            ? tabParam
+            : "roster",
+          isWorkspace: true,
+        };
+      }
+      return {
+        role: "instructor",
+        tab: "classes",
+        classId: null,
+        workspaceTab: null,
+        isWorkspace: false,
+      };
+    }
+
+    // Standard dynamic class workspace route: /instructor/classes/[classId]/[workspaceTab]
     if (segments[1] === "classes" && segments[2]) {
-      const validWorkspaceTabs: WorkspaceTab[] = [
-        "roster",
-        "accounts",
-        "attendance",
-        "grades",
-        "notes",
-      ];
       const subTab = segments[3] as WorkspaceTab;
       return {
         role: "instructor",
         tab: "classes",
         classId: segments[2],
-        workspaceTab: validWorkspaceTabs.includes(subTab) ? subTab : "roster",
+        workspaceTab: VALID_WORKSPACE_TABS.includes(subTab) ? subTab : "roster",
         isWorkspace: true,
       };
     }

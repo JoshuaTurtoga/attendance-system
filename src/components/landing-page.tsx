@@ -196,16 +196,16 @@ export function LandingPage() {
               />
             </div>
 
-            <div className="morph-header-cta flex items-center gap-2">
+            <div className="morph-header-cta flex items-center gap-1.5 sm:gap-2 shrink-0">
               <Link
                 href="/login"
-                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-zinc-700 hover:bg-zinc-100 transition whitespace-nowrap cursor-pointer"
+                className="px-2.5 sm:px-3.5 py-2 rounded-xl text-xs font-semibold text-zinc-700 hover:bg-zinc-100 transition whitespace-nowrap cursor-pointer"
               >
                 Sign In
               </Link>
               <Link
                 href="/register"
-                className="px-3.5 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-semibold shadow-sm transition whitespace-nowrap cursor-pointer"
+                className="px-2.5 sm:px-3.5 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-semibold shadow-sm transition whitespace-nowrap cursor-pointer"
               >
                 Create Account
               </Link>

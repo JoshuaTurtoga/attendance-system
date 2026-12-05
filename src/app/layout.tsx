@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Poppins, Righteous } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/features/auth/auth-context";
+import { MobileRuntime } from "@/components/mobile-runtime";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -26,6 +27,12 @@ const righteous = Righteous({
   variable: "--font-righteous",
   display: "swap",
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#FAFAFA",
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://koalify.joshuaturtoga.dev"),
@@ -84,10 +91,17 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${righteous.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#FAFAFA] text-zinc-950">
-        <AuthProvider>{children}</AuthProvider>
+      <body
+        suppressHydrationWarning
+        className="min-h-full flex flex-col bg-[#FAFAFA] text-zinc-950"
+      >
+        <AuthProvider>
+          <MobileRuntime />
+          {children}
+        </AuthProvider>
       </body>
     </html>
   );

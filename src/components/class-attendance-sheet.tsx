@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/features/auth/auth-context";
+import { registerBackButtonGuard } from "@/lib/mobile/back-guard";
 import type {
   AcademicClass,
   AttendanceRecord,
@@ -387,6 +388,19 @@ export function ClassAttendanceSheet({
     setIsConfirmSaveOpen(false);
     setIsEditMode(false);
   };
+
+  // Guard Android Back button when table Edit Mode has unsaved attendance changes
+  useEffect(() => {
+    if (!isEditMode || pendingEditCount === 0) return;
+    return registerBackButtonGuard(() => {
+      if (isConfirmSaveOpen) {
+        setIsConfirmSaveOpen(false);
+        return true;
+      }
+      setIsConfirmSaveOpen(true);
+      return true;
+    });
+  }, [isEditMode, pendingEditCount, isConfirmSaveOpen]);
 
   const blankActiveStudentsForSelectedDate = sharedStudents.filter((s) => {
     if (s.isDropped) return false;
