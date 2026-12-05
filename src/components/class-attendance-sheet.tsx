@@ -143,6 +143,13 @@ export function ClassAttendanceSheet({
     return `${today.getFullYear()}-${month}-${day}`;
   });
   const [isRollCallOpen, setIsRollCallOpen] = useState(!isSuspended && autoLaunchRollCall);
+  const [isRollCallDatePromptOpen, setIsRollCallDatePromptOpen] = useState(false);
+  const [rollCallDate, setRollCallDate] = useState<string>(() => {
+    const today = new Date();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+    return `${today.getFullYear()}-${month}-${day}`;
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<StudentSortOption>("name-asc");
   const [filterBy, setFilterBy] = useState<StudentFilterOption>("all");
@@ -249,6 +256,8 @@ export function ClassAttendanceSheet({
       return;
     }
     if (!supabase || isProcessing) return;
+    const targetDate = newRecords[0]?.date || rollCallDate || selectedDate;
+    const targetSessionType = sessionTypes[targetDate] || "regular";
     setIsProcessing(true);
     try {
       await Promise.all([
@@ -257,21 +266,45 @@ export function ClassAttendanceSheet({
           academicClass.id,
           newRecords.map((r) => ({
             studentId: r.studentId,
-            date: selectedDate,
+            date: targetDate,
             status: r.status,
             note: r.note,
           }))
         ),
-        upsertSession(supabase, academicClass.id, selectedDate, activeSessionType),
+        upsertSession(supabase, academicClass.id, targetDate, targetSessionType),
       ]);
+      setSelectedDate(targetDate);
       await refreshAttendance();
-      setSaveSuccessMsg(`Roll-call committed successfully for ${selectedDate} (${newRecords.length} records).`);
+      setSaveSuccessMsg(`Roll-call committed successfully for ${targetDate} (${newRecords.length} records).`);
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to save roll-call");
     } finally {
       setIsProcessing(false);
     }
+  };
+
+  const todayDayName = new Date().toLocaleDateString("en-US", { weekday: "long" });
+  const hasClassToday = academicClass.schedule.some(
+    (b) => b.dayOfWeek.toLowerCase() === todayDayName.toLowerCase()
+  );
+
+  const handleOpenRollCallPrompt = () => {
+    if (isSuspended) return;
+    const todayIso = (() => {
+      const t = new Date();
+      return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    })();
+    if (hasClassToday) {
+      setRollCallDate(todayIso);
+    } else if (sessionDates.length > 0 && sessionDates.includes(selectedDate)) {
+      setRollCallDate(selectedDate);
+    } else if (sessionDates.length > 0) {
+      setRollCallDate(sessionDates[0]);
+    } else {
+      setRollCallDate("");
+    }
+    setIsRollCallDatePromptOpen(true);
   };
 
   // Stage single student status on cell click (only while in Edit Mode)
@@ -546,10 +579,7 @@ export function ClassAttendanceSheet({
 
           {/* Rapid Roll-Call Launcher */}
           <button
-            onClick={() => {
-              if (isSuspended) return;
-              setIsRollCallOpen(true);
-            }}
+            onClick={handleOpenRollCallPrompt}
             disabled={isSuspended}
             title={isSuspended ? "Account restricted: Cannot launch roll-call" : undefined}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#7C1D26] text-white text-xs font-bold shadow-md shadow-[#7C1D26]/20 transition ${
@@ -1267,10 +1297,83 @@ export function ClassAttendanceSheet({
         </div>
       )}
 
+      {/* Pre-Roll-Call "For what date?" Prompt Modal */}
+      {isRollCallDatePromptOpen && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-md">
+          <div className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+              <h3 className="text-base font-bold text-zinc-950 flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#7C1D26]" />
+                <span>For what date?</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsRollCallDatePromptOpen(false)}
+                className="p-1 rounded-lg hover:bg-zinc-100 text-zinc-400 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-600">
+              {hasClassToday
+                ? `This class meets today (${todayDayName}). Defaulting to today's date.`
+                : `No scheduled class today (${todayDayName}). Please select the session date for roll-call.`}
+            </p>
+            <div className="space-y-2">
+              <input
+                type="date"
+                value={rollCallDate}
+                onChange={(e) => setRollCallDate(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs font-mono font-bold text-zinc-900 focus:outline-none focus:ring-2 focus:ring-[#7C1D26]/30"
+              />
+              {sessionDates.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {sessionDates.slice(-5).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setRollCallDate(d)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border cursor-pointer ${
+                        rollCallDate === d
+                          ? "bg-[#7C1D26] text-white border-[#7C1D26]"
+                          : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                      }`}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100">
+              <button
+                type="button"
+                onClick={() => setIsRollCallDatePromptOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!rollCallDate}
+                onClick={() => {
+                  setSelectedDate(rollCallDate);
+                  setIsRollCallDatePromptOpen(false);
+                  setIsRollCallOpen(true);
+                }}
+                className="px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+              >
+                Start Roll-Call
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Rapid Roll-Call Inline Glass Spotlight Overlay Modal */}
       {isRollCallOpen && (
         <RapidRollCallOverlay
-          key={`${academicClass.id}-${selectedDate}`}
+          key={`${academicClass.id}-${rollCallDate || selectedDate}`}
           isOpen={isRollCallOpen}
           onClose={() => setIsRollCallOpen(false)}
           onSave={handleSaveRollCall}
@@ -1278,7 +1381,7 @@ export function ClassAttendanceSheet({
           classId={academicClass.id}
           courseCode={academicClass.courseCode}
           section={academicClass.section}
-          date={selectedDate}
+          date={rollCallDate || selectedDate}
         />
       )}
 

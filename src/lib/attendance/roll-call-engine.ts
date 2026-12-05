@@ -38,11 +38,13 @@ export function createRollCallSession(
 ): RollCallSessionState {
   const sessionDate = date || new Date().toISOString().split("T")[0];
 
-  const sortedStudents = [...students].sort((a, b) => {
-    const lastNameDiff = a.lastName.localeCompare(b.lastName);
-    if (lastNameDiff !== 0) return lastNameDiff;
-    return a.firstName.localeCompare(b.firstName);
-  });
+  const sortedStudents = [...students]
+    .filter((s) => !s.isDropped)
+    .sort((a, b) => {
+      const lastNameDiff = a.lastName.localeCompare(b.lastName);
+      if (lastNameDiff !== 0) return lastNameDiff;
+      return a.firstName.localeCompare(b.firstName);
+    });
 
   const items: RollCallItem[] = sortedStudents.map((student) => ({
     student,

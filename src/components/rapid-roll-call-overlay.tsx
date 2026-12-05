@@ -28,6 +28,9 @@ import {
   MessageSquare,
   Save,
   Check,
+  Search,
+  Calendar,
+  AlertTriangle,
 } from "lucide-react";
 
 interface RapidRollCallOverlayProps {
@@ -64,8 +67,47 @@ export function RapidRollCallOverlay({
   );
   const [showSummaryModal, setShowSummaryModal] = useState(false);
   const [isNoteInputFocused, setIsNoteInputFocused] = useState(false);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [matchCursor, setMatchCursor] = useState(0);
 
   const activeCardRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const matchingIndices = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const indices: number[] = [];
+    session.items.forEach((item, idx) => {
+      const full = `${item.student.lastName} ${item.student.firstName} ${item.student.studentNumber}`.toLowerCase();
+      if (full.includes(q)) indices.push(idx);
+    });
+    return indices;
+  }, [searchQuery, session.items]);
+
+  const updateSearchQuery = (nextQuery: string) => {
+    setSearchQuery(nextQuery);
+    const q = nextQuery.trim().toLowerCase();
+    if (!q) {
+      setMatchCursor(0);
+      return;
+    }
+    const firstIdx = session.items.findIndex((item) => {
+      const full = `${item.student.lastName} ${item.student.firstName} ${item.student.studentNumber}`.toLowerCase();
+      return full.includes(q);
+    });
+    setMatchCursor(0);
+    if (firstIdx >= 0) {
+      setSession((prev) => jumpToRollCallIndex(prev, firstIdx));
+    }
+  };
+
+  const handleJumpNextMatch = () => {
+    if (matchingIndices.length === 0) return;
+    const nextCursor = (matchCursor + 1) % matchingIndices.length;
+    setMatchCursor(nextCursor);
+    setSession((prev) => jumpToRollCallIndex(prev, matchingIndices[nextCursor]));
+  };
 
   // Auto-scroll active student into view smoothly
   useEffect(() => {
@@ -77,12 +119,12 @@ export function RapidRollCallOverlay({
     }
   }, [session.currentIndex, isOpen]);
 
-  // Global Keyboard Shortcuts (Single-Key P, L, E, A, Arrows, Enter, Esc)
+  // Global Keyboard Shortcuts (Single-Key P, L, E, A, Arrows, Enter, Esc + Type-to-Search)
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // If typing in the note input, allow Enter to submit and Esc to blur, but don't intercept typing
+      // If typing in the note input, allow Enter to submit and Esc to blur
       if (isNoteInputFocused) {
         if (e.key === "Enter") {
           e.preventDefault();
@@ -95,12 +137,26 @@ export function RapidRollCallOverlay({
         return;
       }
 
+      if (isSearchFocused) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setIsSearchFocused(false);
+          searchInputRef.current?.blur();
+        } else if (e.key === "Enter" && matchingIndices.length > 0) {
+          e.preventDefault();
+          handleJumpNextMatch();
+        }
+        return;
+      }
+
       if (e.key === "Escape") {
         e.preventDefault();
         if (showSummaryModal) {
           setShowSummaryModal(false);
+        } else if (searchQuery) {
+          updateSearchQuery("");
         } else {
-          onClose();
+          setShowSummaryModal(true);
         }
         return;
       }
@@ -118,15 +174,29 @@ export function RapidRollCallOverlay({
       }
 
       const keyLower = e.key.toLowerCase();
-      if (["p", "l", "e", "a"].includes(keyLower)) {
+      // When no search is active, P/L/E/A act as single-key attendance shortcuts
+      if (!searchQuery && ["p", "l", "e", "a"].includes(keyLower)) {
         e.preventDefault();
         setSession((prev) => handleRollCallHotkey(prev, keyLower));
+        return;
+      }
+
+      // Type-to-search when no text input is focused
+      if (e.key === "Backspace" && searchQuery.length > 0) {
+        e.preventDefault();
+        updateSearchQuery(searchQuery.slice(0, -1));
+        return;
+      }
+
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && /[a-z0-9\s-]/i.test(e.key)) {
+        e.preventDefault();
+        updateSearchQuery(searchQuery + e.key);
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, isNoteInputFocused, showSummaryModal, onClose]);
+  });
 
   if (!isOpen) return null;
 
@@ -167,8 +237,9 @@ export function RapidRollCallOverlay({
               {courseCode} - {section}
             </span>
             <span className="mx-2 text-zinc-300">|</span>
-            <span className="text-xs font-medium text-zinc-500 font-mono">
-              {session.date}
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#7C1D26]/10 border border-[#7C1D26]/20 text-xs font-bold text-[#7C1D26] font-mono">
+              <Calendar className="w-3 h-3" />
+              Date: {session.date}
             </span>
           </div>
         </div>
@@ -193,13 +264,50 @@ export function RapidRollCallOverlay({
           </div>
         </div>
 
-        {/* Right: Progress & Action Buttons */}
-        <div className="flex items-center gap-3">
+        {/* Right: Progress, Search & Action Buttons */}
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Name Search + Type-to-search */}
+          <div className="flex items-center gap-1.5">
+            <div className="relative w-44 sm:w-52">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onFocus={() => setIsSearchFocused(true)}
+                onBlur={() => setIsSearchFocused(false)}
+                onChange={(e) => updateSearchQuery(e.target.value)}
+                placeholder="Search or type name..."
+                className="w-full pl-8 pr-6 py-1.5 rounded-xl border border-zinc-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#7C1D26]/30"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => updateSearchQuery("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+            {matchingIndices.length > 0 && (
+              <button
+                type="button"
+                onClick={handleJumpNextMatch}
+                className="px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold border border-amber-300 cursor-pointer whitespace-nowrap"
+                title="Jump to next matching student"
+              >
+                {matchCursor + 1}/{matchingIndices.length} Next
+              </button>
+            )}
+          </div>
+
           <div className="text-right">
             <div className="text-xs font-bold text-zinc-800">
+              Student {session.items.length > 0 ? session.currentIndex + 1 : 0}/{session.items.length} ·{" "}
               {summary.marked} of {summary.total} Marked ({summary.percentage}%)
             </div>
-            <div className="w-32 h-1.5 bg-zinc-200 rounded-full overflow-hidden mt-1">
+            <div className="w-36 h-1.5 bg-zinc-200 rounded-full overflow-hidden mt-1 ml-auto">
               <div
                 className="h-full bg-[#7C1D26] transition-all duration-300 rounded-full"
                 style={{ width: `${summary.percentage}%` }}
@@ -216,7 +324,7 @@ export function RapidRollCallOverlay({
           </button>
 
           <button
-            onClick={onClose}
+            onClick={() => setShowSummaryModal(true)}
             className="p-1.5 rounded-xl text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 transition cursor-pointer"
             title="Exit Roll-Call (Esc)"
           >
@@ -289,6 +397,7 @@ export function RapidRollCallOverlay({
         {session.items.map((item, index) => {
           const isActive = index === session.currentIndex;
           const isMarked = item.status !== null;
+          const isMatch = matchingIndices.includes(index);
 
           if (!isActive) {
             // Inactive Rows: Subtle frosted glass blur, low opacity, clickable to jump
@@ -296,7 +405,11 @@ export function RapidRollCallOverlay({
               <div
                 key={item.student.id}
                 onClick={() => setSession((prev) => jumpToRollCallIndex(prev, index))}
-                className="group flex items-center justify-between p-3.5 rounded-2xl bg-white/70 backdrop-blur-sm border border-zinc-200/60 shadow-xs opacity-50 hover:opacity-85 transition-all cursor-pointer transform scale-[0.99] hover:scale-[1.0]"
+                className={`group flex items-center justify-between p-3.5 rounded-2xl backdrop-blur-sm border shadow-xs transition-all cursor-pointer transform scale-[0.99] hover:scale-[1.0] ${
+                  isMatch
+                    ? "bg-amber-50/95 border-amber-400 ring-2 ring-amber-300 opacity-100"
+                    : "bg-white/70 border-zinc-200/60 opacity-50 hover:opacity-85"
+                }`}
               >
                 <div className="flex items-center gap-3">
                   <span className="w-7 text-center font-mono text-xs font-bold text-zinc-400 group-hover:text-zinc-700">
@@ -665,19 +778,37 @@ export function RapidRollCallOverlay({
             </div>
 
             {summary.remaining > 0 && (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-                <strong>Notice:</strong> {summary.remaining} student(s) remain unrecorded and will be marked as Absent upon finalizing.
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1.5">
+                <p className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    {summary.remaining} student(s) still do not have attendance marked. Are you sure you want to exit?
+                  </span>
+                </p>
+                <p className="text-[11px] text-amber-800 max-h-24 overflow-y-auto">
+                  {session.items
+                    .filter((it) => it.status === null)
+                    .map((it) => `${it.student.lastName}, ${it.student.firstName}`)
+                    .join(" · ")}
+                </p>
               </div>
             )}
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100">
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t border-zinc-100">
               <button
                 type="button"
                 onClick={() => setShowSummaryModal(false)}
                 className="px-4 py-2.5 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
               >
-                Back to Roll-Call
+                Continue Recording
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2.5 rounded-xl border border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+              >
+                Exit Without Saving
               </button>
               <button
                 type="button"
@@ -685,7 +816,7 @@ export function RapidRollCallOverlay({
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-semibold shadow-sm transition cursor-pointer"
               >
                 <Save className="w-4 h-4" />
-                <span>Save Attendance Sheet</span>
+                <span>Save &amp; Exit</span>
               </button>
             </div>
           </div>

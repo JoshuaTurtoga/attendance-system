@@ -196,3 +196,22 @@ test("Roll-Call Engine: finalizeRollCallSession exports standard AttendanceRecor
   assert.equal(records[2].status, "A");
   assert.equal(records[2].note, "Unnotified absence");
 });
+
+test("Roll-Call Engine: createRollCallSession excludes dropped students", () => {
+  const withDropped: RosterStudent[] = [
+    ...mockStudents,
+    {
+      id: "stu_dropped",
+      classId: "cls_01",
+      studentNumber: "2024-99999",
+      lastName: "Dropped",
+      firstName: "Student",
+      program: "BSCS",
+      academicLevel: "2nd Year",
+      isDropped: true,
+    },
+  ];
+  const session = createRollCallSession(withDropped, "cls_01", "2026-10-16");
+  assert.equal(session.items.length, 3);
+  assert.equal(session.items.some((i) => i.student.id === "stu_dropped"), false);
+});
