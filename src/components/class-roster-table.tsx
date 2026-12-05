@@ -1,21 +1,37 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/features/auth/auth-context";
-import type { RosterStudent, JoinRequest } from "@/types";
+import type {
+  RosterStudent,
+  JoinRequest,
+  ClassSession,
+  AttendanceRecord,
+  GradeItem,
+  StudentGrade,
+  UserProfile,
+} from "@/types";
+import type { ClassPolicyConfig } from "@/lib/data/classes";
 import {
   sortRosterAlphabetically,
   parseClipboardRosterData,
   parseStudentName,
   SequencedStudent,
 } from "@/lib/roster/roster-engine";
+import { evaluateDropEligibility, type DropEligibilityInfo } from "@/lib/roster/drop-engine";
 import { formatDepartment } from "@/lib/auth/auth-engine";
 import { JoinRequestQueue } from "./join-request-queue";
+import { StudentRecordInspectorModal } from "./student-record-inspector-modal";
 import {
   deleteRosterStudent,
   importRosterStudents,
   listRoster,
+  dropRosterStudent,
+  restoreDroppedStudent,
+  sendDropWarningNotification,
+  linkAccountToRosterStudent,
 } from "@/lib/data/roster";
+import { listProfilesByIds } from "@/lib/data/profiles";
 import { EmptyState } from "./empty-state";
 import {
   Users,
@@ -26,16 +42,32 @@ import {
   Search,
   FileSpreadsheet,
   AlertCircle,
+  AlertTriangle,
   X,
   Sparkles,
+  UserMinus,
+  RotateCcw,
+  ClipboardList,
+  Link2,
+  CreditCard,
+  BellRing,
 } from "lucide-react";
 
 interface ClassRosterTableProps {
   classId: string;
+  courseCode?: string;
+  courseTitle?: string;
   sharedStudents: RosterStudent[];
   onStudentsChange: (students: RosterStudent[]) => void;
   sharedRequests: JoinRequest[];
   onRequestsChange: (requests: JoinRequest[]) => void;
+  sessions?: ClassSession[];
+  attendanceRecords?: AttendanceRecord[];
+  onAttendanceChange?: (records: AttendanceRecord[]) => void;
+  gradeItems?: GradeItem[];
+  studentGrades?: StudentGrade[];
+  onGradesChange?: (grades: StudentGrade[]) => void;
+  classPolicy?: ClassPolicyConfig;
   isRestricted?: boolean;
 }
 
@@ -43,10 +75,19 @@ type RosterSubTab = "table" | "queue";
 
 export function ClassRosterTable({
   classId,
+  courseCode = "Class",
+  courseTitle = "",
   sharedStudents,
   onStudentsChange,
   sharedRequests,
   onRequestsChange,
+  sessions = [],
+  attendanceRecords = [],
+  onAttendanceChange,
+  gradeItems = [],
+  studentGrades = [],
+  onGradesChange,
+  classPolicy = { lateToAbsentRatio: 3, maxAbsenceThreshold: 4, fdaEnabled: true },
   isRestricted = false,
 }: ClassRosterTableProps) {
   const { supabase, currentUser } = useAuth();
@@ -55,6 +96,24 @@ export function ClassRosterTable({
   const [searchQuery, setSearchQuery] = useState("");
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // Profiles for linked accounts & UB ID preview
+  const [profilesMap, setProfilesMap] = useState<Record<string, UserProfile>>({});
+
+  // Drop & Drop-eligibility modal state
+  const [dropTarget, setDropTarget] = useState<{
+    student: RosterStudent;
+    eligibility?: DropEligibilityInfo;
+  } | null>(null);
+  const [dropReason, setDropReason] = useState("");
+  const [dropWarningSentMsg, setDropWarningSentMsg] = useState<string | null>(null);
+
+  // Per-student inspector modal
+  const [inspectedStudent, setInspectedStudent] = useState<RosterStudent | null>(null);
+
+  // Quick account linking modal from Roster
+  const [linkingRosterStudent, setLinkingRosterStudent] = useState<RosterStudent | null>(null);
+  const [selectedAccountUserId, setSelectedAccountUserId] = useState("");
 
   // Bulk paste modal state
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
@@ -70,6 +129,141 @@ export function ClassRosterTable({
   const [draftLevel, setDraftLevel] = useState("3rd Year");
 
   const pendingCount = sharedRequests.filter((r) => r.status === "pending").length;
+
+  const knownUserIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const s of sharedStudents) {
+      if (s.userId) ids.add(s.userId);
+    }
+    for (const r of sharedRequests) {
+      if (r.requesterId && r.status === "approved") ids.add(r.requesterId);
+    }
+    return Array.from(ids);
+  }, [sharedStudents, sharedRequests]);
+
+  useEffect(() => {
+    if (!supabase || knownUserIds.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      const map = await listProfilesByIds(supabase, knownUserIds);
+      if (!cancelled) setProfilesMap(map);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase, knownUserIds]);
+
+  const unlinkedApprovedAccounts = useMemo(() => {
+    const linkedIds = new Set(sharedStudents.map((s) => s.userId).filter(Boolean));
+    const list: { userId: string; label: string; avatarUrl?: string }[] = [];
+    const seen = new Set<string>();
+    for (const r of sharedRequests) {
+      if (r.status !== "approved" || !r.requesterId || linkedIds.has(r.requesterId) || seen.has(r.requesterId)) {
+        continue;
+      }
+      seen.add(r.requesterId);
+      const prof = profilesMap[r.requesterId];
+      const name = prof ? `${prof.lastName}, ${prof.firstName}` : r.studentName;
+      list.push({
+        userId: r.requesterId,
+        label: `${name} (${prof?.studentNumber || r.studentNumber})`,
+        avatarUrl: prof?.avatarUrl || r.photoIdUrl || undefined,
+      });
+    }
+    return list;
+  }, [sharedRequests, sharedStudents, profilesMap]);
+
+  const dropEligibility = useMemo(
+    () =>
+      evaluateDropEligibility({
+        roster: sharedStudents,
+        attendanceRecords,
+        sessions,
+        maxAbsenceThreshold: classPolicy.maxAbsenceThreshold,
+        lateToAbsentRatio: classPolicy.lateToAbsentRatio,
+        consecutiveAbsenceLimit: 3,
+      }),
+    [sharedStudents, attendanceRecords, sessions, classPolicy]
+  );
+
+  const handleConfirmDrop = async () => {
+    if (!supabase || !dropTarget || !dropReason.trim() || isProcessing || isSuspended) return;
+    setIsProcessing(true);
+    try {
+      await dropRosterStudent(supabase, {
+        studentId: dropTarget.student.id,
+        classId,
+        reason: dropReason.trim(),
+        courseCode,
+        courseTitle,
+        userId: dropTarget.student.userId,
+      });
+      await refreshRoster();
+      setDropTarget(null);
+      setDropReason("");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to drop student.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleSendDropWarning = async () => {
+    if (!supabase || !dropTarget?.student.userId || !dropTarget.eligibility || isProcessing || isSuspended) return;
+    setIsProcessing(true);
+    try {
+      await sendDropWarningNotification(supabase, {
+        classId,
+        userId: dropTarget.student.userId,
+        courseCode,
+        courseTitle,
+        reason: `Reason: ${dropTarget.eligibility.reasons.join(" and ")}.`,
+      });
+      setDropWarningSentMsg(`Warning notification sent to ${dropTarget.student.firstName} ${dropTarget.student.lastName}.`);
+      setTimeout(() => setDropWarningSentMsg(null), 4000);
+      setDropTarget(null);
+      setDropReason("");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to send warning notification.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleRestoreDropped = async (student: RosterStudent) => {
+    if (!supabase || isProcessing || isSuspended) return;
+    if (!confirm(`Restore ${student.lastName}, ${student.firstName} back to active status?`)) return;
+    setIsProcessing(true);
+    try {
+      await restoreDroppedStudent(supabase, student.id, classId);
+      await refreshRoster();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to restore student.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleConfirmQuickLink = async () => {
+    if (!supabase || !linkingRosterStudent || !selectedAccountUserId || isProcessing || isSuspended) return;
+    setIsProcessing(true);
+    try {
+      const account = unlinkedApprovedAccounts.find((a) => a.userId === selectedAccountUserId);
+      await linkAccountToRosterStudent(supabase, {
+        rosterStudentId: linkingRosterStudent.id,
+        classId,
+        userId: selectedAccountUserId,
+        avatarUrl: account?.avatarUrl,
+      });
+      await refreshRoster();
+      setLinkingRosterStudent(null);
+      setSelectedAccountUserId("");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to link account.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
 
   const refreshRoster = async () => {
     if (!supabase) return;
@@ -318,7 +512,7 @@ export function ClassRosterTable({
                   <th className="py-3 px-4">Student Name (Last, First M.I.)</th>
                   <th className="py-3 px-4 w-36">Program / Strand</th>
                   <th className="py-3 px-4 w-32">Academic Level</th>
-                  <th className="py-3 px-4 w-16 text-center">Actions</th>
+                  <th className="py-3 px-4 w-36 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 text-xs text-zinc-700 font-medium">
@@ -422,11 +616,19 @@ export function ClassRosterTable({
                       student.middleInitial ? ` ${student.middleInitial}` : ""
                     }`;
                     const isLinked = Boolean(student.userId || student.avatarUrl);
+                    const linkedProfile = student.userId ? profilesMap[student.userId] : undefined;
+                    const eligibleInfo = dropEligibility[student.id];
 
                     return (
                       <tr
                         key={student.id}
-                        className="hover:bg-zinc-50/80 transition-colors group"
+                        className={`transition-colors group ${
+                          student.isDropped
+                            ? "bg-rose-50/90 hover:bg-rose-100/70 border-l-4 border-l-rose-500"
+                            : eligibleInfo?.eligible
+                            ? "bg-amber-50/60 hover:bg-amber-50 border-l-4 border-l-amber-500"
+                            : "hover:bg-zinc-50/80"
+                        }`}
                       >
                         {/* Col 1: Sequence # */}
                         <td className="py-3 px-4 text-center font-mono font-bold text-zinc-400">
@@ -465,9 +667,47 @@ export function ClassRosterTable({
                                 {student.lastName[0]}
                               </div>
                             )}
-                            <span className="font-semibold text-zinc-900">
-                              {fullNameDisplay}
-                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectedStudent(student)}
+                                  className={`font-semibold text-left hover:underline cursor-pointer ${
+                                    student.isDropped ? "text-rose-900 line-through" : "text-zinc-900"
+                                  }`}
+                                  title="Click to inspect & edit student grades and attendance"
+                                >
+                                  {fullNameDisplay}
+                                </button>
+                                {student.isDropped && (
+                                  <span
+                                    className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-200/80 text-rose-900 border border-rose-300"
+                                    title={student.dropReason ? `Reason: ${student.dropReason}` : "Dropped"}
+                                  >
+                                    Dropped
+                                  </span>
+                                )}
+                                {!student.isDropped && eligibleInfo?.eligible && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDropTarget({ student, eligibility: eligibleInfo });
+                                      setDropReason(eligibleInfo.reasons.join("; "));
+                                    }}
+                                    className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 flex items-center gap-1 cursor-pointer"
+                                    title={`Eligible to drop: ${eligibleInfo.reasons.join(", ")}. Click to Drop or Warn.`}
+                                  >
+                                    <AlertTriangle className="w-3 h-3 text-amber-700" />
+                                    <span>Drop Eligible ({eligibleInfo.reasons[0]})</span>
+                                  </button>
+                                )}
+                              </div>
+                              {student.isDropped && student.dropReason && (
+                                <p className="text-[11px] text-rose-700 mt-0.5">
+                                  Reason: {student.dropReason}
+                                </p>
+                              )}
+                            </div>
                           </div>
                         </td>
 
@@ -486,18 +726,80 @@ export function ClassRosterTable({
                           {student.academicLevel}
                         </td>
 
-                        {/* Col 6: Delete action */}
+                        {/* Col 6: Actions */}
                         <td className="py-3 px-4 text-center">
-                          {!isSuspended && (
+                          <div className="flex items-center justify-center gap-1">
                             <button
                               type="button"
-                              onClick={() => handleDeleteStudent(student.id)}
-                              className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-rose-600 transition cursor-pointer"
-                              title="Delete student"
+                              onClick={() => setInspectedStudent(student)}
+                              className="p-1.5 rounded-lg text-zinc-500 hover:text-[#7C1D26] hover:bg-zinc-100 transition cursor-pointer"
+                              title="View / Edit student grades & attendance"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <ClipboardList className="w-3.5 h-3.5" />
                             </button>
-                          )}
+
+                            {linkedProfile?.ubIdUrl && (
+                              <a
+                                href={linkedProfile.ubIdUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1.5 rounded-lg text-zinc-500 hover:text-[#7C1D26] hover:bg-zinc-100 transition"
+                                title="View linked student UB ID picture"
+                              >
+                                <CreditCard className="w-3.5 h-3.5" />
+                              </a>
+                            )}
+
+                            {!isSuspended && !student.userId && unlinkedApprovedAccounts.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLinkingRosterStudent(student);
+                                  setSelectedAccountUserId("");
+                                }}
+                                className="p-1.5 rounded-lg text-zinc-500 hover:text-emerald-700 hover:bg-emerald-50 transition cursor-pointer"
+                                title="Link Koalify account"
+                              >
+                                <Link2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+
+                            {!isSuspended && (
+                              student.isDropped ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRestoreDropped(student)}
+                                  className="p-1.5 rounded-lg text-rose-700 hover:bg-rose-100 transition cursor-pointer"
+                                  title="Restore dropped student"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDropTarget({ student, eligibility: eligibleInfo });
+                                    setDropReason(eligibleInfo?.reasons.join("; ") || "");
+                                  }}
+                                  className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                  title="Drop student"
+                                >
+                                  <UserMinus className="w-3.5 h-3.5" />
+                                </button>
+                              )
+                            )}
+
+                            {!isSuspended && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteStudent(student.id)}
+                                className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-zinc-400 hover:text-rose-600 transition cursor-pointer"
+                                title="Delete student"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -625,6 +927,189 @@ export function ClassRosterTable({
           </div>
         </div>
       )}
+      {dropWarningSentMsg && (
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-2xl bg-zinc-900 text-white text-xs font-semibold shadow-xl">
+          {dropWarningSentMsg}
+        </div>
+      )}
+
+      {/* Drop / Drop-Eligibility Action Modal */}
+      {dropTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-sm"
+          onClick={() => setDropTarget(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-3xl border border-zinc-200 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+              <h3 className="text-sm font-bold text-zinc-950 flex items-center gap-2">
+                <UserMinus className="w-4 h-4 text-rose-600" />
+                <span>
+                  {dropTarget.eligibility
+                    ? "Drop-Eligible Student Action"
+                    : "Drop Student from Class"}
+                </span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDropTarget(null)}
+                className="p-1 rounded-lg hover:bg-zinc-100 text-zinc-400 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <p className="font-bold text-zinc-900">
+                {dropTarget.student.lastName}, {dropTarget.student.firstName} (
+                {dropTarget.student.studentNumber})
+              </p>
+              {dropTarget.eligibility && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
+                    Flagged as Drop-Eligible:
+                  </p>
+                  <ul className="list-disc list-inside text-[11px]">
+                    {dropTarget.eligibility.reasons.map((r, i) => (
+                      <li key={i}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-700 mb-1">
+                Reason for Dropping *
+              </label>
+              <textarea
+                rows={3}
+                value={dropReason}
+                onChange={(e) => setDropReason(e.target.value)}
+                placeholder="Enter reason (will be sent to student's linked Koalify account)..."
+                className="w-full px-3 py-2 rounded-xl border border-zinc-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#7C1D26]/30 resize-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-100">
+              {dropTarget.eligibility && dropTarget.student.userId ? (
+                <button
+                  type="button"
+                  disabled={isProcessing}
+                  onClick={handleSendDropWarning}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold cursor-pointer"
+                >
+                  <BellRing className="w-3.5 h-3.5" />
+                  <span>Send Warning</span>
+                </button>
+              ) : (
+                <span className="text-[11px] text-zinc-400">
+                  {dropTarget.student.userId
+                    ? "Linked account will be notified."
+                    : "Unlinked roster student."}
+                </span>
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDropTarget(null)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!dropReason.trim() || isProcessing}
+                  onClick={handleConfirmDrop}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+                >
+                  {isProcessing ? "Dropping..." : "Confirm Drop"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Link Koalify Account Modal */}
+      {linkingRosterStudent && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-sm"
+          onClick={() => setLinkingRosterStudent(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-3xl border border-zinc-200 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+              <h3 className="text-sm font-bold text-zinc-950">Link Koalify Account</h3>
+              <button
+                type="button"
+                onClick={() => setLinkingRosterStudent(null)}
+                className="p-1 rounded-lg hover:bg-zinc-100 text-zinc-400 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-600">
+              Select a joined Koalify account to link with{" "}
+              <strong>
+                {linkingRosterStudent.lastName}, {linkingRosterStudent.firstName}
+              </strong>
+              :
+            </p>
+            <select
+              value={selectedAccountUserId}
+              onChange={(e) => setSelectedAccountUserId(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]/30"
+            >
+              <option value="">Choose an unlinked account...</option>
+              {unlinkedApprovedAccounts.map((acc) => (
+                <option key={acc.userId} value={acc.userId}>
+                  {acc.label}
+                </option>
+              ))}
+            </select>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setLinkingRosterStudent(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!selectedAccountUserId || isProcessing}
+                onClick={handleConfirmQuickLink}
+                className="px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+              >
+                Link Account
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Per-Student Grade & Attendance Inspector Modal */}
+      <StudentRecordInspectorModal
+        classId={classId}
+        courseCode={courseCode}
+        student={inspectedStudent}
+        sessions={sessions}
+        attendanceRecords={attendanceRecords}
+        gradeItems={gradeItems}
+        studentGrades={studentGrades}
+        ubIdUrl={inspectedStudent?.userId ? profilesMap[inspectedStudent.userId]?.ubIdUrl : undefined}
+        isRestricted={isSuspended}
+        onClose={() => setInspectedStudent(null)}
+        onAttendanceUpdated={(updated) => onAttendanceChange?.(updated)}
+        onGradesUpdated={(updated) => onGradesChange?.(updated)}
+      />
     </div>
   );
 }

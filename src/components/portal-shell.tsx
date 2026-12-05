@@ -44,6 +44,7 @@ import {
   ArrowLeft,
   Users,
   CheckCircle2,
+  UserCheck,
   TrendingUp,
   FileText,
 } from "lucide-react";
@@ -83,13 +84,18 @@ const WORKSPACE_TABS: {
 }[] = [
   { id: "roster", label: "Class Roster", icon: <Users className="w-4 h-4" /> },
   {
+    id: "accounts",
+    label: "Koalify Accounts",
+    icon: <UserCheck className="w-4 h-4" />,
+  },
+  {
     id: "attendance",
     label: "Attendance System",
     icon: <CheckCircle2 className="w-4 h-4" />,
   },
   {
     id: "grades",
-    label: "Categorized Grades",
+    label: "Grades",
     icon: <TrendingUp className="w-4 h-4" />,
   },
   { id: "notes", label: "Class Notes", icon: <FileText className="w-4 h-4" /> },

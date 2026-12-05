@@ -22,6 +22,10 @@ test("Routing Engine: routes constants define correct path structures", () => {
     "/instructor/classes/cls-123/attendance"
   );
   assert.equal(
+    ROUTES.instructor.classWorkspace("cls-123", "accounts"),
+    "/instructor/classes/cls-123/accounts"
+  );
+  assert.equal(
     ROUTES.instructor.classWorkspace("cls-123"),
     "/instructor/classes/cls-123/roster"
   );

@@ -10,6 +10,7 @@ import { usePortal } from "@/components/portal-shell";
 
 const VALID_WORKSPACE_TABS: WorkspaceTab[] = [
   "roster",
+  "accounts",
   "attendance",
   "grades",
   "notes",

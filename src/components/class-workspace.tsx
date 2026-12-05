@@ -48,8 +48,11 @@ import {
 } from "lucide-react";
 import { DeleteClassModal } from "./delete-class-modal";
 import { DeleteClassNoteModal } from "./delete-class-note-modal";
+import { KoalifyAccountsTab } from "./koalify-accounts-tab";
+import { getClassPolicy, type ClassPolicyConfig } from "@/lib/data/classes";
+import type { WorkspaceTab } from "@/lib/routing/routes";
 
-export type WorkspaceTab = "roster" | "attendance" | "grades" | "notes";
+export type { WorkspaceTab };
 
 interface ClassWorkspaceProps {
   academicClass: AcademicClass;
@@ -99,6 +102,11 @@ export function ClassWorkspace({
   const [gradeItems, setGradeItems] = useState<GradeItem[]>([]);
   const [studentGrades, setStudentGrades] = useState<StudentGrade[]>([]);
   const [excuseRequests, setExcuseRequests] = useState<ExcuseRequest[]>([]);
+  const [classPolicy, setClassPolicy] = useState<ClassPolicyConfig>({
+    lateToAbsentRatio: 3,
+    maxAbsenceThreshold: 4,
+    fdaEnabled: true,
+  });
 
   // Class Notes state
   const [classNotes, setClassNotes] = useState<ClassNote[]>([]);
@@ -253,6 +261,7 @@ export function ClassWorkspace({
           gradesItemsData,
           gradesData,
           excusesData,
+          policyData,
         ] = await Promise.all([
           listRoster(supabase, academicClass.id),
           listJoinRequests(supabase, academicClass.id),
@@ -261,6 +270,7 @@ export function ClassWorkspace({
           listGradeItems(supabase, academicClass.id),
           listStudentGrades(supabase, academicClass.id),
           listExcuses(supabase, academicClass.id),
+          getClassPolicy(supabase, academicClass.id),
         ]);
 
         if (cancelled) return;
@@ -272,6 +282,7 @@ export function ClassWorkspace({
         setGradeItems(gradesItemsData);
         setStudentGrades(gradesData);
         setExcuseRequests(excusesData);
+        setClassPolicy(policyData);
 
         appCache.set(
           cacheKey,
@@ -548,9 +559,29 @@ export function ClassWorkspace({
           {activeTab === "roster" && (
             <ClassRosterTable
               classId={academicClass.id}
+              courseCode={academicClass.courseCode}
+              courseTitle={academicClass.courseTitle}
               sharedStudents={students}
               onStudentsChange={setStudents}
               sharedRequests={joinRequests}
+              onRequestsChange={setJoinRequests}
+              sessions={sessions}
+              attendanceRecords={attendanceRecords}
+              onAttendanceChange={setAttendanceRecords}
+              gradeItems={gradeItems}
+              studentGrades={studentGrades}
+              onGradesChange={setStudentGrades}
+              classPolicy={classPolicy}
+              isRestricted={Boolean(currentUser?.isSuspended)}
+            />
+          )}
+
+          {activeTab === "accounts" && (
+            <KoalifyAccountsTab
+              classId={academicClass.id}
+              students={students}
+              onStudentsChange={setStudents}
+              joinRequests={joinRequests}
               onRequestsChange={setJoinRequests}
               isRestricted={Boolean(currentUser?.isSuspended)}
             />

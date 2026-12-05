@@ -237,3 +237,35 @@ export async function getClassStudentStats(
     verifiedJoinedCount: rows.filter((r) => Boolean(r.user_id)).length,
   };
 }
+
+export interface ClassPolicyConfig {
+  lateToAbsentRatio: number;
+  maxAbsenceThreshold: number;
+  fdaEnabled: boolean;
+}
+
+/** Fetches the configurable attendance/FDA policy for a class. */
+export async function getClassPolicy(
+  client: SupabaseClient,
+  classId: string
+): Promise<ClassPolicyConfig> {
+  const { data, error } = await client
+    .from("class_policies")
+    .select("late_to_absent_ratio, max_absence_threshold, fda_enabled")
+    .eq("class_id", classId)
+    .maybeSingle();
+
+  if (error || !data) {
+    return {
+      lateToAbsentRatio: 3,
+      maxAbsenceThreshold: 4,
+      fdaEnabled: true,
+    };
+  }
+
+  return {
+    lateToAbsentRatio: Number(data.late_to_absent_ratio) || 3,
+    maxAbsenceThreshold: Number(data.max_absence_threshold) || 4,
+    fdaEnabled: data.fda_enabled !== false,
+  };
+}

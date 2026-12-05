@@ -7,7 +7,7 @@
 
 import type { Role } from "@/types";
 
-export type WorkspaceTab = "roster" | "attendance" | "grades" | "notes";
+export type WorkspaceTab = "roster" | "accounts" | "attendance" | "grades" | "notes";
 
 export const ROUTES = {
   auth: {
@@ -106,6 +106,7 @@ export function parsePortalPathname(pathname: string): ParsedPortalPath {
     if (segments[1] === "classes" && segments[2]) {
       const validWorkspaceTabs: WorkspaceTab[] = [
         "roster",
+        "accounts",
         "attendance",
         "grades",
         "notes",
