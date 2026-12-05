@@ -79,3 +79,11 @@ Next.js 15 (App Router) + TypeScript + Tailwind CSS 4 + Supabase (auth, database
   configurable per class, never hardcoded.
 - Color palette: Alabaster & Academic Garnet (#7C1D26 primary). Use the design tokens defined
   in DOCUMENTATION.md section 2B. Never hardcode colors outside tokens.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
