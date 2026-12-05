@@ -13,13 +13,14 @@ export interface ProfileRow {
   department: string | null;
   student_number: string | null;
   avatar_url: string | null;
+  ub_id_url?: string | null;
   is_suspended: boolean;
   must_reset_password?: boolean | null;
   created_at: string;
 }
 
 export const PROFILE_COLUMNS =
-  "id,email,first_name,middle_name,last_name,roles,active_view,department,student_number,avatar_url,is_suspended,created_at";
+  "id,email,first_name,middle_name,last_name,roles,active_view,department,student_number,avatar_url,ub_id_url,is_suspended,created_at";
 
 export function mapProfileRow(row: ProfileRow): UserProfile {
   return {
@@ -33,6 +34,7 @@ export function mapProfileRow(row: ProfileRow): UserProfile {
     department: row.department ?? undefined,
     studentNumber: row.student_number ?? undefined,
     avatarUrl: row.avatar_url ?? undefined,
+    ubIdUrl: row.ub_id_url ?? undefined,
     isSuspended: row.is_suspended,
     mustResetPassword: Boolean(row.must_reset_password),
     createdAt: row.created_at,
@@ -195,6 +197,48 @@ export async function mergeStudentAccounts(
 
     await client.from("profiles").delete().eq("id", unverifiedId);
   }
+}
+
+/** Fetches profiles for a set of student user IDs (for Koalify Accounts / Roster linking). */
+export async function listProfilesByIds(
+  client: SupabaseClient,
+  userIds: string[]
+): Promise<Record<string, UserProfile>> {
+  const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return {};
+
+  const { data, error } = await client
+    .from("profiles")
+    .select("*")
+    .in("id", uniqueIds);
+
+  if (error) {
+    return {};
+  }
+
+  const map: Record<string, UserProfile> = {};
+  for (const row of (data as ProfileRow[] | null) ?? []) {
+    map[row.id] = mapProfileRow(row);
+  }
+  return map;
+}
+
+/** Updates a student's profile avatar URL and/or UB ID picture URL. */
+export async function updateProfileMedia(
+  client: SupabaseClient,
+  userId: string,
+  updates: { avatarUrl?: string | null; ubIdUrl?: string | null }
+): Promise<void> {
+  const payload: Record<string, string | null> = {};
+  if (updates.avatarUrl !== undefined) payload.avatar_url = updates.avatarUrl;
+  if (updates.ubIdUrl !== undefined) payload.ub_id_url = updates.ubIdUrl;
+  if (Object.keys(payload).length === 0) return;
+
+  const { error } = await client
+    .from("profiles")
+    .update(payload)
+    .eq("id", userId);
+  if (error) throw error;
 }
 
 

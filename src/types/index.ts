@@ -17,6 +17,7 @@ export interface UserProfile {
   department?: string;
   studentNumber?: string;
   avatarUrl?: string;
+  ubIdUrl?: string;
   isSuspended?: boolean;
   mustResetPassword?: boolean;
   createdAt: string;
@@ -56,6 +57,9 @@ export interface RosterStudent {
   academicLevel: string; // e.g. "3rd Year"
   userId?: string;     // linked when student join request is approved
   avatarUrl?: string;
+  isDropped?: boolean;
+  dropReason?: string;
+  droppedAt?: string;
 }
 
 export type SessionType =
