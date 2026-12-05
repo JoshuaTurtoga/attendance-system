@@ -58,8 +58,8 @@ export function ClassScheduleCalendar({
       </div>
 
       {/* Responsive Weekly Timetable Grid */}
-      <div className="overflow-x-auto rounded-3xl border border-zinc-200/90 bg-white shadow-sm p-4">
-        <div className="grid grid-cols-1 md:grid-cols-6 gap-3 min-w-[760px]">
+      <div className="overflow-x-auto rounded-3xl border border-zinc-200/90 bg-white shadow-sm p-3 sm:p-4">
+        <div className="grid grid-cols-1 md:grid-cols-6 gap-3 md:min-w-[760px]">
           {WEEKDAYS.map((day) => {
             const scheduledItems = filterClassesForDay(classes, day);
             const isToday = day === todayWeekday;
@@ -67,7 +67,7 @@ export function ClassScheduleCalendar({
             return (
               <div
                 key={day}
-                className={`flex flex-col rounded-2xl p-3 min-h-[360px] transition-all duration-200 ${
+                className={`flex flex-col rounded-2xl p-3 min-h-[110px] md:min-h-[360px] transition-all duration-200 ${
                   isToday
                     ? "bg-[#7C1D26]/[0.03] border-2 border-[#7C1D26]/40 shadow-xs"
                     : "bg-zinc-50/70 border border-zinc-200/70"

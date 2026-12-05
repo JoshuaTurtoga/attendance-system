@@ -9,7 +9,7 @@ import React, {
 } from "react";
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { AcademicClass } from "@/types";
 import { useAuth } from "@/features/auth/auth-context";
 import { Sidebar, type SidebarNavItem } from "@/components/sidebar";
@@ -37,6 +37,7 @@ import {
   isAuthorizedForRoute,
   setLastActivePath,
   getRoleDefaultRoute,
+  getClassWorkspaceHref,
 } from "@/lib/routing/routes";
 import { FirstTimePasswordModal } from "./first-time-password-modal";
 import { SuspensionNoticeBanner } from "./suspension-notice-banner";
@@ -58,14 +59,18 @@ export interface OpenClassOptions {
 export interface PortalContextValue {
   classes: AcademicClass[];
   isLoadingClasses: boolean;
+  hasLoadedClasses: boolean;
   classesError: string | null;
   loadClasses: () => Promise<void>;
   createClass: (input: CreateClassInput) => Promise<void>;
   deleteClass: (classId: string) => Promise<void>;
   selectedClass: AcademicClass | null;
+  activeWorkspaceTab: WorkspaceTab;
   openClass: (cls: AcademicClass, options?: OpenClassOptions) => void;
   closeClass: () => void;
 }
+
+const ACTIVE_WORKSPACE_CLASS_STORAGE_KEY = "koalify_active_workspace_class_id";
 
 const PortalContext = createContext<PortalContextValue | null>(null);
 
@@ -115,10 +120,13 @@ export function PortalShell({ children }: PortalShellProps) {
     useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const searchString = searchParams?.toString() ?? "";
 
   // Instructor class list + open workspace state
   const [classes, setClasses] = useState<AcademicClass[]>([]);
   const [isLoadingClasses, setIsLoadingClasses] = useState(false);
+  const [hasLoadedClasses, setHasLoadedClasses] = useState(false);
   const [classesError, setClassesError] = useState<string | null>(null);
 
   // Tab fallbacks for in-memory/direct rendering
@@ -134,8 +142,8 @@ export function PortalShell({ children }: PortalShellProps) {
   const [autoLaunchRollCall, setAutoLaunchRollCall] = useState(false);
   const [autoLaunchGradingToday, setAutoLaunchGradingToday] = useState(false);
 
-  // Parse current route pathname
-  const parsedPath = parsePortalPathname(pathname || "/");
+  // Parse current route pathname and query parameters
+  const parsedPath = parsePortalPathname(pathname || "/", searchString);
 
   // Load instructor classes whenever instructor view is active
   const loadClasses = useCallback(async () => {
@@ -143,6 +151,7 @@ export function PortalShell({ children }: PortalShellProps) {
     const cached = appCache.get<AcademicClass[]>("visible_classes");
     if (cached) {
       setClasses(cached);
+      setHasLoadedClasses(true);
     } else {
       setIsLoadingClasses(true);
     }
@@ -158,6 +167,7 @@ export function PortalShell({ children }: PortalShellProps) {
       }
     } finally {
       setIsLoadingClasses(false);
+      setHasLoadedClasses(true);
     }
   }, [supabase, currentUser]);
 
@@ -183,23 +193,46 @@ export function PortalShell({ children }: PortalShellProps) {
       return;
     }
 
-    // Persist last active path for seamless reload / revisit
+    // Persist last active path (including query params) for seamless reload / revisit.
+    // Never save a bare static workspace URL that has no classId query parameter.
     if (pathname && pathname !== "/") {
-      setLastActivePath(activeView, pathname);
+      const normalized = pathname.replace(/\/+$/, "");
+      if (normalized !== "/instructor/classes/workspace" || searchString.includes("classId=")) {
+        const fullPath = searchString ? `${pathname}?${searchString}` : pathname;
+        setLastActivePath(activeView, fullPath);
+      }
     }
-  }, [isLoading, isAuthenticated, activeView, pathname, router]);
+  }, [isLoading, isAuthenticated, activeView, pathname, searchString, router]);
 
   // Derive active class when in a workspace route
-  const resolvedClass = parsedPath.isWorkspace && parsedPath.classId
-    ? classes.find((c) => c.id === parsedPath.classId) || fallbackSelectedClass
-    : fallbackSelectedClass;
+  const storedWorkspaceClassId =
+    typeof window !== "undefined" &&
+    (pathname || "").startsWith("/instructor/classes/workspace")
+      ? (() => {
+          try {
+            return sessionStorage.getItem(ACTIVE_WORKSPACE_CLASS_STORAGE_KEY);
+          } catch {
+            return null;
+          }
+        })()
+      : null;
+
+  const effectiveClassId = parsedPath.classId || storedWorkspaceClassId;
+
+  const resolvedClass =
+    (parsedPath.isWorkspace || Boolean(storedWorkspaceClassId)) && effectiveClassId
+      ? classes.find((c) => c.id === effectiveClassId) || fallbackSelectedClass
+      : fallbackSelectedClass;
 
   const isWorkspaceOpen =
     activeView === "instructor" &&
     (parsedPath.isWorkspace || resolvedClass !== null);
 
+  const activeWorkspaceTab: WorkspaceTab =
+    parsedPath.workspaceTab || fallbackWorkspaceTab;
+
   const currentTabId = isWorkspaceOpen
-    ? parsedPath.workspaceTab || fallbackWorkspaceTab
+    ? activeWorkspaceTab
     : activeView === "instructor"
     ? parsedPath.tab === "schedule"
       ? "calendar"
@@ -214,13 +247,19 @@ export function PortalShell({ children }: PortalShellProps) {
     setAutoLaunchRollCall(Boolean(options.rollCall));
     setAutoLaunchGradingToday(Boolean(options.gradingToday));
 
-    const targetTab = options.tab ?? "roster";
-    const queryParts: string[] = [];
-    if (options.rollCall) queryParts.push("rollCall=true");
-    if (options.gradingToday) queryParts.push("gradingToday=true");
-    const query = queryParts.length > 0 ? `?${queryParts.join("&")}` : "";
+    try {
+      sessionStorage.setItem(ACTIVE_WORKSPACE_CLASS_STORAGE_KEY, cls.id);
+    } catch {
+      // Ignore storage unavailability
+    }
 
-    router.push(`/instructor/classes/${cls.id}/${targetTab}${query}`);
+    const targetTab = options.tab ?? "roster";
+    router.push(
+      getClassWorkspaceHref(cls.id, targetTab, {
+        rollCall: options.rollCall,
+        gradingToday: options.gradingToday,
+      })
+    );
   };
 
   const closeClass = () => {
@@ -228,6 +267,11 @@ export function PortalShell({ children }: PortalShellProps) {
     setFallbackWorkspaceTab("roster");
     setAutoLaunchRollCall(false);
     setAutoLaunchGradingToday(false);
+    try {
+      sessionStorage.removeItem(ACTIVE_WORKSPACE_CLASS_STORAGE_KEY);
+    } catch {
+      // Ignore storage unavailability
+    }
     router.push("/instructor/classes");
   };
 
@@ -263,10 +307,12 @@ export function PortalShell({ children }: PortalShellProps) {
 
   const handleTabChange = (tabId: string) => {
     if (isWorkspaceOpen && resolvedClass) {
-      const dest = `/instructor/classes/${resolvedClass.id}/${tabId}`;
-      if (pathname === dest) return;
-      setFallbackWorkspaceTab(tabId as WorkspaceTab);
-      router.push(dest);
+      const targetTab = tabId as WorkspaceTab;
+      const dest = getClassWorkspaceHref(resolvedClass.id, targetTab);
+      setFallbackWorkspaceTab(targetTab);
+      const currentFull = searchString ? `${pathname}?${searchString}` : pathname;
+      if (currentFull === dest) return;
+      router.replace(dest);
       return;
     }
 
@@ -295,7 +341,7 @@ export function PortalShell({ children }: PortalShellProps) {
         label: t.label,
         icon: t.icon,
         href: resolvedClass
-          ? `/instructor/classes/${resolvedClass.id}/${t.id}`
+          ? getClassWorkspaceHref(resolvedClass.id, t.id)
           : undefined,
       }))
     : undefined;
@@ -331,11 +377,13 @@ export function PortalShell({ children }: PortalShellProps) {
   const contextValue: PortalContextValue = {
     classes,
     isLoadingClasses,
+    hasLoadedClasses,
     classesError,
     loadClasses,
     createClass: handleCreateClass,
     deleteClass: handleDeleteClass,
     selectedClass: resolvedClass,
+    activeWorkspaceTab,
     openClass,
     closeClass,
   };

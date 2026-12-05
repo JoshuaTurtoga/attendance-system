@@ -20,6 +20,7 @@ import {
   checkEmailRegistered,
 } from "@/lib/data/profiles";
 import { getRoleDefaultRoute } from "@/lib/routing/routes";
+import { getAuthRedirectUrl } from "@/lib/mobile/capacitor";
 import {
   getCachedUserProfile,
   setCachedUserProfile,
@@ -412,10 +413,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!validateEmail(email)) {
       return { ok: false, error: "Please enter a valid email address." };
     }
-    const redirectTo =
-      typeof window !== "undefined"
-        ? `${window.location.origin}/forgot-password`
-        : undefined;
+    const redirectTo = getAuthRedirectUrl("/forgot-password");
 
     const { error } = await supabase.auth.resetPasswordForEmail(
       normalizeEmail(email),

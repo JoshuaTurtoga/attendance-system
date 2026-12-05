@@ -68,6 +68,16 @@ test("Routing Engine: parsePortalPathname decomposes standard and workspace URLs
   assert.equal(parsedWorkspace.workspaceTab, "attendance");
   assert.equal(parsedWorkspace.isWorkspace, true);
 
+  // Static mobile workspace query route
+  const parsedStaticWorkspace = parsePortalPathname(
+    "/instructor/classes/workspace",
+    "classId=c9d4a8e2&tab=grades"
+  );
+  assert.equal(parsedStaticWorkspace.role, "instructor");
+  assert.equal(parsedStaticWorkspace.classId, "c9d4a8e2");
+  assert.equal(parsedStaticWorkspace.workspaceTab, "grades");
+  assert.equal(parsedStaticWorkspace.isWorkspace, true);
+
   // Fallback / root
   const parsedRoot = parsePortalPathname("/");
   assert.equal(parsedRoot.role, null);

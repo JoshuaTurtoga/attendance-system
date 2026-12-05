@@ -1,6 +1,7 @@
 "use client";
 
 import { ClientPortal } from "./client-portal";
+import { registerBackButtonGuard } from "@/lib/mobile/back-guard";
 
 import React, { useState, useEffect, useEffectEvent, useMemo, useRef } from "react";
 import type {
@@ -462,6 +463,25 @@ export function RapidGradingOverlay({
     return () => window.removeEventListener("keydown", listener);
   }, [isOpen]);
 
+  // Intercept Android hardware Back button so instructor always confirms save/discard before exiting
+  const handleBackGuard = useEffectEvent(() => {
+    if (sagOverwriteConfirm) {
+      setSagOverwriteConfirm(null);
+      return true;
+    }
+    if (showSummaryModal) {
+      setShowSummaryModal(false);
+      return true;
+    }
+    openSummary();
+    return true;
+  });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    return registerBackButtonGuard(() => handleBackGuard());
+  }, [isOpen]);
+
   // Calculate grading progress and summary
   const scoredCount = Object.values(gradesMap).filter(
     (g) => g.score !== null && g.score !== undefined
@@ -510,7 +530,129 @@ export function RapidGradingOverlay({
     <ClientPortal>
       <div className="fixed inset-0 z-[60] flex flex-col bg-zinc-950/70 backdrop-blur-md overflow-hidden animate-in fade-in duration-200">
         {/* Top Glass Bar */}
-        <div className="shrink-0 bg-white/95 backdrop-blur-lg border-b border-zinc-200 px-6 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div className="shrink-0 bg-white/95 backdrop-blur-lg border-b border-zinc-200 px-3 py-2 md:px-6 md:py-3.5 shadow-sm">
+          {/* Compact Mobile Header (< md) */}
+          <div className="md:hidden space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs font-bold text-zinc-950 truncate">
+                  {gradeItem.title}
+                </span>
+                <span className="text-[10px] font-mono font-bold text-[#7C1D26] bg-[#7C1D26]/10 px-1.5 py-0.5 rounded shrink-0">
+                  TPS {gradeItem.maxScore}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openSummary()}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-[11px] font-bold shadow-xs transition cursor-pointer"
+                >
+                  <Check className="w-3 h-3" />
+                  <span>Finish</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openSummary()}
+                  className="p-1 rounded-lg text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 transition cursor-pointer"
+                  aria-label="Exit Rapid Grading"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 border border-zinc-200 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setGradingMode("alphabetical")}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${
+                    gradingMode === "alphabetical"
+                      ? "bg-white text-[#7C1D26] shadow-2xs"
+                      : "text-zinc-600"
+                  }`}
+                >
+                  Alphabetical
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushActiveInput();
+                    setGradingMode("search-and-grade");
+                    setTimeout(() => sagSearchInputRef.current?.focus(), 0);
+                  }}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${
+                    gradingMode === "search-and-grade"
+                      ? "bg-white text-[#7C1D26] shadow-2xs"
+                      : "text-zinc-600"
+                  }`}
+                >
+                  Search &amp; Grade
+                </button>
+              </div>
+
+              <label className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-zinc-100 border border-zinc-200/70 text-[10px] font-medium text-zinc-700 shrink-0">
+                <Calendar className="w-3 h-3 text-[#7C1D26] shrink-0" />
+                <input
+                  type="date"
+                  value={recordingDate}
+                  onChange={(e) => setRecordingDate(e.target.value)}
+                  className="bg-transparent text-[10px] font-mono font-bold text-zinc-800 focus:outline-none w-[88px]"
+                />
+              </label>
+
+              <span className="text-[10px] font-mono font-bold text-zinc-600 whitespace-nowrap shrink-0">
+                {scoredCount}/{sortedStudents.length}
+              </span>
+            </div>
+
+            {gradingMode === "alphabetical" && (
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={cardSearchQuery}
+                    onFocus={() => setIsCardSearchFocused(true)}
+                    onBlur={() => setIsCardSearchFocused(false)}
+                    onChange={(e) => updateCardSearch(e.target.value)}
+                    placeholder="Search student..."
+                    className="w-full pl-8 pr-6 py-1 rounded-xl border border-zinc-200 bg-zinc-50 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]/30"
+                  />
+                  {cardSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => updateCardSearch("")}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                {matchingIndices.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleJumpNextMatch}
+                    className="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    {matchCursor + 1}/{matchingIndices.length} Next
+                  </button>
+                )}
+                <div className="flex items-center gap-1 w-16 shrink-0">
+                  <div className="flex-1 h-1.5 bg-zinc-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#7C1D26] transition-all duration-300 rounded-full"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Header (md+) */}
+          <div className="hidden md:flex flex-wrap items-center justify-between gap-4">
           {/* Left: Activity Info, Mode Switcher & Date */}
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C1D26] text-white text-xs font-bold tracking-wide uppercase shadow-xs">
@@ -636,6 +778,7 @@ export function RapidGradingOverlay({
             >
               <X className="w-5 h-5" />
             </button>
+          </div>
           </div>
         </div>
 
@@ -765,11 +908,12 @@ export function RapidGradingOverlay({
                     </div>
                   )}
 
-                  <div className="flex items-center gap-3">
-                    <div className="relative flex-1">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
+                    <div className="relative flex-1 min-w-0">
                       <input
                         ref={sagScoreInputRef}
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         min="0"
                         max={gradeItem.maxScore}
@@ -781,19 +925,19 @@ export function RapidGradingOverlay({
                             handleSubmitSagScore();
                           }
                         }}
-                        placeholder={`Score (TPS: ${gradeItem.maxScore})`}
-                        className="w-full px-4 py-3 rounded-2xl border border-zinc-300 text-lg font-black font-mono focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
+                        placeholder="Enter score..."
+                        className="w-full pl-4 pr-20 py-3 rounded-2xl border border-zinc-300 text-lg font-black font-mono bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]"
                       />
-                      <span className="absolute right-4 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-zinc-400">
+                      <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-zinc-400">
                         / {gradeItem.maxScore}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={handleSubmitSagScore}
-                      className="px-5 py-3.5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold cursor-pointer"
+                      className="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                     >
-                      Save &amp; Next (Enter)
+                      Save &amp; Next<span className="hidden md:inline"> (Enter)</span>
                     </button>
                   </div>
 
@@ -814,7 +958,7 @@ export function RapidGradingOverlay({
           </div>
         ) : (
           /* Alphabetical Order Spotlight Stack */
-          <div className="flex-1 overflow-y-auto p-6 md:p-10 space-y-4 max-w-4xl w-full mx-auto">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-10 space-y-3 sm:space-y-4 max-w-4xl w-full mx-auto">
             {/* Filter pills */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
@@ -926,7 +1070,7 @@ export function RapidGradingOverlay({
                 <div
                   key={student.id}
                   ref={activeCardRef}
-                  className="relative p-6 md:p-8 rounded-3xl bg-white border-2 border-[#7C1D26]/40 shadow-2xl ring-4 ring-[#7C1D26]/10 space-y-5 z-20"
+                  className="relative p-4 sm:p-6 md:p-8 rounded-3xl bg-white border-2 border-[#7C1D26]/40 shadow-2xl ring-4 ring-[#7C1D26]/10 space-y-4 sm:space-y-5 z-20"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
@@ -998,12 +1142,13 @@ export function RapidGradingOverlay({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
                       <div className="relative flex-1">
                         <input
                           id="student-score"
                           ref={scoreInputRef}
                           type="number"
+                          inputMode="decimal"
                           step="any"
                           min="0"
                           max={gradeItem.maxScore}
@@ -1018,14 +1163,14 @@ export function RapidGradingOverlay({
                             const { value, validity } = e.currentTarget;
                             updateScore(student.id, value, validity.badInput);
                           }}
-                          placeholder="Enter score or leave blank..."
-                          className={`w-full px-5 py-3.5 rounded-2xl border text-xl font-black font-mono text-zinc-950 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 transition ${
+                          placeholder="Enter score..."
+                          className={`w-full pl-4 sm:pl-5 pr-20 py-3 sm:py-3.5 rounded-2xl border text-lg sm:text-xl font-black font-mono text-zinc-950 bg-zinc-50 focus:bg-white focus:outline-none focus:ring-2 transition ${
                             inputError
                               ? "border-rose-400 focus:ring-rose-500 bg-rose-50/40"
                               : "border-zinc-200 focus:ring-[#7C1D26]"
                           }`}
                         />
-                        <span className="absolute right-4 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-zinc-400">
+                        <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-zinc-400">
                           / {gradeItem.maxScore}
                         </span>
                       </div>
@@ -1033,9 +1178,9 @@ export function RapidGradingOverlay({
                       <button
                         type="button"
                         onClick={handleScoreConfirm}
-                        className="px-6 py-3.5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer"
+                        className="w-full sm:w-auto px-5 py-3 sm:py-3.5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
                       >
-                        Save &amp; Next (Enter)
+                        Save &amp; Next<span className="hidden md:inline"> (Enter)</span>
                       </button>
                     </div>
 
@@ -1118,7 +1263,7 @@ export function RapidGradingOverlay({
                       className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
                     >
                       <ChevronUp className="w-4 h-4" />
-                      <span>Previous (↑)</span>
+                      <span>Previous<span className="hidden md:inline"> (↑)</span></span>
                     </button>
 
                     <button

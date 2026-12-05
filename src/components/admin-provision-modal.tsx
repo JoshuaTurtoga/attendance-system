@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { DepartmentLabel } from "./department-label";
 import { parseDepartment } from "@/lib/auth/auth-engine";
+import { useAuth } from "@/features/auth/auth-context";
+import { ActionErrorPopup } from "./action-error-popup";
 
 interface AdminProvisionModalProps {
   isOpen: boolean;
@@ -34,6 +36,7 @@ export function AdminProvisionModal({
   departments,
   onInstructorProvisioned,
 }: AdminProvisionModalProps) {
+  const { supabase } = useAuth();
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -42,6 +45,12 @@ export function AdminProvisionModal({
     departments[0] || "College of Business and Accountancy: CBA"
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [popupError, setPopupError] = useState<{
+    title: string;
+    message: string;
+    hint?: string;
+    details?: string;
+  } | null>(null);
 
   const [provisionedData, setProvisionedData] = useState<{
     user: UserProfile;
@@ -73,25 +82,72 @@ export function AdminProvisionModal({
 
     const temporaryPassword = validation.temporaryPassword;
     setIsSubmitting(true);
+    const isStaticMobile = process.env.NEXT_PUBLIC_CAPACITOR_BUILD === "true";
+    const hostedBase = (
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      "https://academiatrack.joshuaturtoga.dev"
+    ).replace(/\/+$/, "");
+    const endpoint = isStaticMobile
+      ? `${hostedBase}/api/admin/provision-instructor`
+      : "/api/admin/provision-instructor";
+
     try {
-      const response = await fetch("/api/admin/provision-instructor", {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (isStaticMobile && supabase) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (sessionData.session?.access_token) {
+          headers.Authorization = `Bearer ${sessionData.session.access_token}`;
+        }
+      }
+
+      const response = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ ...params, password: temporaryPassword }),
       });
-      const payload = (await response.json()) as {
-        user?: UserProfile;
-        error?: string;
-      };
+
+      let payload: { user?: UserProfile; error?: string } = {};
+      try {
+        payload = (await response.json()) as {
+          user?: UserProfile;
+          error?: string;
+        };
+      } catch {
+        // Response body was not JSON (e.g., proxy/CORS/HTML error page)
+      }
+
       if (!response.ok || !payload.user) {
-        setErrorMsg(payload.error || "Failed to provision instructor account.");
+        const serverErr =
+          payload.error ||
+          `Provisioning request failed (HTTP ${response.status}).`;
+        setErrorMsg(serverErr);
+        setPopupError({
+          title: "Instructor Provisioning Failed",
+          message: serverErr,
+          hint: isStaticMobile
+            ? `The Android app sends admin provisioning requests to ${endpoint}. Ensure the hosted web deployment has been redeployed with Bearer token & CORS support, and that your device is online.`
+            : "Verify that SUPABASE_SERVICE_ROLE_KEY is configured on the server and that you are signed in as an administrator.",
+          details: `HTTP ${response.status} — ${endpoint}`,
+        });
         return;
       }
 
       onInstructorProvisioned(payload.user);
       setProvisionedData({ user: payload.user, temporaryPassword });
-    } catch {
-      setErrorMsg("Network error. Please check your connection and try again.");
+    } catch (err) {
+      const networkMsg =
+        "Unable to reach the instructor provisioning server. Please check your connection and try again.";
+      setErrorMsg(networkMsg);
+      setPopupError({
+        title: "Provisioning Server Unreachable",
+        message: networkMsg,
+        hint: isStaticMobile
+          ? `Make sure your phone has internet access and that ${hostedBase} has been redeployed with the updated CORS headers for the Koalify Android app.`
+          : "Check your internet connection and verify the server is running.",
+        details: err instanceof Error ? err.message : undefined,
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -331,6 +387,15 @@ export function AdminProvisionModal({
           </>
         )}
       </div>
+
+      <ActionErrorPopup
+        isOpen={Boolean(popupError)}
+        title={popupError?.title || "Provisioning Error"}
+        message={popupError?.message || "Failed to provision instructor account."}
+        hint={popupError?.hint}
+        details={popupError?.details}
+        onClose={() => setPopupError(null)}
+      />
     </div>
   );
 }

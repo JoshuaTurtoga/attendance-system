@@ -1,6 +1,7 @@
 "use client";
 
 import { ClientPortal } from "./client-portal";
+import { registerBackButtonGuard } from "@/lib/mobile/back-guard";
 
 import React, { useState, useEffect, useRef } from "react";
 import type { RosterStudent, AttendanceStatus, AttendanceRecord } from "@/types";
@@ -198,6 +199,19 @@ export function RapidRollCallOverlay({
     return () => window.removeEventListener("keydown", handleKeyDown);
   });
 
+  // Intercept Android hardware Back button so instructor always confirms save/discard before exiting
+  useEffect(() => {
+    if (!isOpen) return;
+    return registerBackButtonGuard(() => {
+      if (showSummaryModal) {
+        setShowSummaryModal(false);
+        return true;
+      }
+      setShowSummaryModal(true);
+      return true;
+    });
+  }, [isOpen, showSummaryModal]);
+
   if (!isOpen) return null;
 
   const summary = computeRollCallSummary(session);
@@ -225,7 +239,106 @@ export function RapidRollCallOverlay({
     <ClientPortal>
       <div className="fixed inset-0 z-[60] flex flex-col bg-zinc-950/70 backdrop-blur-md overflow-hidden animate-in fade-in duration-200">
       {/* Top Glass Bar */}
-      <div className="shrink-0 bg-white/90 backdrop-blur-lg border-b border-zinc-200 px-6 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+      <div className="shrink-0 bg-white/95 backdrop-blur-lg border-b border-zinc-200 px-3 py-2 md:px-6 md:py-3.5 shadow-sm">
+        {/* Compact Mobile Header (< md) */}
+        <div className="md:hidden space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#7C1D26] text-white text-[10px] font-bold uppercase tracking-wide shrink-0">
+                <Sparkles className="w-3 h-3" />
+                Roll-Call
+              </span>
+              <span className="text-[11px] font-bold text-zinc-800 font-mono truncate">
+                {courseCode} · {session.date}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowSummaryModal(true)}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-[11px] font-bold shadow-xs transition cursor-pointer"
+              >
+                <Check className="w-3 h-3" />
+                <span>Save</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSummaryModal(true)}
+                className="p-1 rounded-lg text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 transition cursor-pointer"
+                aria-label="Exit Roll-Call"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onFocus={() => setIsSearchFocused(true)}
+                onBlur={() => setIsSearchFocused(false)}
+                onChange={(e) => updateSearchQuery(e.target.value)}
+                placeholder="Search student..."
+                className="w-full pl-8 pr-6 py-1 rounded-xl border border-zinc-200 bg-zinc-50 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#7C1D26]/30"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => updateSearchQuery("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+            {matchingIndices.length > 0 && (
+              <button
+                type="button"
+                onClick={handleJumpNextMatch}
+                className="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {matchCursor + 1}/{matchingIndices.length} Next
+              </button>
+            )}
+            <span className="text-[11px] font-mono font-bold text-zinc-700 whitespace-nowrap shrink-0">
+              {session.items.length > 0 ? session.currentIndex + 1 : 0}/{session.items.length}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold">
+              <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800">
+                P:{summary.presentCount}
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800">
+                L:{summary.lateCount}
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800">
+                E:{summary.excusedCount}
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-800">
+                A:{summary.absentCount}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 flex-1 max-w-[120px]">
+              <div className="flex-1 h-1.5 bg-zinc-200 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#7C1D26] transition-all duration-300 rounded-full"
+                  style={{ width: `${summary.percentage}%` }}
+                />
+              </div>
+              <span className="text-[10px] font-mono font-bold text-zinc-500">
+                {summary.percentage}%
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Desktop Header (md+) */}
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-4">
         {/* Left: Class Badge & Title */}
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C1D26] text-white text-xs font-bold tracking-wide uppercase shadow-xs">
@@ -331,10 +444,11 @@ export function RapidRollCallOverlay({
             <X className="w-5 h-5" />
           </button>
         </div>
+        </div>
       </div>
 
-      {/* Keyboard Shortcuts Helper Ribbon */}
-      <div className="shrink-0 bg-white/70 backdrop-blur-md border-b border-zinc-200/80 px-6 py-2 flex items-center justify-between text-[11px] text-zinc-600">
+      {/* Keyboard Shortcuts Helper Ribbon (Desktop only) */}
+      <div className="hidden md:flex shrink-0 bg-white/70 backdrop-blur-md border-b border-zinc-200/80 px-6 py-2 items-center justify-between text-[11px] text-zinc-600">
         <div className="flex items-center gap-3">
           <span className="font-semibold text-zinc-900 uppercase tracking-wider text-[10px]">
             Single-Key Shortcuts:
@@ -393,7 +507,7 @@ export function RapidRollCallOverlay({
       </div>
 
       {/* Main Spotlight Arena */}
-      <div className="flex-1 overflow-y-auto p-6 md:p-12 space-y-4 max-w-4xl w-full mx-auto">
+      <div className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-12 space-y-3 sm:space-y-4 max-w-4xl w-full mx-auto">
         {session.items.map((item, index) => {
           const isActive = index === session.currentIndex;
           const isMarked = item.status !== null;
@@ -477,7 +591,7 @@ export function RapidRollCallOverlay({
             <div
               key={item.student.id}
               ref={activeCardRef}
-              className="relative p-6 md:p-8 rounded-3xl bg-white border-2 border-[#7C1D26]/40 shadow-2xl ring-4 ring-[#7C1D26]/10 transform scale-[1.02] transition-all duration-300 space-y-6 z-20"
+              className="relative p-4 sm:p-6 md:p-8 rounded-3xl bg-white border-2 border-[#7C1D26]/40 shadow-2xl ring-4 ring-[#7C1D26]/10 sm:scale-[1.02] transition-all duration-300 space-y-4 sm:space-y-6 z-20"
             >
               {/* Header: Sequence Number, Active Tag, Avatar, and Student Info */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -547,7 +661,7 @@ export function RapidRollCallOverlay({
                       </span>
                     </div>
                   ) : (
-                    <span className="text-xs text-zinc-400 font-medium px-3 py-1.5 rounded-xl bg-zinc-100 border border-zinc-200">
+                    <span className="hidden md:inline-flex text-xs text-zinc-400 font-medium px-3 py-1.5 rounded-xl bg-zinc-100 border border-zinc-200">
                       Press P, L, E, or A
                     </span>
                   )}
@@ -557,20 +671,21 @@ export function RapidRollCallOverlay({
               {/* Status Shortcut Pill Buttons (P, L, E, A) */}
               <div className="space-y-2">
                 <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
-                  Mark Attendance (Click or Press Shortcut Key):
+                  Mark Attendance
+                  <span className="hidden md:inline"> (Click or Press Shortcut Key)</span>:
                 </p>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
                   {/* Present Button */}
                   <button
                     onClick={() => handleStatusClick("P")}
-                    className={`flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl font-bold text-sm transition-all cursor-pointer shadow-xs ${
+                    className={`flex items-center justify-center gap-2 py-3 sm:py-3.5 px-3 sm:px-4 rounded-2xl font-bold text-sm transition-all cursor-pointer shadow-xs ${
                       item.status === "P"
                         ? "bg-emerald-600 text-white ring-4 ring-emerald-200 shadow-md scale-102"
                         : "bg-emerald-50 text-emerald-900 hover:bg-emerald-100 border border-emerald-200 hover:scale-101"
                     }`}
                   >
                     <kbd
-                      className={`px-2 py-0.5 rounded font-mono text-xs ${
+                      className={`hidden md:inline-block px-2 py-0.5 rounded font-mono text-xs ${
                         item.status === "P"
                           ? "bg-emerald-800 text-white"
                           : "bg-white text-emerald-800 border border-emerald-300"
@@ -584,14 +699,14 @@ export function RapidRollCallOverlay({
                   {/* Late Button */}
                   <button
                     onClick={() => handleStatusClick("L")}
-                    className={`flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl font-bold text-sm transition-all cursor-pointer shadow-xs ${
+                    className={`flex items-center justify-center gap-2 py-3 sm:py-3.5 px-3 sm:px-4 rounded-2xl font-bold text-sm transition-all cursor-pointer shadow-xs ${
                       item.status === "L"
                         ? "bg-amber-600 text-white ring-4 ring-amber-200 shadow-md scale-102"
                         : "bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200 hover:scale-101"
                     }`}
                   >
                     <kbd
-                      className={`px-2 py-0.5 rounded font-mono text-xs ${
+                      className={`hidden md:inline-block px-2 py-0.5 rounded font-mono text-xs ${
                         item.status === "L"
                           ? "bg-amber-800 text-white"
                           : "bg-white text-amber-800 border border-amber-300"
@@ -605,14 +720,14 @@ export function RapidRollCallOverlay({
                   {/* Excused Button */}
                   <button
                     onClick={() => handleStatusClick("E")}
-                    className={`flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl font-bold text-sm transition-all cursor-pointer shadow-xs ${
+                    className={`flex items-center justify-center gap-2 py-3 sm:py-3.5 px-3 sm:px-4 rounded-2xl font-bold text-sm transition-all cursor-pointer shadow-xs ${
                       item.status === "E"
                         ? "bg-blue-600 text-white ring-4 ring-blue-200 shadow-md scale-102"
                         : "bg-blue-50 text-blue-900 hover:bg-blue-100 border border-blue-200 hover:scale-101"
                     }`}
                   >
                     <kbd
-                      className={`px-2 py-0.5 rounded font-mono text-xs ${
+                      className={`hidden md:inline-block px-2 py-0.5 rounded font-mono text-xs ${
                         item.status === "E"
                           ? "bg-blue-800 text-white"
                           : "bg-white text-blue-800 border border-blue-300"
@@ -626,14 +741,14 @@ export function RapidRollCallOverlay({
                   {/* Absent Button */}
                   <button
                     onClick={() => handleStatusClick("A")}
-                    className={`flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl font-bold text-sm transition-all cursor-pointer shadow-xs ${
+                    className={`flex items-center justify-center gap-2 py-3 sm:py-3.5 px-3 sm:px-4 rounded-2xl font-bold text-sm transition-all cursor-pointer shadow-xs ${
                       item.status === "A"
                         ? "bg-rose-600 text-white ring-4 ring-rose-200 shadow-md scale-102"
                         : "bg-rose-50 text-rose-900 hover:bg-rose-100 border border-rose-200 hover:scale-101"
                     }`}
                   >
                     <kbd
-                      className={`px-2 py-0.5 rounded font-mono text-xs ${
+                      className={`hidden md:inline-block px-2 py-0.5 rounded font-mono text-xs ${
                         item.status === "A"
                           ? "bg-rose-800 text-white"
                           : "bg-white text-rose-800 border border-rose-300"
@@ -656,7 +771,7 @@ export function RapidRollCallOverlay({
                     <MessageSquare className="w-3.5 h-3.5 text-[#7C1D26]" />
                     <span>Optional Remark or Excuse Reason:</span>
                   </label>
-                  <span className="text-[10px] text-zinc-400">
+                  <span className="hidden md:inline text-[10px] text-zinc-400">
                     Press Enter inside input to save note and advance
                   </span>
                 </div>

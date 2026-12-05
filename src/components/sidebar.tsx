@@ -264,7 +264,12 @@ export function Sidebar({
                       href={item.href}
                       className="nav-item group flex flex-row items-center w-full h-[48px] px-5 text-left select-none"
                       {...ariaAttrs}
-                      onClick={() => handleItemClick(item, index)}
+                      onClick={(e) => {
+                        if (onTabChange) {
+                          e.preventDefault();
+                        }
+                        handleItemClick(item, index);
+                      }}
                     >
                       {content}
                     </Link>
@@ -331,17 +336,11 @@ export function Sidebar({
   return (
     <>
       {/* Mobile Header Bar (< md) */}
-      <div className="md:hidden sticky top-0 z-40 flex items-center justify-between px-4 py-3 bg-[#F4F4F6] border-b border-zinc-200">
-        <BrandLogo
-          variant="light"
-          size="md"
-          href="/"
-        />
-
+      <div className="md:hidden sticky top-0 z-40 flex items-center gap-3 px-4 py-3 bg-[#F4F4F6] border-b border-zinc-200">
         <button
           type="button"
           onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
-          className="p-2 rounded-xl bg-white border border-zinc-200 text-zinc-700 shadow-xs cursor-pointer"
+          className="p-2 rounded-xl bg-white border border-zinc-200 text-zinc-700 shadow-xs cursor-pointer shrink-0"
           aria-label="Toggle navigation menu"
         >
           {mobileDrawerOpen ? (
@@ -350,6 +349,12 @@ export function Sidebar({
             <Menu className="w-5 h-5" />
           )}
         </button>
+
+        <BrandLogo
+          variant="light"
+          size="md"
+          href="/"
+        />
       </div>
 
       {/* Mobile Drawer Overlay */}

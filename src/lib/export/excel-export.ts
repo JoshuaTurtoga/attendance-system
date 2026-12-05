@@ -274,18 +274,38 @@ export function generateMultiSheetExcelXml(data: ExcelWorkbookData): string {
 }
 
 /**
- * Triggers a browser download of the generated multi-sheet workbook.
+ * Triggers a download (web) or native save/share sheet (Capacitor Android)
+ * for the generated multi-sheet workbook.
  */
 export function downloadExcelWorkbook(data: ExcelWorkbookData, filename?: string): void {
   const xml = generateMultiSheetExcelXml(data);
+  const resolvedName =
+    filename || `${data.courseCode}_${data.section}_Official_Class_Record.xls`;
+
+  // On Capacitor native Android, write to app cache and launch the native Share/Save sheet
+  if (typeof window !== "undefined") {
+    const cap = (
+      window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }
+    ).Capacitor;
+    if (cap?.isNativePlatform?.()) {
+      void import("../mobile/capacitor")
+        .then(({ saveAndShareExcelOnNative }) =>
+          saveAndShareExcelOnNative(xml, resolvedName)
+        )
+        .catch((err) => {
+          console.error("[excel-export] Native share failed:", err);
+        });
+      return;
+    }
+  }
+
   const blob = new Blob([xml], {
     type: "application/vnd.ms-excel;charset=utf-8",
   });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download =
-    filename || `${data.courseCode}_${data.section}_Official_Class_Record.xls`;
+  link.download = resolvedName;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

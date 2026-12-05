@@ -1,8 +1,19 @@
 import type { NextConfig } from "next";
 
+const isCapacitorBuild = process.env.CAPACITOR_BUILD === "true";
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  ...(isCapacitorBuild
+    ? {
+        output: "export" as const,
+        trailingSlash: true,
+      }
+    : {
+        cacheComponents: true,
+        partialPrefetching: true,
+      }),
   images: {
+    ...(isCapacitorBuild ? { unoptimized: true } : {}),
     remotePatterns: [
       {
         protocol: "https",
@@ -11,8 +22,6 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  cacheComponents: true,
-  partialPrefetching: true,
   experimental: {
     agentUpgrade: "security",
   },

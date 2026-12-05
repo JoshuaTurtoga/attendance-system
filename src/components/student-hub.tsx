@@ -615,7 +615,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                   onClick={() => setIsNotificationOpen(false)}
                   aria-hidden="true"
                 />
-                <div className="absolute right-0 mt-2 w-92 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-zinc-200 p-4 z-50 space-y-3 animate-in fade-in">
+                <div className="absolute left-0 md:left-auto md:right-0 mt-2 w-[calc(100vw-2rem)] sm:w-92 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-zinc-200 p-4 z-50 space-y-3 animate-in fade-in">
                   <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
                     <span className="text-xs font-bold text-zinc-900">Notifications</span>
                     <span className="text-[10px] text-zinc-400 font-mono whitespace-nowrap">
@@ -1058,10 +1058,10 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
             />
           ) : (
             <div
-              className="stagger-block overflow-x-auto rounded-3xl border border-zinc-200/90 bg-white shadow-sm p-4"
+              className="stagger-block overflow-x-auto rounded-3xl border border-zinc-200/90 bg-white shadow-sm p-3 sm:p-4"
               style={{ "--i": 3 } as React.CSSProperties}
             >
-              <div className="grid grid-cols-1 md:grid-cols-6 gap-3 min-w-[760px]">
+              <div className="grid grid-cols-1 md:grid-cols-6 gap-3 md:min-w-[760px]">
                 {WEEKDAYS.map((day) => {
                   const scheduledItems = unifiedTimetable.filter((item) => item.dayOfWeek === day);
                   const isToday = day === todayWeekday;
@@ -1069,7 +1069,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                   return (
                     <div
                       key={day}
-                      className={`flex flex-col rounded-2xl p-3 min-h-[360px] transition-all duration-200 ${
+                      className={`flex flex-col rounded-2xl p-3 min-h-[110px] md:min-h-[360px] transition-all duration-200 ${
                         isToday
                           ? "bg-[#7C1D26]/[0.03] border-2 border-[#7C1D26]/40 shadow-xs"
                           : "bg-zinc-50/70 border border-zinc-200/70"

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Koalify</string>
+    <string name="title_activity_main">Koalify</string>
+    <string name="package_name">com.koalify.app</string>
+    <string name="custom_url_scheme">com.koalify.app</string>
+</resources>

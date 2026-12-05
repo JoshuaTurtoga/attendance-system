@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import { AuthShell, AuthField, AuthErrorBanner } from "./auth-shell";
+import { ActionErrorPopup } from "./action-error-popup";
+import { isNativePlatform } from "@/lib/mobile/capacitor";
 import {
   Mail,
   Lock,
@@ -33,6 +35,12 @@ export function AuthOtpResetScreen() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
+  const [popupError, setPopupError] = useState<{
+    title: string;
+    message: string;
+    hint?: string;
+    details?: string;
+  } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -90,7 +98,16 @@ export function AuthOtpResetScreen() {
     setIsSubmitting(false);
 
     if (!result.ok) {
-      setError(result.error ?? "Unable to send a reset link. Please verify your email.");
+      const errMessage =
+        result.error ?? "Unable to send a reset link. Please verify your email.";
+      setError(errMessage);
+      setPopupError({
+        title: "Password Reset Request Failed",
+        message: errMessage,
+        hint: isNativePlatform()
+          ? "On Android, password reset links redirect to com.koalify.app://auth/callback. Make sure this URL is added in Supabase Dashboard → Authentication → URL Configuration → Redirect URLs, and check your internet connection."
+          : "Check your internet connection and verify that your site redirect URL is configured in Supabase Authentication settings.",
+      });
       triggerShake("email");
       return;
     }
@@ -399,6 +416,15 @@ export function AuthOtpResetScreen() {
           <span>Back to sign in</span>
         </button>
       </form>
+
+      <ActionErrorPopup
+        isOpen={Boolean(popupError)}
+        title={popupError?.title || "Password Reset Error"}
+        message={popupError?.message || "Unable to process password reset."}
+        hint={popupError?.hint}
+        details={popupError?.details}
+        onClose={() => setPopupError(null)}
+      />
     </AuthShell>
   );
 }
