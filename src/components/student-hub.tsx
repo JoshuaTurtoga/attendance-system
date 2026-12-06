@@ -136,8 +136,8 @@ function attendanceStatusLabel(status: AttendanceRecord["status"]): string {
   return "Absent (A)";
 }
 
-function getNotificationIcon(kind: string, title: string) {
-  const t = title.toLowerCase();
+function getNotificationIcon(kind: string, title?: string | null) {
+  const t = (title ?? "").toLowerCase();
   if (kind === "class_note" || t.includes("class note")) {
     return (
       <div className="w-7 h-7 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center shrink-0">
@@ -259,9 +259,10 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
     if (n.classId) {
       const cls = enrolledClasses.find((c) => c.id === n.classId);
       if (cls) {
-        if (n.kind === "class_note" || n.title.toLowerCase().includes("class note")) {
+        const lowerTitle = (n.title ?? "").toLowerCase();
+        if (n.kind === "class_note" || lowerTitle.includes("class note")) {
           setDetailModalDefaultTab("notes");
-        } else if (n.kind === "grade" || n.title.toLowerCase().includes("grade")) {
+        } else if (n.kind === "grade" || lowerTitle.includes("grade")) {
           setDetailModalDefaultTab("grades");
         } else {
           setDetailModalDefaultTab("attendance");
@@ -509,7 +510,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
 
   const todayClasses = today
     ? enrolledClasses.filter((cls) =>
-        cls.schedule.some((block) => block.dayOfWeek === todayWeekday)
+        (cls.schedule ?? []).some((block) => block.dayOfWeek === todayWeekday)
       )
     : [];
 

@@ -260,7 +260,7 @@ export function mergeStudentTimetable(
 
   // 1. Add enrolled university classes
   for (const cls of enrolledClasses) {
-    for (const block of cls.schedule) {
+    for (const block of cls.schedule ?? []) {
       items.push({
         id: `${cls.id}_${block.dayOfWeek}_${block.startTime}`,
         classId: cls.id,
@@ -304,7 +304,7 @@ export function mergeStudentTimetable(
   return items.sort((a, b) => {
     const dayDiff = (dayOrder[a.dayOfWeek] || 0) - (dayOrder[b.dayOfWeek] || 0);
     if (dayDiff !== 0) return dayDiff;
-    return a.startTime.localeCompare(b.startTime);
+    return (a.startTime ?? "").localeCompare(b.startTime ?? "");
   });
 }
 
