@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClassNote } from "@/types";
 import { appCache } from "@/lib/cache/data-cache";
+import { notifyLocalDataCommitted } from "@/lib/offline/live-sync";
 
 interface ClassNoteRow {
   id: string;
@@ -82,6 +83,7 @@ export async function createClassNote(
   if (error) throw new Error(error.message || "Failed to create class note.");
 
   appCache.invalidateTag(`class-${input.classId}`);
+  notifyLocalDataCommitted("notes", { classId: input.classId });
   return mapClassNoteRow(data as ClassNoteRow);
 }
 
@@ -112,6 +114,7 @@ export async function updateClassNote(
 
   if (error) throw new Error(error.message || "Failed to update class note.");
   appCache.invalidateTag(`class-${classId}`);
+  notifyLocalDataCommitted("notes", { classId });
 }
 
 /** Deletes a class note. */
@@ -127,5 +130,6 @@ export async function deleteClassNote(
 
   if (error) throw new Error(error.message || "Failed to delete class note.");
   appCache.invalidateTag(`class-${classId}`);
+  notifyLocalDataCommitted("notes", { classId });
 }
 

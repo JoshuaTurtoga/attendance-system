@@ -56,6 +56,7 @@ export function MobileRuntime() {
   const {
     isOnline,
     justReconnected,
+    justAutoRefreshed,
     pendingCount,
     conflictCount,
     errorCount,
@@ -457,6 +458,17 @@ export function MobileRuntime() {
             <Wifi className="w-3 h-3" />
           </span>
           <span>Back online · All synced</span>
+        </div>
+      )}
+
+      {justAutoRefreshed && isOnline && !justReconnected && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-[100] bg-white/95 backdrop-blur-md text-zinc-700 border border-zinc-200 px-3.5 py-1.5 rounded-full shadow-sm flex items-center gap-2 text-xs font-medium whitespace-nowrap"
+        >
+          <RefreshCw className="w-3 h-3 text-[#7C1D26] shrink-0" />
+          <span>Updated with latest changes</span>
         </div>
       )}
 

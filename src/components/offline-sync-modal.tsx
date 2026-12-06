@@ -38,6 +38,8 @@ export function OfflineSyncModal() {
     isSyncing,
     autoSyncEnabled,
     setAutoSyncEnabled,
+    autoRefreshRemote,
+    setAutoRefreshRemote,
     lastSyncedAt,
     outboxItems,
     conflictCount,
@@ -131,26 +133,49 @@ export function OfflineSyncModal() {
 
           {/* Controls Bar */}
           <div className="px-6 py-3.5 bg-zinc-50/70 border-b border-zinc-100 flex flex-wrap items-center justify-between gap-3 shrink-0">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={autoSyncEnabled}
-              onClick={() => setAutoSyncEnabled(!autoSyncEnabled)}
-              className="inline-flex items-center gap-2.5 text-xs font-semibold text-zinc-700 cursor-pointer select-none"
-            >
-              <span
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                  autoSyncEnabled ? "bg-[#7C1D26]" : "bg-zinc-300"
-                }`}
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoSyncEnabled}
+                onClick={() => setAutoSyncEnabled(!autoSyncEnabled)}
+                className="inline-flex items-center gap-2.5 text-xs font-semibold text-zinc-700 cursor-pointer select-none"
               >
                 <span
-                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
-                    autoSyncEnabled ? "translate-x-[18px]" : "translate-x-[3px]"
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                    autoSyncEnabled ? "bg-[#7C1D26]" : "bg-zinc-300"
                   }`}
-                />
-              </span>
-              <span>Auto-sync on reconnect</span>
-            </button>
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                      autoSyncEnabled ? "translate-x-[18px]" : "translate-x-[3px]"
+                    }`}
+                  />
+                </span>
+                <span>Auto-sync on reconnect</span>
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoRefreshRemote}
+                onClick={() => setAutoRefreshRemote(!autoRefreshRemote)}
+                className="inline-flex items-center gap-2.5 text-xs font-semibold text-zinc-700 cursor-pointer select-none"
+              >
+                <span
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                    autoRefreshRemote ? "bg-[#7C1D26]" : "bg-zinc-300"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                      autoRefreshRemote ? "translate-x-[18px]" : "translate-x-[3px]"
+                    }`}
+                  />
+                </span>
+                <span>Auto-refresh remote updates</span>
+              </button>
+            </div>
 
             <div className="flex items-center gap-2">
               {!isOnline && (

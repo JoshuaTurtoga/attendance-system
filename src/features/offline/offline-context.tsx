@@ -10,7 +10,14 @@ import React, {
   useState,
 } from "react";
 import { useAuth } from "@/features/auth/auth-context";
+import { appCache } from "@/lib/cache/data-cache";
 import { isNativePlatform } from "@/lib/mobile/capacitor";
+import {
+  isUserActivelyEditingDom,
+  mergeRemoteSyncEvents,
+  subscribeAccountLiveSync,
+  type RemoteSyncEvent,
+} from "@/lib/offline/live-sync";
 import type {
   OfflineMutationKind,
   OfflineOutboxItem,
@@ -25,6 +32,7 @@ import { syncUserOutbox, type SyncRunSummary } from "@/lib/offline/sync-engine";
 import { ActionErrorPopup } from "@/components/action-error-popup";
 
 const AUTO_SYNC_STORAGE_KEY = "koalify_auto_sync_enabled";
+const AUTO_REFRESH_STORAGE_KEY = "koalify_auto_refresh_remote";
 
 interface EnqueueInput {
   kind: OfflineMutationKind;
@@ -43,6 +51,13 @@ interface OfflineContextType {
   isSyncing: boolean;
   autoSyncEnabled: boolean;
   setAutoSyncEnabled: (enabled: boolean) => void;
+  autoRefreshRemote: boolean;
+  setAutoRefreshRemote: (enabled: boolean) => void;
+  remoteUpdateNotice: RemoteSyncEvent | null;
+  justAutoRefreshed: boolean;
+  isRefreshingRemote: boolean;
+  applyRemoteRefresh: () => Promise<void>;
+  dismissRemoteUpdate: () => void;
   lastSyncedAt: number | null;
   outboxItems: OfflineOutboxItem[];
   pendingCount: number;
@@ -76,6 +91,15 @@ function readAutoSyncPreference(): boolean {
   }
 }
 
+function readAutoRefreshPreference(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(AUTO_REFRESH_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 export function OfflineProvider({ children }: { children: React.ReactNode }) {
   const { supabase, currentUser } = useAuth();
   const userId = currentUser?.id ?? null;
@@ -87,6 +111,13 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
   const [autoSyncEnabled, setAutoSyncEnabledState] = useState<boolean>(() =>
     readAutoSyncPreference()
   );
+  const [autoRefreshRemote, setAutoRefreshRemoteState] = useState<boolean>(() =>
+    readAutoRefreshPreference()
+  );
+  const [remoteUpdateNotice, setRemoteUpdateNotice] =
+    useState<RemoteSyncEvent | null>(null);
+  const [justAutoRefreshed, setJustAutoRefreshed] = useState<boolean>(false);
+  const [isRefreshingRemote, setIsRefreshingRemote] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [outboxItems, setOutboxItems] = useState<OfflineOutboxItem[]>([]);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState<boolean>(false);
@@ -95,6 +126,29 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
   const wasOfflineRef = useRef<boolean>(false);
   const reconnectTimerRef = useRef<number | null>(null);
   const autoSyncTimerRef = useRef<number | null>(null);
+  const autoRefreshTimerRef = useRef<number | null>(null);
+  const autoRefreshRemoteRef = useRef<boolean>(autoRefreshRemote);
+  const outboxRef = useRef<OfflineOutboxItem[]>(outboxItems);
+  const isSyncingRef = useRef<boolean>(isSyncing);
+  const remoteUpdateNoticeRef = useRef<RemoteSyncEvent | null>(
+    remoteUpdateNotice
+  );
+
+  useEffect(() => {
+    autoRefreshRemoteRef.current = autoRefreshRemote;
+  }, [autoRefreshRemote]);
+
+  useEffect(() => {
+    outboxRef.current = outboxItems;
+  }, [outboxItems]);
+
+  useEffect(() => {
+    isSyncingRef.current = isSyncing;
+  }, [isSyncing]);
+
+  useEffect(() => {
+    remoteUpdateNoticeRef.current = remoteUpdateNotice;
+  }, [remoteUpdateNotice]);
 
   const setAutoSyncEnabled = useCallback((enabled: boolean) => {
     setAutoSyncEnabledState(enabled);
@@ -106,6 +160,86 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       }
     }
   }, []);
+
+  const setAutoRefreshRemote = useCallback((enabled: boolean) => {
+    setAutoRefreshRemoteState(enabled);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(AUTO_REFRESH_STORAGE_KEY, String(enabled));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, []);
+
+  const dismissRemoteUpdate = useCallback(() => {
+    setRemoteUpdateNotice(null);
+  }, []);
+
+  const applyRemoteRefresh = useCallback(
+    async (explicitClassIds?: string[]) => {
+      const targetClassIds =
+        explicitClassIds ?? remoteUpdateNoticeRef.current?.classIds ?? [];
+      setIsRefreshingRemote(true);
+      setRemoteUpdateNotice(null);
+
+      appCache.invalidateTag("attendance");
+      appCache.invalidateTag("grades");
+      appCache.invalidateTag("classes");
+      appCache.invalidateTag("roster");
+      appCache.invalidateTag("admin");
+      if (userId) {
+        appCache.invalidateTag(`student-${userId}`);
+      }
+      for (const cid of targetClassIds) {
+        appCache.invalidateTag(`class-${cid}`);
+      }
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("koalify:sync-complete"));
+        window.setTimeout(() => setIsRefreshingRemote(false), 300);
+      } else {
+        setIsRefreshingRemote(false);
+      }
+    },
+    [userId]
+  );
+
+  useEffect(() => {
+    if (!supabase || !userId || !isOnline) {
+      queueMicrotask(() => setRemoteUpdateNotice(null));
+      return;
+    }
+
+    const unsubscribe = subscribeAccountLiveSync(supabase, userId, (event) => {
+      const safeToAutoRefresh =
+        autoRefreshRemoteRef.current &&
+        outboxRef.current.length === 0 &&
+        !isSyncingRef.current &&
+        !isUserActivelyEditingDom();
+
+      if (safeToAutoRefresh) {
+        void applyRemoteRefresh(event.classIds);
+        setJustAutoRefreshed(true);
+        if (autoRefreshTimerRef.current !== null) {
+          window.clearTimeout(autoRefreshTimerRef.current);
+        }
+        autoRefreshTimerRef.current = window.setTimeout(() => {
+          setJustAutoRefreshed(false);
+        }, 3000);
+      } else {
+        setRemoteUpdateNotice((prev) => mergeRemoteSyncEvents(prev, event));
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      if (autoRefreshTimerRef.current !== null) {
+        window.clearTimeout(autoRefreshTimerRef.current);
+        autoRefreshTimerRef.current = null;
+      }
+    };
+  }, [supabase, userId, isOnline, applyRemoteRefresh]);
 
   const refreshOutbox = useCallback(async (): Promise<OfflineOutboxItem[]> => {
     if (!userId) {
@@ -361,6 +495,13 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
         isSyncing,
         autoSyncEnabled,
         setAutoSyncEnabled,
+        autoRefreshRemote,
+        setAutoRefreshRemote,
+        remoteUpdateNotice,
+        justAutoRefreshed,
+        isRefreshingRemote,
+        applyRemoteRefresh,
+        dismissRemoteUpdate,
         lastSyncedAt,
         outboxItems,
         pendingCount: counts.pendingCount,

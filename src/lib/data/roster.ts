@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { appCache } from "@/lib/cache/data-cache";
+import { notifyLocalDataCommitted } from "@/lib/offline/live-sync";
 import type { JoinRequest, RosterStudent } from "@/types";
 import { parseStudentName } from "@/lib/roster/roster-engine";
 import {
@@ -124,6 +125,7 @@ export async function importRosterStudents(
   appCache.invalidateTag(`class-${classId}`);
   appCache.invalidateTag("roster");
   appCache.invalidateTag("admin");
+  notifyLocalDataCommitted("roster", { classId });
 }
 
 export async function listJoinRequests(
@@ -268,6 +270,7 @@ export async function approveJoinRequest(
     appCache.invalidateTag(`class-${request.classId}`);
     appCache.invalidateTag("roster");
     appCache.invalidateTag("admin");
+    notifyLocalDataCommitted("roster", { classId: request.classId });
     return;
   }
 
@@ -287,6 +290,7 @@ export async function approveJoinRequest(
   appCache.invalidateTag(`class-${request.classId}`);
   appCache.invalidateTag("roster");
   appCache.invalidateTag("admin");
+  notifyLocalDataCommitted("roster", { classId: request.classId });
 }
 
 export async function declineJoinRequest(
@@ -331,6 +335,7 @@ export async function declineJoinRequest(
     .eq("id", requestId);
   if (error) throw error;
   appCache.invalidateTag("roster");
+  notifyLocalDataCommitted("roster");
 }
 
 export async function deleteRosterStudent(
@@ -341,6 +346,7 @@ export async function deleteRosterStudent(
   if (error) throw error;
   appCache.invalidateTag("roster");
   appCache.invalidateTag("admin");
+  notifyLocalDataCommitted("roster");
 }
 
 /**
@@ -367,6 +373,7 @@ export async function linkAccountToRosterStudent(
   if (error) throw error;
   appCache.invalidateTag(`class-${params.classId}`);
   appCache.invalidateTag("roster");
+  notifyLocalDataCommitted("roster", { classId: params.classId });
 }
 
 /** Unlinks a Koalify user account from a roster student row. */
@@ -382,6 +389,7 @@ export async function unlinkAccountFromRosterStudent(
   if (error) throw error;
   appCache.invalidateTag(`class-${classId}`);
   appCache.invalidateTag("roster");
+  notifyLocalDataCommitted("roster", { classId });
 }
 
 /**
@@ -427,6 +435,7 @@ export async function dropRosterStudent(
 
   appCache.invalidateTag(`class-${params.classId}`);
   appCache.invalidateTag("roster");
+  notifyLocalDataCommitted("roster", { classId: params.classId });
 }
 
 /** Restores a previously dropped roster student back to active status. */
@@ -446,6 +455,7 @@ export async function restoreDroppedStudent(
   if (error) throw error;
   appCache.invalidateTag(`class-${classId}`);
   appCache.invalidateTag("roster");
+  notifyLocalDataCommitted("roster", { classId });
 }
 
 /** Sends a drop-eligibility warning notification to a linked student's Koalify account. */

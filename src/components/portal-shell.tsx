@@ -18,6 +18,7 @@ import {
   saveOfflineSnapshot,
 } from "@/lib/offline/offline-db";
 import { prefetchInstructorClassesOffline } from "@/lib/offline/offline-prefetch";
+import { formatRemoteSyncBannerText } from "@/lib/offline/live-sync";
 import { Sidebar, type SidebarNavItem } from "@/components/sidebar";
 import { StaggeredView } from "@/components/staggered-view";
 import Footer from "@/components/shared/Footer";
@@ -57,6 +58,8 @@ import {
   WifiOff,
   AlertTriangle,
   CloudUpload,
+  RefreshCw,
+  X,
 } from "lucide-react";
 
 export interface OpenClassOptions {
@@ -136,6 +139,10 @@ export function PortalShell({ children }: PortalShellProps) {
     openSyncModal,
     syncNow,
     showOnlineOnlyAlert,
+    remoteUpdateNotice,
+    isRefreshingRemote,
+    applyRemoteRefresh,
+    dismissRemoteUpdate,
   } = useOffline();
   const router = useRouter();
   const pathname = usePathname();
@@ -546,6 +553,48 @@ export function PortalShell({ children }: PortalShellProps) {
                     }`}
                   >
                     {isOnline && conflictCount > 0 ? "Resolve" : "Sync Center"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {isAuthenticated && !isLoading && isOnline && remoteUpdateNotice && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="border-b border-zinc-200/80 bg-zinc-50 px-4 md:px-8 py-2"
+            >
+              <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-7 h-7 rounded-lg bg-white border border-zinc-200 text-[#7C1D26] flex items-center justify-center shrink-0">
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${
+                        isRefreshingRemote ? "animate-spin" : ""
+                      }`}
+                    />
+                  </div>
+                  <p className="text-xs font-medium text-zinc-800 truncate">
+                    {formatRemoteSyncBannerText(remoteUpdateNotice)}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isRefreshingRemote}
+                    onClick={() => void applyRemoteRefresh()}
+                    className="px-2.5 py-1 rounded-lg bg-[#7C1D26] hover:bg-[#5E141B] disabled:opacity-50 text-white text-[11px] font-semibold transition cursor-pointer whitespace-nowrap"
+                  >
+                    {isRefreshingRemote ? "Refreshing…" : "Refresh"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={dismissRemoteUpdate}
+                    aria-label="Dismiss update notification"
+                    className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-200/60 transition cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AcademicClass, ClassType, ScheduleBlock } from "@/types";
 import { appCache } from "@/lib/cache/data-cache";
 import { formatClassRemovedNotification } from "@/lib/data/notifications";
+import { notifyLocalDataCommitted } from "@/lib/offline/live-sync";
 
 export interface ClassRow {
   id: string;
@@ -134,6 +135,7 @@ export async function createClass(
   await client.from("class_policies").insert({ class_id: row.id });
 
   appCache.invalidateTag("classes");
+  notifyLocalDataCommitted("classes", { classId: row.id });
   return mapClassRow(row, input.schedule);
 }
 
@@ -215,6 +217,7 @@ export async function deleteClass(
   appCache.invalidateTag("roster");
   appCache.invalidateTag("attendance");
   appCache.invalidateTag("grades");
+  notifyLocalDataCommitted("classes", { classId });
 }
 
 /**

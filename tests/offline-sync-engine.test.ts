@@ -15,6 +15,11 @@ import {
   remapGradeItemTempIdInOutbox,
   type OfflineOutboxItem,
 } from "../src/lib/offline/conflict-engine.ts";
+import {
+  formatRemoteSyncBannerText,
+  mergeRemoteSyncEvents,
+  type RemoteSyncEvent,
+} from "../src/lib/offline/live-sync.ts";
 import { DEFAULT_SYSTEM_POLICY } from "../src/lib/admin/admin-portal-engine.ts";
 
 test("Offline Sync: classifyThreeWaySync handles apply_local, already_synced, and conflict for attendance", () => {
@@ -424,4 +429,58 @@ test("Offline Sync: sortOutboxForSync puts grade_item_create before grade_upsert
   assert.equal(merged.length, 2);
   assert.equal(merged[1].id, tempId);
   assert.equal(merged[1].title, "Quiz 3");
+});
+
+test("Offline Live Sync: formatRemoteSyncBannerText and mergeRemoteSyncEvents", () => {
+  const e1: RemoteSyncEvent = {
+    eventId: "ev-1",
+    senderId: "phone-1",
+    userId: "u-1",
+    scopes: ["grades"],
+    classIds: ["c-1"],
+    origin: "live",
+    timestamp: 1000,
+  };
+  assert.equal(
+    formatRemoteSyncBannerText(e1),
+    "Grades updated on another device"
+  );
+
+  const e2: RemoteSyncEvent = {
+    eventId: "ev-2",
+    senderId: "phone-1",
+    userId: "u-1",
+    scopes: ["attendance"],
+    classIds: ["c-2"],
+    origin: "live",
+    timestamp: 2000,
+  };
+  const merged = mergeRemoteSyncEvents(e1, e2);
+  assert.deepEqual(merged.scopes, ["grades", "attendance"]);
+  assert.deepEqual(merged.classIds, ["c-1", "c-2"]);
+  assert.equal(
+    formatRemoteSyncBannerText(merged),
+    "Grades and attendance updated on another device"
+  );
+
+  const e3: RemoteSyncEvent = {
+    eventId: "ev-3",
+    senderId: "phone-1",
+    userId: "u-1",
+    scopes: ["notes"],
+    origin: "offline_sync",
+    timestamp: 3000,
+  };
+  assert.equal(
+    formatRemoteSyncBannerText(e3),
+    "Synced class notes updates from another device"
+  );
+
+  const mergedOffline = mergeRemoteSyncEvents(merged, e3);
+  assert.deepEqual(mergedOffline.scopes, ["grades", "attendance", "notes"]);
+  assert.equal(mergedOffline.origin, "offline_sync");
+  assert.equal(
+    formatRemoteSyncBannerText(mergedOffline),
+    "Offline changes synced from another device"
+  );
 });

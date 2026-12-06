@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { appCache } from "../cache/data-cache.ts";
+import { notifyLocalDataCommitted } from "../offline/live-sync.ts";
 import type { GradeCategory, GradeItem, StudentGrade } from "../../types/index.ts";
 
 export interface GradeItemRow {
@@ -102,6 +103,7 @@ export async function createGradeItem(
     if (!rpcError && rpcData && Array.isArray(rpcData) && rpcData.length > 0) {
       appCache.invalidateTag(`class-${classId}`);
       appCache.invalidateTag("grades");
+      notifyLocalDataCommitted("grades", { classId });
       return mapGradeItemRow(rpcData[0] as GradeItemRow);
     }
   } catch {
@@ -124,6 +126,7 @@ export async function createGradeItem(
   if (error) throw error;
   appCache.invalidateTag(`class-${classId}`);
   appCache.invalidateTag("grades");
+  notifyLocalDataCommitted("grades", { classId });
   return mapGradeItemRow(data as GradeItemRow);
 }
 
@@ -201,6 +204,7 @@ export async function saveGrades(
       if (!rpcError) {
         appCache.invalidateTag(`class-${classId}`);
         appCache.invalidateTag("grades");
+        notifyLocalDataCommitted("grades", { classId });
         return;
       }
     } catch {
@@ -224,6 +228,7 @@ export async function saveGrades(
   if (classId) {
     appCache.invalidateTag(`class-${classId}`);
   }
+  notifyLocalDataCommitted("grades", classId ? { classId } : undefined);
 }
 
 export async function deleteGradeItem(
@@ -233,4 +238,5 @@ export async function deleteGradeItem(
   const { error } = await client.from("grade_items").delete().eq("id", itemId);
   if (error) throw error;
   appCache.invalidateTag("grades");
+  notifyLocalDataCommitted("grades");
 }

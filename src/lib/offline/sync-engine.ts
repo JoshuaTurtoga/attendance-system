@@ -32,6 +32,11 @@ import {
   remapOutboxGradeItemId,
   updateOutboxItem,
 } from "./offline-db";
+import {
+  publishExplicitSyncBroadcast,
+  suppressLocalSyncBroadcast,
+  type RemoteSyncScope,
+} from "./live-sync";
 
 export interface SyncRunSummary {
   syncedCount: number;
@@ -422,6 +427,7 @@ export async function syncUserOutbox(
 
     let syncedCount = 0;
     const touchedClasses = new Set<string>();
+    const touchedScopes = new Set<RemoteSyncScope>();
     const remappedGradeItems = new Map<string, string>();
     const unresolvedTempGradeItemIds = new Set(
       items
@@ -429,76 +435,98 @@ export async function syncUserOutbox(
         .map((i) => (i.payload as unknown as GradeItemCreatePayload).tempId)
     );
 
-    for (const rawItem of items) {
-      let item = rawItem;
-      if (targetIds && !targetIds.has(item.id)) {
-        continue;
-      }
-
-      if (item.kind === "grade_upsert") {
-        const p = item.payload as Partial<GradeMutationPayload>;
-        if (p.gradeItemId && remappedGradeItems.has(p.gradeItemId)) {
-          const realId = remappedGradeItems.get(p.gradeItemId)!;
-          const studentId = p.studentId ?? "";
-          item = {
-            ...item,
-            entityKey: `grade::${realId}::${studentId}`,
-            payload: {
-              ...item.payload,
-              gradeItemId: realId,
-            },
-          };
-        } else if (
-          p.gradeItemId &&
-          isOfflineGradeItemId(p.gradeItemId) &&
-          unresolvedTempGradeItemIds.has(p.gradeItemId)
-        ) {
+    await suppressLocalSyncBroadcast(async () => {
+      for (const rawItem of items) {
+        let item = rawItem;
+        if (targetIds && !targetIds.has(item.id)) {
           continue;
         }
-      }
 
-      const override = overrides[item.id];
-      if (item.status === "conflict" && !override) {
-        continue;
-      }
-
-      await updateOutboxItem({
-        ...item,
-        status: "syncing",
-        updatedAt: Date.now(),
-      });
-
-      try {
-        const outcome = await processSingleOutboxItem(supabase, item, override);
-        if (outcome.status === "synced") {
-          syncedCount += 1;
-          if (item.classId) touchedClasses.add(item.classId);
-          if (outcome.remapped) {
-            remappedGradeItems.set(
-              outcome.remapped.tempId,
-              outcome.remapped.realId
-            );
-            unresolvedTempGradeItemIds.delete(outcome.remapped.tempId);
+        if (item.kind === "grade_upsert") {
+          const p = item.payload as Partial<GradeMutationPayload>;
+          if (p.gradeItemId && remappedGradeItems.has(p.gradeItemId)) {
+            const realId = remappedGradeItems.get(p.gradeItemId)!;
+            const studentId = p.studentId ?? "";
+            item = {
+              ...item,
+              entityKey: `grade::${realId}::${studentId}`,
+              payload: {
+                ...item.payload,
+                gradeItemId: realId,
+              },
+            };
+          } else if (
+            p.gradeItemId &&
+            isOfflineGradeItemId(p.gradeItemId) &&
+            unresolvedTempGradeItemIds.has(p.gradeItemId)
+          ) {
+            continue;
           }
         }
-      } catch (err) {
-        if (isLikelyNetworkError(err)) {
-          await updateOutboxItem({
-            ...item,
-            status: "pending",
-            updatedAt: Date.now(),
-          });
-          break;
+
+        const override = overrides[item.id];
+        if (item.status === "conflict" && !override) {
+          continue;
         }
+
         await updateOutboxItem({
           ...item,
-          status: "error",
-          errorMessage:
-            err instanceof Error ? err.message : "Failed to sync item.",
+          status: "syncing",
           updatedAt: Date.now(),
         });
+
+        try {
+          const outcome = await processSingleOutboxItem(supabase, item, override);
+          if (outcome.status === "synced") {
+            syncedCount += 1;
+            if (item.classId) touchedClasses.add(item.classId);
+            if (item.kind === "attendance_upsert") {
+              touchedScopes.add("attendance");
+            } else if (
+              item.kind === "grade_item_create" ||
+              item.kind === "grade_upsert"
+            ) {
+              touchedScopes.add("grades");
+            } else if (
+              item.kind === "note_create" ||
+              item.kind === "note_update" ||
+              item.kind === "note_delete"
+            ) {
+              touchedScopes.add("notes");
+            } else if (item.kind === "excuse_submit") {
+              touchedScopes.add("excuses");
+            } else if (item.kind === "policy_update") {
+              touchedScopes.add("policy");
+            } else if (item.kind === "notification_read") {
+              touchedScopes.add("notifications");
+            }
+            if (outcome.remapped) {
+              remappedGradeItems.set(
+                outcome.remapped.tempId,
+                outcome.remapped.realId
+              );
+              unresolvedTempGradeItemIds.delete(outcome.remapped.tempId);
+            }
+          }
+        } catch (err) {
+          if (isLikelyNetworkError(err)) {
+            await updateOutboxItem({
+              ...item,
+              status: "pending",
+              updatedAt: Date.now(),
+            });
+            break;
+          }
+          await updateOutboxItem({
+            ...item,
+            status: "error",
+            errorMessage:
+              err instanceof Error ? err.message : "Failed to sync item.",
+            updatedAt: Date.now(),
+          });
+        }
       }
-    }
+    });
 
     if (syncedCount > 0) {
       appCache.invalidateTag("attendance");
@@ -508,6 +536,11 @@ export async function syncUserOutbox(
       for (const cid of touchedClasses) {
         appCache.invalidateTag(`class-${cid}`);
       }
+      publishExplicitSyncBroadcast({
+        scopes: Array.from(touchedScopes),
+        classIds: Array.from(touchedClasses),
+        origin: "offline_sync",
+      });
     }
 
     const remaining = await listOutboxForUser(userId);
