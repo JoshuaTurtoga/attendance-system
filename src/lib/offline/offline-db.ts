@@ -2,6 +2,8 @@
 
 import {
   coalesceOutboxMutation,
+  type GradeItemCreatePayload,
+  type GradeMutationPayload,
   type OfflineMutationKind,
   type OfflineOutboxItem,
 } from "./conflict-engine";
@@ -221,6 +223,101 @@ export async function deleteOutboxItem(id: string): Promise<void> {
       tx.onerror = () => resolve();
     } catch {
       resolve();
+    }
+  });
+}
+
+/**
+ * Atomically rewrites all queued `grade_upsert` items pointing at `tempId`
+ * to use the newly created server UUID `realId`.
+ */
+export async function remapOutboxGradeItemId(
+  userId: string,
+  tempId: string,
+  realId: string
+): Promise<number> {
+  if (!userId || !tempId || !realId) return 0;
+  const db = await openOfflineDb();
+  if (!db) return 0;
+
+  const existingItems = await listOutboxForUser(userId);
+  const targets = existingItems.filter((item) => {
+    if (item.kind !== "grade_upsert") return false;
+    const p = item.payload as Partial<GradeMutationPayload>;
+    return p.gradeItemId === tempId;
+  });
+
+  if (targets.length === 0) return 0;
+
+  const now = Date.now();
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = db.transaction(STORE_OUTBOX, "readwrite");
+      const store = tx.objectStore(STORE_OUTBOX);
+      for (const item of targets) {
+        const p = item.payload as Partial<GradeMutationPayload>;
+        const studentId = p.studentId ?? "";
+        store.put({
+          ...item,
+          entityKey: `grade::${realId}::${studentId}`,
+          payload: {
+            ...item.payload,
+            gradeItemId: realId,
+          },
+          status: item.status === "error" ? "pending" : item.status,
+          errorMessage: undefined,
+          updatedAt: now,
+        });
+      }
+      tx.oncomplete = () => resolve(targets.length);
+      tx.onerror = () =>
+        reject(tx.error ?? new Error("Failed to remap offline grade item ID."));
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+/**
+ * Deletes an outbox item and—if it is an unsynced `grade_item_create`—also deletes
+ * all dependent `grade_upsert` scores referencing its temporary ID in one transaction.
+ */
+export async function deleteOutboxItemWithDependents(
+  userId: string,
+  itemId: string
+): Promise<string[]> {
+  if (!userId || !itemId) return [];
+  const db = await openOfflineDb();
+  if (!db) return [];
+
+  const existingItems = await listOutboxForUser(userId);
+  const target = existingItems.find((item) => item.id === itemId);
+  const idsToDelete = new Set<string>([itemId]);
+
+  if (target?.kind === "grade_item_create") {
+    const tempId = (target.payload as Partial<GradeItemCreatePayload>).tempId;
+    if (tempId) {
+      for (const item of existingItems) {
+        if (item.kind !== "grade_upsert") continue;
+        const p = item.payload as Partial<GradeMutationPayload>;
+        if (p.gradeItemId === tempId) {
+          idsToDelete.add(item.id);
+        }
+      }
+    }
+  }
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_OUTBOX, "readwrite");
+      const store = tx.objectStore(STORE_OUTBOX);
+      for (const id of idsToDelete) {
+        store.delete(id);
+      }
+      tx.oncomplete = () => resolve(Array.from(idsToDelete));
+      tx.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
     }
   });
 }

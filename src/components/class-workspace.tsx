@@ -5,6 +5,7 @@ import { useAuth } from "@/features/auth/auth-context";
 import { useOffline } from "@/features/offline/offline-context";
 import {
   applyOutboxToAttendance,
+  applyOutboxToGradeItems,
   applyOutboxToGrades,
   applyOutboxToNotes,
 } from "@/lib/offline/conflict-engine";
@@ -470,7 +471,13 @@ export function ClassWorkspace({
         )
       );
       setSessions(bundle.sessions);
-      setGradeItems(bundle.gradeItems);
+      setGradeItems(
+        applyOutboxToGradeItems(
+          bundle.gradeItems,
+          latestOutbox,
+          academicClass.id
+        )
+      );
       setStudentGrades(
         applyOutboxToGrades(
           bundle.studentGrades,

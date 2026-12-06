@@ -17,6 +17,7 @@ import type {
 } from "@/lib/offline/conflict-engine";
 import {
   deleteOutboxItem,
+  deleteOutboxItemWithDependents,
   enqueueOfflineMutation,
   listOutboxForUser,
 } from "@/lib/offline/offline-db";
@@ -322,10 +323,17 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
 
   const discardOutboxItem = useCallback(
     async (itemId: string) => {
-      await deleteOutboxItem(itemId);
+      if (userId) {
+        await deleteOutboxItemWithDependents(userId, itemId);
+      } else {
+        await deleteOutboxItem(itemId);
+      }
       await refreshOutbox();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("koalify:sync-complete"));
+      }
     },
-    [refreshOutbox]
+    [userId, refreshOutbox]
   );
 
   const showOnlineOnlyAlert = useCallback((actionLabel: string) => {
@@ -377,7 +385,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
         isOpen={Boolean(onlineOnlyAction)}
         title="Internet Connection Required"
         message={`"${onlineOnlyAction ?? "This action"}" requires an active internet connection because it updates shared live database records or storage.`}
-        hint="Connect to Wi-Fi or mobile data and try again. Offline mode supports viewing cached data and queueing attendance, grades, class notes, notifications, excuse slips, and policy edits."
+        hint="Connect to Wi-Fi or mobile data and try again. Offline mode supports viewing cached data and queueing attendance, creating assessments, grades, class notes, notifications, excuse slips, and policy edits."
         onClose={() => setOnlineOnlyAction(null)}
       />
     </OfflineContext.Provider>

@@ -13,7 +13,11 @@ import {
 } from "lucide-react";
 import { ClientPortal } from "./client-portal";
 import { useOffline } from "@/features/offline/offline-context";
-import { formatOfflineValueSummary } from "@/lib/offline/conflict-engine";
+import {
+  formatOfflineValueSummary,
+  type GradeItemCreatePayload,
+  type GradeMutationPayload,
+} from "@/lib/offline/conflict-engine";
 
 function formatRelativeTimestamp(ts: number): string {
   const diffSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -323,52 +327,87 @@ export function OfflineSyncModal() {
                 </p>
               ) : (
                 <div className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200/80 overflow-hidden shadow-xs">
-                  {queueItems.map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-3.5 bg-white flex items-start justify-between gap-3"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-bold text-zinc-900">
-                            {item.label}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                              item.status === "error"
-                                ? "bg-rose-50 text-[#7C1D26] border-rose-200"
-                                : item.status === "syncing"
-                                ? "bg-sky-50 text-sky-700 border-sky-200"
-                                : "bg-amber-50 text-amber-800 border-amber-200/80"
-                            }`}
-                          >
-                            {item.status}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-zinc-600 break-words">
-                          {formatOfflineValueSummary(item.kind, item.localValue)}
-                        </p>
-                        {item.errorMessage && (
-                          <p className="text-[11px] text-[#7C1D26] font-semibold">
-                            {item.errorMessage}
-                          </p>
-                        )}
-                        <p className="text-[10px] text-zinc-400 font-mono">
-                          Saved {formatRelativeTimestamp(item.updatedAt)}
-                        </p>
-                      </div>
+                  {queueItems.map((item) => {
+                    const dependentCount =
+                      item.kind === "grade_item_create"
+                        ? outboxItems.filter((other) => {
+                            if (other.kind !== "grade_upsert") return false;
+                            const parentTempId = (
+                              item.payload as Partial<GradeItemCreatePayload>
+                            ).tempId;
+                            return (
+                              Boolean(parentTempId) &&
+                              (other.payload as Partial<GradeMutationPayload>)
+                                .gradeItemId === parentTempId
+                            );
+                          }).length
+                        : 0;
 
-                      <button
-                        type="button"
-                        disabled={isSyncing}
-                        onClick={() => void discardOutboxItem(item.id)}
-                        title="Discard offline change"
-                        className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0 disabled:opacity-40"
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-3.5 bg-white flex items-start justify-between gap-3"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-bold text-zinc-900">
+                              {item.label}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                                item.status === "error"
+                                  ? "bg-rose-50 text-[#7C1D26] border-rose-200"
+                                  : item.status === "syncing"
+                                  ? "bg-sky-50 text-sky-700 border-sky-200"
+                                  : "bg-amber-50 text-amber-800 border-amber-200/80"
+                              }`}
+                            >
+                              {item.status}
+                            </span>
+                            {dependentCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200/80">
+                                +{dependentCount} score
+                                {dependentCount === 1 ? "" : "s"} linked
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-zinc-600 break-words">
+                            {formatOfflineValueSummary(item.kind, item.localValue)}
+                          </p>
+                          {item.errorMessage && (
+                            <p className="text-[11px] text-[#7C1D26] font-semibold">
+                              {item.errorMessage}
+                            </p>
+                          )}
+                          <p className="text-[10px] text-zinc-400 font-mono">
+                            Saved {formatRelativeTimestamp(item.updatedAt)}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isSyncing}
+                          onClick={() => {
+                            if (
+                              dependentCount > 0 &&
+                              !window.confirm(
+                                `Discard "${item.label}" and its ${dependentCount} linked offline score${
+                                  dependentCount === 1 ? "" : "s"
+                                }? This cannot be undone.`
+                              )
+                            ) {
+                              return;
+                            }
+                            void discardOutboxItem(item.id);
+                          }}
+                          title="Discard offline change"
+                          className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0 disabled:opacity-40"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -3,14 +3,29 @@ import type {
   AttendanceStatus,
   ClassNote,
   ExcuseRequest,
+  GradeCategory,
+  GradeItem,
   Notification,
   SessionType,
   StudentGrade,
 } from "../../types/index.ts";
 import type { SystemPolicyConfig } from "../admin/admin-portal-engine.ts";
 
+export const OFFLINE_GRADE_ITEM_PREFIX = "offline_gi_";
+
+export function isOfflineGradeItemId(id: string): boolean {
+  return typeof id === "string" && id.startsWith(OFFLINE_GRADE_ITEM_PREFIX);
+}
+
+export function generateOfflineGradeItemId(): string {
+  return `${OFFLINE_GRADE_ITEM_PREFIX}${Date.now()}_${Math.random()
+    .toString(36)
+    .slice(2, 8)}`;
+}
+
 export type OfflineMutationKind =
   | "attendance_upsert"
+  | "grade_item_create"
   | "grade_upsert"
   | "note_create"
   | "note_update"
@@ -64,6 +79,16 @@ export interface AttendanceMutationPayload {
   note?: string | null;
   documentUrl?: string | null;
   sessionType?: SessionType;
+}
+
+export interface GradeItemCreatePayload {
+  tempId: string;
+  classId: string;
+  category: GradeCategory;
+  title: string;
+  maxScore: number;
+  weightPercentage: number;
+  date: string;
 }
 
 export interface GradeMutationPayload {
@@ -145,6 +170,16 @@ export function normalizeValueForComparison(
       const note = cleanOptionalText(v.note);
       if (status === null && note === null) return null;
       return { status, note };
+    }
+    case "grade_item_create": {
+      const v = value as Partial<GradeItemCreatePayload>;
+      return {
+        category: v.category ?? "quiz",
+        title: (v.title ?? "").trim(),
+        maxScore: Number(v.maxScore ?? 20),
+        weightPercentage: Number(v.weightPercentage ?? 25),
+        date: v.date ?? "",
+      };
     }
     case "grade_upsert": {
       const v = value as Partial<GradeCellSnapshot>;
@@ -316,6 +351,12 @@ const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = {
   A: "Absent (A)",
 };
 
+const GRADE_CATEGORY_LABELS: Record<GradeCategory, string> = {
+  quiz: "Quiz",
+  performance_task: "Performance Task",
+  exam: "Exam",
+};
+
 /**
  * Formats an offline base/local/server value into a concise human-readable
  * label for the Sync Center & Conflict Resolver dialog.
@@ -334,6 +375,18 @@ export function formatOfflineValueSummary(
         ? ATTENDANCE_LABELS[v.status] || v.status
         : "Unmarked";
       return v.note ? `${statusStr} · "${v.note}"` : statusStr;
+    }
+    case "grade_item_create": {
+      if (!norm) return "New Assessment";
+      const v = norm as {
+        category: GradeCategory;
+        title: string;
+        maxScore: number;
+        weightPercentage: number;
+        date: string;
+      };
+      const catLabel = GRADE_CATEGORY_LABELS[v.category] || v.category;
+      return `${catLabel} · "${v.title}" (${v.maxScore} pts, ${v.weightPercentage}% · ${v.date})`;
     }
     case "grade_upsert": {
       if (!norm) return "Ungraded (--)";
@@ -446,6 +499,87 @@ export function applyOutboxToGrades(
   }
 
   return Array.from(map.values());
+}
+
+/**
+ * Sorts queued mutations in dependency order so parent `grade_item_create`
+ * items always execute before any dependent `grade_upsert` scores.
+ */
+export function sortOutboxForSync(
+  items: OfflineOutboxItem[]
+): OfflineOutboxItem[] {
+  const priority = (kind: OfflineMutationKind): number =>
+    kind === "grade_item_create" ? 0 : 1;
+
+  return [...items].sort((a, b) => {
+    const pDiff = priority(a.kind) - priority(b.kind);
+    if (pDiff !== 0) return pDiff;
+    return a.createdAt - b.createdAt;
+  });
+}
+
+/**
+ * Rewrites every queued `grade_upsert` mutation referencing `tempId` to use
+ * the server-assigned UUID `realId`.
+ */
+export function remapGradeItemTempIdInOutbox(
+  items: OfflineOutboxItem[],
+  tempId: string,
+  realId: string
+): OfflineOutboxItem[] {
+  return items.map((item) => {
+    if (item.kind !== "grade_upsert") return item;
+    const p = item.payload as Partial<GradeMutationPayload>;
+    if (p.gradeItemId !== tempId) return item;
+
+    const studentId = p.studentId ?? "";
+    return {
+      ...item,
+      entityKey: `grade::${realId}::${studentId}`,
+      payload: {
+        ...item.payload,
+        gradeItemId: realId,
+      },
+      status: item.status === "error" ? "pending" : item.status,
+      errorMessage: undefined,
+    };
+  });
+}
+
+/**
+ * Merges pending local assessment creations (`grade_item_create`) onto cached grade items.
+ */
+export function applyOutboxToGradeItems(
+  items: GradeItem[],
+  outboxItems: OfflineOutboxItem[],
+  classId: string
+): GradeItem[] {
+  const relevant = outboxItems.filter(
+    (item) =>
+      item.kind === "grade_item_create" &&
+      (item.classId === classId ||
+        (item.payload as Partial<GradeItemCreatePayload>).classId === classId)
+  );
+  if (relevant.length === 0) return items;
+
+  const next = [...items];
+  for (const item of relevant) {
+    const p = item.payload as unknown as GradeItemCreatePayload;
+    if (!next.some((g) => g.id === p.tempId)) {
+      next.push({
+        id: p.tempId,
+        classId: p.classId,
+        category: p.category,
+        title: p.title,
+        maxScore: Number(p.maxScore),
+        weightPercentage: Number(p.weightPercentage),
+        date: p.date,
+      });
+    }
+  }
+
+  next.sort((a, b) => a.date.localeCompare(b.date));
+  return next;
 }
 
 /**

@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import { useOffline } from "@/features/offline/offline-context";
+import { isOfflineGradeItemId } from "@/lib/offline/conflict-engine";
 import { isLikelyNetworkError } from "@/lib/offline/offline-db";
 import type {
   AcademicClass,
@@ -78,7 +79,7 @@ export function ClassGradesMatrix({
   isRestricted = false,
 }: ClassGradesMatrixProps) {
   const { supabase, currentUser } = useAuth();
-  const { isOnline, queueMutation, showOnlineOnlyAlert } = useOffline();
+  const { isOnline, queueMutation } = useOffline();
   const isSuspended = isRestricted || Boolean(currentUser?.isSuspended);
   const [isAddModalOpen, setIsAddModalOpen] = useState(!isSuspended && autoLaunchGradingToday);
   const [isSelectAssessmentModalOpen, setIsSelectAssessmentModalOpen] = useState(false);
@@ -144,13 +145,20 @@ export function ClassGradesMatrix({
       alert("Restricted Account: Suspended faculty members cannot create assessment items.");
       return;
     }
+    const isOfflineItem = !isOnline || isOfflineGradeItemId(newItem.id);
     // Optimistically update list
     if (!sharedGradeItems.some((it) => it.id === newItem.id)) {
       onGradeItemsChange([...sharedGradeItems, newItem]);
     }
-    await refreshGrades();
-    setSuccessToast(`Assessment "${newItem.title}" created successfully.`);
-    setTimeout(() => setSuccessToast(null), 3000);
+    if (!isOfflineItem) {
+      await refreshGrades();
+    }
+    setSuccessToast(
+      isOfflineItem
+        ? `Assessment "${newItem.title}" saved offline — will sync when online.`
+        : `Assessment "${newItem.title}" created successfully.`
+    );
+    setTimeout(() => setSuccessToast(null), 3500);
 
     if (startGradingNow) {
       setActiveGradingItem(newItem);
@@ -270,8 +278,47 @@ export function ClassGradesMatrix({
       onStudentGradesChange([...remaining, ...updatedGrades]);
     };
 
+    const isOfflineTargetItem =
+      Boolean(activeGradingItem && isOfflineGradeItemId(activeGradingItem.id)) ||
+      rowsToSave.some((r) => isOfflineGradeItemId(r.gradeItemId));
+
     try {
-      if (!isOnline) {
+      if (!isOnline || isOfflineTargetItem) {
+        if (
+          activeGradingItem &&
+          isOfflineGradeItemId(activeGradingItem.id) &&
+          recordingDate &&
+          recordingDate !== activeGradingItem.date
+        ) {
+          await queueMutation({
+            kind: "grade_item_create",
+            entityKey: `grade_item::${activeGradingItem.id}`,
+            label: `New Assessment: ${activeGradingItem.title}`,
+            classId: academicClass.id,
+            baseValue: null,
+            localValue: {
+              category: activeGradingItem.category,
+              title: activeGradingItem.title,
+              maxScore: activeGradingItem.maxScore,
+              weightPercentage: activeGradingItem.weightPercentage,
+              date: resolvedDate,
+            },
+            payload: {
+              tempId: activeGradingItem.id,
+              classId: academicClass.id,
+              category: activeGradingItem.category,
+              title: activeGradingItem.title,
+              maxScore: activeGradingItem.maxScore,
+              weightPercentage: activeGradingItem.weightPercentage,
+              date: resolvedDate,
+            },
+          });
+          onGradeItemsChange(
+            sharedGradeItems.map((it) =>
+              it.id === activeGradingItem.id ? { ...it, date: resolvedDate } : it
+            )
+          );
+        }
         await queueGradesOffline(
           rowsToSave,
           itemTitle,
@@ -411,7 +458,7 @@ export function ClassGradesMatrix({
 
     setIsProcessing(true);
     try {
-      if (!isOnline) {
+      if (!isOnline || isOfflineGradeItemId(gradeItem.id)) {
         await queueGradesOffline(
           [{ gradeItemId: gradeItem.id, studentId: student.id, score, feedback }],
           gradeItem.title
@@ -459,11 +506,52 @@ export function ClassGradesMatrix({
 
   const handleMarkStudentAbsentFromGrading = async (studentId: string, date: string) => {
     if (!supabase || isSuspended) return;
-    await saveAttendance(supabase, academicClass.id, [
-      { studentId, date, status: "A" },
-    ]);
-    await upsertSession(supabase, academicClass.id, date, "regular");
     const targetStudent = sharedStudents.find((s) => s.id === studentId);
+    const studentLabel = targetStudent
+      ? `${targetStudent.lastName}, ${targetStudent.firstName}`
+      : studentId;
+    const existingAtt = allAttendanceRecords?.find(
+      (r) => r.classId === academicClass.id && r.studentId === studentId && r.date === date
+    );
+
+    const queueAbsentOffline = async () => {
+      await queueMutation({
+        kind: "attendance_upsert",
+        entityKey: `att::${academicClass.id}::${studentId}::${date}`,
+        label: `Attendance · ${studentLabel} (${date})`,
+        classId: academicClass.id,
+        baseValue: existingAtt
+          ? { status: existingAtt.status, note: existingAtt.note ?? null }
+          : null,
+        localValue: { status: "A", note: null },
+        payload: {
+          classId: academicClass.id,
+          studentId,
+          date,
+          status: "A",
+          note: null,
+          sessionType: "regular",
+        },
+      });
+    };
+
+    try {
+      if (!isOnline) {
+        await queueAbsentOffline();
+      } else {
+        await saveAttendance(supabase, academicClass.id, [
+          { studentId, date, status: "A" },
+        ]);
+        await upsertSession(supabase, academicClass.id, date, "regular");
+      }
+    } catch (err) {
+      if (isLikelyNetworkError(err)) {
+        await queueAbsentOffline();
+      } else {
+        throw err;
+      }
+    }
+
     if (onAttendanceAutoGenerated) {
       onAttendanceAutoGenerated(
         [
@@ -486,7 +574,11 @@ export function ClassGradesMatrix({
       );
     }
     if (targetStudent) {
-      setSuccessToast(`Marked ${targetStudent.lastName}, ${targetStudent.firstName} as Absent on ${date}.`);
+      setSuccessToast(
+        isOnline
+          ? `Marked ${targetStudent.lastName}, ${targetStudent.firstName} as Absent on ${date}.`
+          : `Marked ${targetStudent.lastName}, ${targetStudent.firstName} as Absent (${date}) — saved offline.`
+      );
       setTimeout(() => setSuccessToast(null), 3000);
     }
   };
@@ -540,10 +632,6 @@ export function ClassGradesMatrix({
           <button
             onClick={() => {
               if (isSuspended) return;
-              if (!isOnline) {
-                showOnlineOnlyAlert("Creating an assessment column");
-                return;
-              }
               setIsAddModalOpen(true);
             }}
             disabled={isSuspended}

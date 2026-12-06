@@ -3,6 +3,9 @@
 import { ClientPortal } from "./client-portal";
 import React, { useState } from "react";
 import { useAuth } from "@/features/auth/auth-context";
+import { useOffline } from "@/features/offline/offline-context";
+import { generateOfflineGradeItemId } from "@/lib/offline/conflict-engine";
+import { isLikelyNetworkError } from "@/lib/offline/offline-db";
 import { createGradeItem } from "@/lib/data/grades";
 import type { GradeCategory, GradeItem } from "@/types";
 import {
@@ -13,6 +16,7 @@ import {
   Award,
   Layers,
   Loader2,
+  WifiOff,
 } from "lucide-react";
 
 interface CreateGradeItemModalProps {
@@ -29,6 +33,7 @@ export function CreateGradeItemModal({
   classId,
 }: CreateGradeItemModalProps) {
   const { supabase } = useAuth();
+  const { isOnline, queueMutation } = useOffline();
   const [category, setCategory] = useState<GradeCategory>("quiz");
   const [title, setTitle] = useState("");
   const [maxScore, setMaxScore] = useState<number>(20);
@@ -72,25 +77,75 @@ export function CreateGradeItemModal({
     setIsSubmitting(true);
     setError(null);
 
+    const trimmedTitle = title.trim();
+    const numericMax = Number(maxScore);
+    const numericWeight = Number(weightPercentage) || 25;
+
+    const createOfflineItem = async () => {
+      const tempId = generateOfflineGradeItemId();
+      const offlineItem: GradeItem = {
+        id: tempId,
+        classId,
+        category,
+        title: trimmedTitle,
+        maxScore: numericMax,
+        weightPercentage: numericWeight,
+        date,
+      };
+      await queueMutation({
+        kind: "grade_item_create",
+        entityKey: `grade_item::${tempId}`,
+        label: `New Assessment: ${trimmedTitle}`,
+        classId,
+        baseValue: null,
+        localValue: {
+          category,
+          title: trimmedTitle,
+          maxScore: numericMax,
+          weightPercentage: numericWeight,
+          date,
+        },
+        payload: {
+          tempId,
+          classId,
+          category,
+          title: trimmedTitle,
+          maxScore: numericMax,
+          weightPercentage: numericWeight,
+          date,
+        },
+      });
+      await onSave(offlineItem, startGradingNow);
+      onClose();
+    };
+
     try {
+      if (!isOnline) {
+        await createOfflineItem();
+        return;
+      }
+
       let createdItem: GradeItem;
 
       if (supabase) {
         createdItem = await createGradeItem(supabase, classId, {
           category,
-          title: title.trim(),
-          maxScore: Number(maxScore),
-          weightPercentage: Number(weightPercentage) || 25,
+          title: trimmedTitle,
+          maxScore: numericMax,
+          weightPercentage: numericWeight,
           date,
         });
       } else {
         createdItem = {
-          id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `gi_${Date.now()}`,
+          id:
+            typeof crypto !== "undefined" && crypto.randomUUID
+              ? crypto.randomUUID()
+              : `gi_${Date.now()}`,
           classId,
           category,
-          title: title.trim(),
-          maxScore: Number(maxScore),
-          weightPercentage: Number(weightPercentage) || 25,
+          title: trimmedTitle,
+          maxScore: numericMax,
+          weightPercentage: numericWeight,
           date,
         };
       }
@@ -98,8 +153,14 @@ export function CreateGradeItemModal({
       await onSave(createdItem, startGradingNow);
       onClose();
     } catch (err: unknown) {
+      if (isLikelyNetworkError(err)) {
+        await createOfflineItem();
+        return;
+      }
       setError(
-        err instanceof Error ? err.message : "Failed to create assessment item. Please try again."
+        err instanceof Error
+          ? err.message
+          : "Failed to create assessment item. Please try again."
       );
     } finally {
       setIsSubmitting(false);
@@ -136,6 +197,15 @@ export function CreateGradeItemModal({
         {error && (
           <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
             {error}
+          </div>
+        )}
+
+        {!isOnline && (
+          <div className="p-3 rounded-2xl bg-amber-50/90 border border-amber-200/80 text-amber-900 text-xs flex items-start gap-2.5">
+            <WifiOff className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <span>
+              <strong>Offline Mode:</strong> This assessment and any scores you enter will be saved locally on your device and synced automatically once internet returns.
+            </span>
           </div>
         )}
 

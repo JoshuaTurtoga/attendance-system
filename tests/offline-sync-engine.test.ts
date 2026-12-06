@@ -5,9 +5,14 @@ import {
   coalesceOutboxMutation,
   formatOfflineValueSummary,
   applyOutboxToAttendance,
+  applyOutboxToGradeItems,
   applyOutboxToGrades,
   applyOutboxToNotes,
   applyOutboxToPolicy,
+  isOfflineGradeItemId,
+  generateOfflineGradeItemId,
+  sortOutboxForSync,
+  remapGradeItemTempIdInOutbox,
   type OfflineOutboxItem,
 } from "../src/lib/offline/conflict-engine.ts";
 import { DEFAULT_SYSTEM_POLICY } from "../src/lib/admin/admin-portal-engine.ts";
@@ -319,4 +324,104 @@ test("Offline Sync: formatOfflineValueSummary produces human-readable descriptio
     formatOfflineValueSummary("grade_upsert", { score: 20, feedback: null }),
     "20"
   );
+  assert.equal(
+    formatOfflineValueSummary("grade_item_create", {
+      category: "quiz",
+      title: "Quiz 3",
+      maxScore: 20,
+      weightPercentage: 25,
+      date: "2026-12-06",
+    }),
+    'Quiz · "Quiz 3" (20 pts, 25% · 2026-12-06)'
+  );
+});
+
+test("Offline Sync: sortOutboxForSync puts grade_item_create before grade_upsert and remaps temp IDs", () => {
+  const tempId = generateOfflineGradeItemId();
+  assert.equal(isOfflineGradeItemId(tempId), true);
+  assert.equal(
+    isOfflineGradeItemId("11111111-1111-1111-1111-111111111111"),
+    false
+  );
+
+  const scoreFirst: OfflineOutboxItem = {
+    id: "child-score",
+    userId: "u1",
+    kind: "grade_upsert",
+    entityKey: `grade::${tempId}::stu-1`,
+    label: "Quiz 3 · Student 1",
+    classId: "c1",
+    baseValue: null,
+    localValue: { score: 18, feedback: null },
+    payload: {
+      classId: "c1",
+      gradeItemId: tempId,
+      studentId: "stu-1",
+      score: 18,
+      feedback: null,
+    },
+    createdAt: 10,
+    updatedAt: 10,
+    status: "pending",
+  };
+
+  const parentCreate: OfflineOutboxItem = {
+    id: "parent-item",
+    userId: "u1",
+    kind: "grade_item_create",
+    entityKey: `grade_item::${tempId}`,
+    label: "New Assessment: Quiz 3",
+    classId: "c1",
+    baseValue: null,
+    localValue: {
+      category: "quiz",
+      title: "Quiz 3",
+      maxScore: 20,
+      weightPercentage: 25,
+      date: "2026-12-06",
+    },
+    payload: {
+      tempId,
+      classId: "c1",
+      category: "quiz",
+      title: "Quiz 3",
+      maxScore: 20,
+      weightPercentage: 25,
+      date: "2026-12-06",
+    },
+    createdAt: 20,
+    updatedAt: 20,
+    status: "pending",
+  };
+
+  // Even if child createdAt is earlier, parent grade_item_create MUST sort first
+  const ordered = sortOutboxForSync([scoreFirst, parentCreate]);
+  assert.equal(ordered[0].kind, "grade_item_create");
+  assert.equal(ordered[1].kind, "grade_upsert");
+
+  // Remapping rewrites entityKey + payload.gradeItemId cleanly
+  const realUuid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  const remapped = remapGradeItemTempIdInOutbox(ordered, tempId, realUuid);
+  assert.equal(remapped[1].entityKey, `grade::${realUuid}::stu-1`);
+  assert.equal(remapped[1].payload.gradeItemId, realUuid);
+
+  // applyOutboxToGradeItems overlays temp assessment sorted by date
+  const merged = applyOutboxToGradeItems(
+    [
+      {
+        id: "existing-1",
+        classId: "c1",
+        category: "quiz",
+        title: "Quiz 1",
+        maxScore: 10,
+        weightPercentage: 25,
+        date: "2026-12-01",
+      },
+    ],
+    [parentCreate],
+    "c1"
+  );
+  assert.equal(merged.length, 2);
+  assert.equal(merged[1].id, tempId);
+  assert.equal(merged[1].title, "Quiz 3");
 });

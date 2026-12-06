@@ -3,16 +3,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { appCache } from "@/lib/cache/data-cache";
 import { saveAttendance, submitExcuse, upsertSession } from "@/lib/data/attendance";
-import { saveGrades } from "@/lib/data/grades";
+import { createGradeItem, saveGrades } from "@/lib/data/grades";
 import { createClassNote, deleteClassNote, updateClassNote } from "@/lib/data/notes";
 import { markNotificationRead } from "@/lib/data/notifications";
 import { fetchSystemPolicy, saveSystemPolicy } from "@/lib/data/admin";
 import {
   classifyThreeWaySync,
+  isOfflineGradeItemId,
+  sortOutboxForSync,
   type AttendanceCellSnapshot,
   type AttendanceMutationPayload,
   type ExcuseSubmitPayload,
   type GradeCellSnapshot,
+  type GradeItemCreatePayload,
   type GradeMutationPayload,
   type NoteCreatePayload,
   type NoteDeletePayload,
@@ -26,6 +29,7 @@ import {
   deleteOutboxItem,
   isLikelyNetworkError,
   listOutboxForUser,
+  remapOutboxGradeItemId,
   updateOutboxItem,
 } from "./offline-db";
 
@@ -102,6 +106,30 @@ async function fetchLiveNoteSnapshot(
   };
 }
 
+async function findExistingServerGradeItem(
+  supabase: SupabaseClient,
+  p: GradeItemCreatePayload
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("grade_items")
+    .select("id,title,category,date,max_score")
+    .eq("class_id", p.classId)
+    .eq("category", p.category)
+    .eq("date", p.date)
+    .eq("max_score", Number(p.maxScore));
+
+  if (error || !data) return null;
+  const normalizedTitle = p.title.trim().toLowerCase();
+  const match = (data as Array<{ id: string; title: string }>).find(
+    (row) => row.title.trim().toLowerCase() === normalizedTitle
+  );
+  return match?.id ?? null;
+}
+
+type ProcessItemOutcome =
+  | { status: "synced"; remapped?: { tempId: string; realId: string } }
+  | { status: "conflict" };
+
 function resolveDecision(
   item: OfflineOutboxItem,
   serverValue: unknown,
@@ -121,10 +149,10 @@ async function processSingleOutboxItem(
   supabase: SupabaseClient,
   item: OfflineOutboxItem,
   override?: "keep_local" | "keep_server"
-): Promise<"synced" | "conflict"> {
+): Promise<ProcessItemOutcome> {
   if (override === "keep_server") {
     await deleteOutboxItem(item.id);
-    return "synced";
+    return { status: "synced" };
   }
 
   switch (item.kind) {
@@ -139,7 +167,7 @@ async function processSingleOutboxItem(
       const decision = resolveDecision(item, serverValue, override);
       if (decision === "already_synced") {
         await deleteOutboxItem(item.id);
-        return "synced";
+        return { status: "synced" };
       }
       if (decision === "conflict") {
         await updateOutboxItem({
@@ -149,7 +177,7 @@ async function processSingleOutboxItem(
           errorMessage: undefined,
           updatedAt: Date.now(),
         });
-        return "conflict";
+        return { status: "conflict" };
       }
 
       if (p.sessionType) {
@@ -165,11 +193,40 @@ async function processSingleOutboxItem(
         },
       ]);
       await deleteOutboxItem(item.id);
-      return "synced";
+      return { status: "synced" };
+    }
+
+    case "grade_item_create": {
+      const p = item.payload as unknown as GradeItemCreatePayload;
+      const existingId = await findExistingServerGradeItem(supabase, p);
+      let realId = existingId;
+      if (!realId) {
+        const created = await createGradeItem(supabase, p.classId, {
+          category: p.category,
+          title: p.title,
+          maxScore: Number(p.maxScore),
+          weightPercentage: Number(p.weightPercentage),
+          date: p.date,
+        });
+        realId = created.id;
+      }
+
+      // Persist child tempId -> realId remaps in IndexedDB before deleting the parent item
+      await remapOutboxGradeItemId(item.userId, p.tempId, realId);
+      await deleteOutboxItem(item.id);
+      return {
+        status: "synced",
+        remapped: { tempId: p.tempId, realId },
+      };
     }
 
     case "grade_upsert": {
       const p = item.payload as unknown as GradeMutationPayload;
+      if (isOfflineGradeItemId(p.gradeItemId)) {
+        throw new Error(
+          "Waiting for parent assessment to sync before saving this score."
+        );
+      }
       const serverValue = await fetchLiveGradeSnapshot(
         supabase,
         p.gradeItemId,
@@ -178,7 +235,7 @@ async function processSingleOutboxItem(
       const decision = resolveDecision(item, serverValue, override);
       if (decision === "already_synced") {
         await deleteOutboxItem(item.id);
-        return "synced";
+        return { status: "synced" };
       }
       if (decision === "conflict") {
         await updateOutboxItem({
@@ -188,7 +245,7 @@ async function processSingleOutboxItem(
           errorMessage: undefined,
           updatedAt: Date.now(),
         });
-        return "conflict";
+        return { status: "conflict" };
       }
 
       await saveGrades(
@@ -204,7 +261,7 @@ async function processSingleOutboxItem(
         p.classId
       );
       await deleteOutboxItem(item.id);
-      return "synced";
+      return { status: "synced" };
     }
 
     case "note_create": {
@@ -217,7 +274,7 @@ async function processSingleOutboxItem(
         isPinned: p.isPinned,
       });
       await deleteOutboxItem(item.id);
-      return "synced";
+      return { status: "synced" };
     }
 
     case "note_update": {
@@ -226,7 +283,7 @@ async function processSingleOutboxItem(
       if (!serverValue) {
         if (override === "keep_local") {
           await deleteOutboxItem(item.id);
-          return "synced";
+          return { status: "synced" };
         }
         await updateOutboxItem({
           ...item,
@@ -235,13 +292,13 @@ async function processSingleOutboxItem(
           errorMessage: "This note was deleted on the server.",
           updatedAt: Date.now(),
         });
-        return "conflict";
+        return { status: "conflict" };
       }
 
       const decision = resolveDecision(item, serverValue, override);
       if (decision === "already_synced") {
         await deleteOutboxItem(item.id);
-        return "synced";
+        return { status: "synced" };
       }
       if (decision === "conflict") {
         await updateOutboxItem({
@@ -251,7 +308,7 @@ async function processSingleOutboxItem(
           errorMessage: undefined,
           updatedAt: Date.now(),
         });
-        return "conflict";
+        return { status: "conflict" };
       }
 
       await updateClassNote(supabase, p.noteId, p.classId, {
@@ -260,7 +317,7 @@ async function processSingleOutboxItem(
         isPinned: p.isPinned,
       });
       await deleteOutboxItem(item.id);
-      return "synced";
+      return { status: "synced" };
     }
 
     case "note_delete": {
@@ -268,7 +325,7 @@ async function processSingleOutboxItem(
       const serverValue = await fetchLiveNoteSnapshot(supabase, p.noteId);
       if (!serverValue) {
         await deleteOutboxItem(item.id);
-        return "synced";
+        return { status: "synced" };
       }
       const decision = resolveDecision(item, serverValue, override);
       if (decision === "conflict") {
@@ -279,19 +336,19 @@ async function processSingleOutboxItem(
           errorMessage: undefined,
           updatedAt: Date.now(),
         });
-        return "conflict";
+        return { status: "conflict" };
       }
 
       await deleteClassNote(supabase, p.noteId, p.classId);
       await deleteOutboxItem(item.id);
-      return "synced";
+      return { status: "synced" };
     }
 
     case "notification_read": {
       const p = item.payload as unknown as NotificationReadPayload;
       await markNotificationRead(supabase, p.notificationId);
       await deleteOutboxItem(item.id);
-      return "synced";
+      return { status: "synced" };
     }
 
     case "excuse_submit": {
@@ -307,7 +364,7 @@ async function processSingleOutboxItem(
         documentUrl: p.documentUrl,
       });
       await deleteOutboxItem(item.id);
-      return "synced";
+      return { status: "synced" };
     }
 
     case "policy_update": {
@@ -316,7 +373,7 @@ async function processSingleOutboxItem(
       const decision = resolveDecision(item, serverValue, override);
       if (decision === "already_synced") {
         await deleteOutboxItem(item.id);
-        return "synced";
+        return { status: "synced" };
       }
       if (decision === "conflict") {
         await updateOutboxItem({
@@ -326,12 +383,12 @@ async function processSingleOutboxItem(
           errorMessage: undefined,
           updatedAt: Date.now(),
         });
-        return "conflict";
+        return { status: "conflict" };
       }
 
       await saveSystemPolicy(supabase, p.config);
       await deleteOutboxItem(item.id);
-      return "synced";
+      return { status: "synced" };
     }
   }
 }
@@ -358,16 +415,46 @@ export async function syncUserOutbox(
   }
 
   const runPromise = (async (): Promise<SyncRunSummary> => {
-    const items = await listOutboxForUser(userId);
+    const rawItems = await listOutboxForUser(userId);
+    const items = sortOutboxForSync(rawItems);
     const overrides = options?.resolutionOverrides ?? {};
     const targetIds = options?.itemIds ? new Set(options.itemIds) : null;
 
     let syncedCount = 0;
     const touchedClasses = new Set<string>();
+    const remappedGradeItems = new Map<string, string>();
+    const unresolvedTempGradeItemIds = new Set(
+      items
+        .filter((i) => i.kind === "grade_item_create")
+        .map((i) => (i.payload as unknown as GradeItemCreatePayload).tempId)
+    );
 
-    for (const item of items) {
+    for (const rawItem of items) {
+      let item = rawItem;
       if (targetIds && !targetIds.has(item.id)) {
         continue;
+      }
+
+      if (item.kind === "grade_upsert") {
+        const p = item.payload as Partial<GradeMutationPayload>;
+        if (p.gradeItemId && remappedGradeItems.has(p.gradeItemId)) {
+          const realId = remappedGradeItems.get(p.gradeItemId)!;
+          const studentId = p.studentId ?? "";
+          item = {
+            ...item,
+            entityKey: `grade::${realId}::${studentId}`,
+            payload: {
+              ...item.payload,
+              gradeItemId: realId,
+            },
+          };
+        } else if (
+          p.gradeItemId &&
+          isOfflineGradeItemId(p.gradeItemId) &&
+          unresolvedTempGradeItemIds.has(p.gradeItemId)
+        ) {
+          continue;
+        }
       }
 
       const override = overrides[item.id];
@@ -383,9 +470,16 @@ export async function syncUserOutbox(
 
       try {
         const outcome = await processSingleOutboxItem(supabase, item, override);
-        if (outcome === "synced") {
+        if (outcome.status === "synced") {
           syncedCount += 1;
           if (item.classId) touchedClasses.add(item.classId);
+          if (outcome.remapped) {
+            remappedGradeItems.set(
+              outcome.remapped.tempId,
+              outcome.remapped.realId
+            );
+            unresolvedTempGradeItemIds.delete(outcome.remapped.tempId);
+          }
         }
       } catch (err) {
         if (isLikelyNetworkError(err)) {
