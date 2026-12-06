@@ -54,6 +54,9 @@ import {
   UserCheck,
   TrendingUp,
   FileText,
+  WifiOff,
+  AlertTriangle,
+  CloudUpload,
 } from "lucide-react";
 
 export interface OpenClassOptions {
@@ -124,7 +127,16 @@ export interface PortalShellProps {
 export function PortalShell({ children }: PortalShellProps) {
   const { activeView, currentUser, supabase, isAuthenticated, isLoading } =
     useAuth();
-  const { isOnline, showOnlineOnlyAlert } = useOffline();
+  const {
+    isOnline,
+    isSyncing,
+    pendingCount,
+    conflictCount,
+    errorCount,
+    openSyncModal,
+    syncNow,
+    showOnlineOnlyAlert,
+  } = useOffline();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -462,6 +474,82 @@ export function PortalShell({ children }: PortalShellProps) {
               userRole={currentUser.activeView}
               userName={`${currentUser.firstName} ${currentUser.lastName}`.trim()}
             />
+          )}
+
+          {isAuthenticated && !isLoading && (!isOnline || conflictCount > 0 || pendingCount > 0 || errorCount > 0) && (
+            <div
+              role={isOnline && conflictCount > 0 ? "alert" : "status"}
+              className={`border-b px-4 md:px-8 py-2 ${
+                !isOnline
+                  ? "bg-amber-50/85 border-amber-200/80 text-amber-950"
+                  : conflictCount > 0
+                  ? "bg-rose-50/90 border-rose-200/80 text-[#7C1D26]"
+                  : "bg-zinc-50 border-zinc-200/80 text-zinc-900"
+              }`}
+            >
+              <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={`w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 ${
+                      !isOnline
+                        ? "bg-amber-100/80 border-amber-200 text-amber-700"
+                        : "bg-[#7C1D26]/10 border-[#7C1D26]/20 text-[#7C1D26]"
+                    }`}
+                  >
+                    {!isOnline ? (
+                      <WifiOff className="w-3.5 h-3.5" />
+                    ) : conflictCount > 0 ? (
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                    ) : (
+                      <CloudUpload
+                        className={`w-3.5 h-3.5 ${isSyncing ? "animate-pulse" : ""}`}
+                      />
+                    )}
+                  </div>
+                  <p className="text-xs font-semibold truncate">
+                    {!isOnline
+                      ? `Offline Mode · ${
+                          pendingCount + conflictCount + errorCount > 0
+                            ? `${pendingCount + conflictCount + errorCount} saved locally`
+                            : "Changes save locally"
+                        }`
+                      : conflictCount > 0
+                      ? `${conflictCount} sync conflict${
+                          conflictCount === 1 ? "" : "s"
+                        } need review`
+                      : isSyncing
+                      ? "Syncing offline changes…"
+                      : `${pendingCount + errorCount} local change${
+                          pendingCount + errorCount === 1 ? "" : "s"
+                        } ready to sync`}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {isOnline && conflictCount === 0 && (pendingCount > 0 || errorCount > 0) && (
+                    <button
+                      type="button"
+                      disabled={isSyncing}
+                      onClick={() => void syncNow()}
+                      className="px-2.5 py-1 rounded-lg bg-[#7C1D26] hover:bg-[#5E141B] disabled:opacity-50 text-white text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                    >
+                      {isSyncing ? "Syncing…" : "Sync Now"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={openSyncModal}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${
+                      isOnline && conflictCount > 0
+                        ? "bg-[#7C1D26] hover:bg-[#5E141B] text-white font-bold"
+                        : "bg-white border border-zinc-200/90 hover:bg-zinc-100 text-zinc-700"
+                    }`}
+                  >
+                    {isOnline && conflictCount > 0 ? "Resolve" : "Sync Center"}
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
           <main className="flex-1 w-full max-w-7xl mx-auto px-4 md:px-8 py-6 md:py-8">

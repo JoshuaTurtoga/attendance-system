@@ -3,12 +3,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  WifiOff,
   Wifi,
   RefreshCw,
   ArrowDown,
-  AlertTriangle,
-  CloudUpload,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/auth-context";
 import { useOffline } from "@/features/offline/offline-context";
@@ -59,11 +56,9 @@ export function MobileRuntime() {
   const {
     isOnline,
     justReconnected,
-    isSyncing,
     pendingCount,
     conflictCount,
     errorCount,
-    openSyncModal,
     syncNow,
   } = useOffline();
 
@@ -449,115 +444,6 @@ export function MobileRuntime() {
         >
           <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
           <span className="truncate">{pullNotice}</span>
-        </div>
-      )}
-
-      {!isOnline && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-3 right-3 left-3 sm:left-auto sm:max-w-md z-[85] bg-white/95 backdrop-blur-md text-zinc-900 px-3.5 py-2.5 rounded-2xl shadow-lg shadow-zinc-950/10 border border-zinc-200/90 border-l-4 border-l-amber-500"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-700 flex items-center justify-center shrink-0">
-                <WifiOff className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-zinc-900 truncate">
-                  Offline Mode
-                </p>
-                <p className="text-[11px] text-zinc-500 truncate">
-                  {totalUnsynced > 0
-                    ? `${totalUnsynced} saved locally · Syncs when online`
-                    : "Changes save locally on this device"}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={openSyncModal}
-              className="shrink-0 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200/80 border border-zinc-200/80 text-zinc-800 text-[11px] font-semibold transition cursor-pointer whitespace-nowrap"
-            >
-              Sync Center
-            </button>
-          </div>
-        </div>
-      )}
-
-      {isOnline && conflictCount > 0 && (
-        <div
-          role="alert"
-          className="fixed bottom-3 right-3 left-3 sm:left-auto sm:max-w-md z-[85] bg-white/95 backdrop-blur-md text-zinc-900 px-3.5 py-2.5 rounded-2xl shadow-lg shadow-zinc-950/10 border border-zinc-200/90 border-l-4 border-l-[#7C1D26]"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-[#7C1D26]/10 border border-[#7C1D26]/20 text-[#7C1D26] flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-zinc-900 truncate">
-                  {conflictCount} sync conflict{conflictCount === 1 ? "" : "s"}
-                </p>
-                <p className="text-[11px] text-zinc-500 truncate">
-                  Tap to choose which version to keep
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={openSyncModal}
-              className="shrink-0 px-3 py-1.5 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-[11px] font-bold shadow-xs shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
-            >
-              Resolve
-            </button>
-          </div>
-        </div>
-      )}
-
-      {isOnline && conflictCount === 0 && (pendingCount > 0 || errorCount > 0) && (
-        <div
-          role="status"
-          className="fixed bottom-3 right-3 left-3 sm:left-auto sm:max-w-md z-[85] bg-white/95 backdrop-blur-md text-zinc-900 px-3.5 py-2.5 rounded-2xl shadow-lg shadow-zinc-950/10 border border-zinc-200/90 border-l-4 border-l-[#7C1D26]"
-        >
-          <div className="flex items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-[#7C1D26]/10 border border-[#7C1D26]/20 text-[#7C1D26] flex items-center justify-center shrink-0">
-                <CloudUpload
-                  className={`w-4 h-4 ${isSyncing ? "animate-pulse" : ""}`}
-                />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-zinc-900 truncate">
-                  {isSyncing
-                    ? "Syncing offline changes…"
-                    : `${pendingCount + errorCount} local change${
-                        pendingCount + errorCount === 1 ? "" : "s"
-                      }`}
-                </p>
-                <p className="text-[11px] text-zinc-500 truncate">
-                  {isSyncing ? "Uploading safely to cloud" : "Ready to sync with cloud"}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                disabled={isSyncing}
-                onClick={() => void syncNow()}
-                className="px-3 py-1.5 rounded-xl bg-[#7C1D26] text-white text-[11px] font-bold hover:bg-[#5E141B] disabled:opacity-50 shadow-xs shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
-              >
-                {isSyncing ? "Syncing" : "Sync Now"}
-              </button>
-              <button
-                type="button"
-                onClick={openSyncModal}
-                className="px-2.5 py-1.5 rounded-xl bg-zinc-100 border border-zinc-200/80 text-zinc-700 text-[11px] font-semibold hover:bg-zinc-200/80 transition cursor-pointer whitespace-nowrap"
-              >
-                View
-              </button>
-            </div>
-          </div>
         </div>
       )}
 
