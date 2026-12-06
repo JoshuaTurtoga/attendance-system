@@ -4,6 +4,10 @@ import React, { useEffect, useState, useCallback, useSyncExternalStore } from "r
 import { useAuth } from "@/features/auth/auth-context";
 import { useOffline } from "@/features/offline/offline-context";
 import {
+  ensureFreshSupabaseSession,
+  verifyActiveSessionOnEmptyRead,
+} from "@/lib/supabase/session-guard";
+import {
   applyOutboxToAttendance,
   applyOutboxToGradeItems,
   applyOutboxToGrades,
@@ -95,6 +99,8 @@ export function ClassWorkspace({
   onDeleteClass,
 }: ClassWorkspaceProps) {
   const { supabase, currentUser } = useAuth();
+  const userId = currentUser?.id ?? null;
+  const loadSeqRef = React.useRef(0);
   const {
     isOnline,
     outboxItems,
@@ -155,12 +161,12 @@ export function ClassWorkspace({
   const loadNotes = useCallback(async () => {
     if (!supabase || !academicClass.id) return;
     const notesCacheKey = `class_notes_${academicClass.id}`;
-    const latestOutbox = currentUser
-      ? await listOutboxForUser(currentUser.id)
+    const latestOutbox = userId
+      ? await listOutboxForUser(userId)
       : outboxRef.current;
-    if (!isOnline && currentUser) {
+    if (!isOnline && userId) {
       const snap = await loadOfflineSnapshot<ClassNote[]>(
-        currentUser.id,
+        userId,
         notesCacheKey
       );
       if (snap) {
@@ -174,15 +180,15 @@ export function ClassWorkspace({
     setIsLoadingNotes(true);
     try {
       const notes = await listClassNotes(supabase, academicClass.id);
-      if (currentUser) {
-        void saveOfflineSnapshot(currentUser.id, notesCacheKey, notes);
+      if (userId) {
+        void saveOfflineSnapshot(userId, notesCacheKey, notes);
       }
       setClassNotes(applyOutboxToNotes(notes, latestOutbox, academicClass.id));
     } catch (e) {
       console.warn("Failed to load notes:", e);
-      if (currentUser) {
+      if (userId) {
         const snap = await loadOfflineSnapshot<ClassNote[]>(
-          currentUser.id,
+          userId,
           notesCacheKey
         );
         if (snap) {
@@ -194,7 +200,7 @@ export function ClassWorkspace({
     } finally {
       setIsLoadingNotes(false);
     }
-  }, [supabase, academicClass.id, isOnline, currentUser]);
+  }, [supabase, academicClass.id, isOnline, userId]);
 
   useEffect(() => {
     if (activeTab === "notes") {
@@ -455,10 +461,12 @@ export function ClassWorkspace({
 
   // Load all class data from Supabase (with IndexedDB offline fallback + pending outbox overlay)
   const loadWorkspaceBundle = useCallback(async () => {
-    if (!supabase || !academicClass.id || !currentUser) return;
+    if (!supabase || !academicClass.id || !userId) return;
 
+    const seq = ++loadSeqRef.current;
     const cacheKey = `workspace_bundle_${academicClass.id}`;
-    const latestOutbox = await listOutboxForUser(currentUser.id);
+    const latestOutbox = await listOutboxForUser(userId);
+    if (seq !== loadSeqRef.current) return;
 
     const applyBundle = (bundle: WorkspaceBundle) => {
       setStudents(bundle.students);
@@ -499,9 +507,10 @@ export function ClassWorkspace({
       setIsLoading(false);
     } else {
       const offlineSnap = await loadOfflineSnapshot<WorkspaceBundle>(
-        currentUser.id,
+        userId,
         cacheKey
       );
+      if (seq !== loadSeqRef.current) return;
       if (offlineSnap) {
         applyBundle(offlineSnap.data);
         setIsOfflineUncached(false);
@@ -528,7 +537,7 @@ export function ClassWorkspace({
       return;
     }
 
-    try {
+    const fetchFreshBundle = async (): Promise<WorkspaceBundle> => {
       const [
         rosterData,
         requestsData,
@@ -549,7 +558,7 @@ export function ClassWorkspace({
         getClassPolicy(supabase, academicClass.id),
       ]);
 
-      const freshBundle: WorkspaceBundle = {
+      return {
         students: rosterData,
         joinRequests: requestsData,
         attendanceRecords: attendanceData,
@@ -559,6 +568,40 @@ export function ClassWorkspace({
         excuseRequests: excusesData,
         classPolicy: policyData,
       };
+    };
+
+    try {
+      const hasSession = await ensureFreshSupabaseSession(supabase);
+      if (seq !== loadSeqRef.current) return;
+      if (!hasSession) {
+        if (!hasFallbackData) {
+          setIsOfflineUncached(true);
+        }
+        return;
+      }
+
+      let freshBundle = await fetchFreshBundle();
+      if (seq !== loadSeqRef.current) return;
+
+      // RLS silently returns [] when JWT is expired or refreshing mid-flight;
+      // verify active session before letting empty rows clear state or poison caches.
+      if (freshBundle.students.length === 0) {
+        const verification = await verifyActiveSessionOnEmptyRead(supabase);
+        if (seq !== loadSeqRef.current) return;
+        if (verification === "retry") {
+          freshBundle = await fetchFreshBundle();
+          if (seq !== loadSeqRef.current) return;
+          if (freshBundle.students.length === 0) {
+            const secondCheck = await verifyActiveSessionOnEmptyRead(supabase);
+            if (seq !== loadSeqRef.current) return;
+            if (secondCheck !== "confirmed_empty") {
+              return;
+            }
+          }
+        } else if (verification === "invalid") {
+          return;
+        }
+      }
 
       applyBundle(freshBundle);
       setIsOfflineUncached(false);
@@ -568,8 +611,9 @@ export function ClassWorkspace({
         60_000,
         [`class-${academicClass.id}`, "grades", "attendance", "roster"]
       );
-      void saveOfflineSnapshot(currentUser.id, cacheKey, freshBundle);
+      void saveOfflineSnapshot(userId, cacheKey, freshBundle);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       if (!hasFallbackData) {
         if (!isOnline || isLikelyNetworkError(err)) {
           setIsOfflineUncached(true);
@@ -578,9 +622,11 @@ export function ClassWorkspace({
         }
       }
     } finally {
-      setIsLoading(false);
+      if (seq === loadSeqRef.current) {
+        setIsLoading(false);
+      }
     }
-  }, [supabase, academicClass.id, currentUser, isOnline]);
+  }, [supabase, academicClass.id, userId, isOnline]);
 
   useEffect(() => {
     queueMicrotask(() => {

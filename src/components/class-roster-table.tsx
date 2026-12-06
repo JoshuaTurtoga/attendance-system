@@ -4,6 +4,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import { useOffline } from "@/features/offline/offline-context";
 import {
+  ensureFreshSupabaseSession,
+  verifyActiveSessionOnEmptyRead,
+} from "@/lib/supabase/session-guard";
+import {
   loadOfflineSnapshot,
   saveOfflineSnapshot,
 } from "@/lib/offline/offline-db";
@@ -61,6 +65,7 @@ import {
   Link2,
   CreditCard,
   BellRing,
+  RefreshCw,
 } from "lucide-react";
 
 interface ClassRosterTableProps {
@@ -317,7 +322,17 @@ export function ClassRosterTable({
   const refreshRoster = async () => {
     if (!supabase) return;
     try {
-      const data = await listRoster(supabase, classId);
+      const hasSession = await ensureFreshSupabaseSession(supabase);
+      if (!hasSession) return;
+      let data = await listRoster(supabase, classId);
+      if (data.length === 0) {
+        const verification = await verifyActiveSessionOnEmptyRead(supabase);
+        if (verification === "retry") {
+          data = await listRoster(supabase, classId);
+        } else if (verification === "invalid") {
+          return;
+        }
+      }
       onStudentsChange(data);
     } catch (err) {
       console.error("Failed to refresh roster", err);
@@ -648,7 +663,17 @@ export function ClassRosterTable({
                         title="No students on roster"
                         description="Click &ldquo;Add Row&rdquo; or &ldquo;Paste from Sheets&rdquo; to populate the class list."
                         action={
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            {isOnline && sharedStudents.length === 0 && (
+                              <button
+                                type="button"
+                                onClick={() => void refreshRoster()}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 transition cursor-pointer"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5 text-[#7C1D26]" />
+                                <span>Reload</span>
+                              </button>
+                            )}
                             <button
                               onClick={() => setIsPasteModalOpen(true)}
                               className="px-4 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 transition cursor-pointer"

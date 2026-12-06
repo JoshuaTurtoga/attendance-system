@@ -19,6 +19,10 @@ import {
 } from "@/lib/offline/offline-db";
 import { prefetchInstructorClassesOffline } from "@/lib/offline/offline-prefetch";
 import { formatRemoteSyncBannerText } from "@/lib/offline/live-sync";
+import {
+  ensureFreshSupabaseSession,
+  verifyActiveSessionOnEmptyRead,
+} from "@/lib/supabase/session-guard";
 import { Sidebar, type SidebarNavItem } from "@/components/sidebar";
 import { StaggeredView } from "@/components/staggered-view";
 import Footer from "@/components/shared/Footer";
@@ -198,7 +202,27 @@ export function PortalShell({ children }: PortalShellProps) {
       return;
     }
     try {
-      const data = await listVisibleClasses(supabase);
+      const hasSession = await ensureFreshSupabaseSession(supabase);
+      if (!hasSession) {
+        return;
+      }
+
+      let data = await listVisibleClasses(supabase);
+      if (data.length === 0) {
+        const verification = await verifyActiveSessionOnEmptyRead(supabase);
+        if (verification === "retry") {
+          data = await listVisibleClasses(supabase, true);
+          if (data.length === 0) {
+            const secondCheck = await verifyActiveSessionOnEmptyRead(supabase);
+            if (secondCheck !== "confirmed_empty") {
+              return;
+            }
+          }
+        } else if (verification === "invalid") {
+          return;
+        }
+      }
+
       setClasses(data);
       appCache.set("visible_classes", data, 60_000, ["classes"]);
       void saveOfflineSnapshot(currentUser.id, "visible_classes", data);

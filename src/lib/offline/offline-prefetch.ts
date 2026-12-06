@@ -21,6 +21,10 @@ import { listClassNotes } from "@/lib/data/notes";
 import { listProfilesByIds } from "@/lib/data/profiles";
 import { appCache } from "@/lib/cache/data-cache";
 import {
+  ensureFreshSupabaseSession,
+  verifyActiveSessionOnEmptyRead,
+} from "@/lib/supabase/session-guard";
+import {
   isLikelyNetworkError,
   loadOfflineSnapshot,
   saveOfflineSnapshot,
@@ -96,6 +100,9 @@ export async function prefetchInstructorClassesOffline(
   const force = Boolean(options?.force);
 
   const runPromise = (async () => {
+    const hasSession = await ensureFreshSupabaseSession(supabase);
+    if (!hasSession) return;
+
     await runWithConcurrency(classes, CONCURRENCY_LIMIT, async (cls) => {
       if (isBrowserOffline()) return false;
 
@@ -111,7 +118,11 @@ export async function prefetchInstructorClassesOffline(
         if (existingSnap) return true;
       }
 
-      try {
+      const fetchBundle = async (): Promise<{
+        bundle: WorkspaceBundle;
+        rosterData: RosterStudent[];
+        requestsData: JoinRequest[];
+      }> => {
         const [
           rosterData,
           requestsData,
@@ -132,16 +143,40 @@ export async function prefetchInstructorClassesOffline(
           getClassPolicy(supabase, cls.id),
         ]);
 
-        const bundle: WorkspaceBundle = {
-          students: rosterData,
-          joinRequests: requestsData,
-          attendanceRecords: attendanceData,
-          sessions: sessionsData,
-          gradeItems: gradesItemsData,
-          studentGrades: gradesData,
-          excuseRequests: excusesData,
-          classPolicy: policyData,
+        return {
+          rosterData,
+          requestsData,
+          bundle: {
+            students: rosterData,
+            joinRequests: requestsData,
+            attendanceRecords: attendanceData,
+            sessions: sessionsData,
+            gradeItems: gradesItemsData,
+            studentGrades: gradesData,
+            excuseRequests: excusesData,
+            classPolicy: policyData,
+          },
         };
+      };
+
+      try {
+        let fetched = await fetchBundle();
+        if (fetched.rosterData.length === 0) {
+          const check = await verifyActiveSessionOnEmptyRead(supabase);
+          if (check === "retry") {
+            fetched = await fetchBundle();
+            if (fetched.rosterData.length === 0) {
+              const secondCheck = await verifyActiveSessionOnEmptyRead(supabase);
+              if (secondCheck !== "confirmed_empty") {
+                return false;
+              }
+            }
+          } else if (check === "invalid") {
+            return false;
+          }
+        }
+
+        const { bundle, rosterData, requestsData } = fetched;
 
         appCache.set(cacheKey, bundle, 60_000, [
           `class-${cls.id}`,
@@ -230,6 +265,9 @@ export async function prefetchStudentClassNotesOffline(
   const force = Boolean(options?.force);
 
   const runPromise = (async () => {
+    const hasSession = await ensureFreshSupabaseSession(supabase);
+    if (!hasSession) return;
+
     await runWithConcurrency(classes, CONCURRENCY_LIMIT, async (cls) => {
       if (isBrowserOffline()) return false;
 

@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import { useOffline } from "@/features/offline/offline-context";
+import { ensureFreshSupabaseSession } from "@/lib/supabase/session-guard";
 import {
   applyOutboxToExcuses,
   applyOutboxToNotifications,
@@ -369,6 +370,11 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
     }
 
     try {
+      const hasSession = await ensureFreshSupabaseSession(supabase);
+      if (!hasSession) {
+        return;
+      }
+
       const classes = await listVisibleClasses(supabase);
       const roster = await listMyRosterEntries(supabase, currentUser.id);
       const classIds = classes.map((c) => c.id);

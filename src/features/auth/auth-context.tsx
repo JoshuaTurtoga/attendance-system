@@ -13,6 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Role, UserProfile } from "@/types";
 import { getAvailableViews, switchActiveView } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/client";
+import { ensureFreshSupabaseSession } from "@/lib/supabase/session-guard";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   fetchProfile,
@@ -88,7 +89,28 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-
+function isSameUserProfile(
+  a: UserProfile | null,
+  b: UserProfile | null
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.email === b.email &&
+    a.firstName === b.firstName &&
+    a.middleName === b.middleName &&
+    a.lastName === b.lastName &&
+    a.activeView === b.activeView &&
+    a.department === b.department &&
+    a.studentNumber === b.studentNumber &&
+    a.avatarUrl === b.avatarUrl &&
+    a.ubIdUrl === b.ubIdUrl &&
+    a.isSuspended === b.isSuspended &&
+    a.mustResetPassword === b.mustResetPassword &&
+    a.roles.join(",") === b.roles.join(",")
+  );
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -135,7 +157,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const applyProfile = (profile: UserProfile | null) => {
       if (cancelled) return;
-      setCurrentUser(profile);
+      setCurrentUser((prev) =>
+        isSameUserProfile(prev, profile) ? prev : profile
+      );
       if (profile) {
         setCachedUserProfile(profile);
         setActiveView(profile.activeView);
@@ -168,7 +192,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const cached = getCachedUserProfile(user.id);
         if (cached) {
           applyProfile(cached);
-          if (!cancelled) setIsLoading(false);
+        }
+        const expiresAtMs = data.session?.expires_at
+          ? data.session.expires_at * 1000
+          : null;
+        if (
+          expiresAtMs !== null &&
+          expiresAtMs <= Date.now() + 30_000 &&
+          (typeof navigator === "undefined" || navigator.onLine !== false)
+        ) {
+          await ensureFreshSupabaseSession(supabase);
+        }
+        if (cached && !cancelled) {
+          setIsLoading(false);
         }
         try {
           const fresh = await hydrateProfile(supabase, user.id);
@@ -193,6 +229,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             applyProfile(null);
           }
           return;
+        }
+        if (event === "TOKEN_REFRESHED" && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("koalify:sync-complete"));
         }
         const cached = getCachedUserProfile(session.user.id);
         if (cached) {

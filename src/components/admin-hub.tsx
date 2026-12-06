@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { AcademicClass, UserProfile } from "@/types";
 import { useAuth } from "@/features/auth/auth-context";
 import { useOffline } from "@/features/offline/offline-context";
+import { ensureFreshSupabaseSession } from "@/lib/supabase/session-guard";
 import { applyOutboxToPolicy } from "@/lib/offline/conflict-engine";
 import {
   isLikelyNetworkError,
@@ -219,6 +220,11 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
     }
 
     try {
+      const hasSession = await ensureFreshSupabaseSession(supabase);
+      if (!hasSession) {
+        return;
+      }
+
       const [profiles, classList, counts, policy] = await Promise.all([
         listProfiles(supabase),
         listVisibleClasses(supabase),

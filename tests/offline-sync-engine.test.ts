@@ -20,6 +20,11 @@ import {
   mergeRemoteSyncEvents,
   type RemoteSyncEvent,
 } from "../src/lib/offline/live-sync.ts";
+import {
+  ensureFreshSupabaseSession,
+  verifyActiveSessionOnEmptyRead,
+} from "../src/lib/supabase/session-guard.ts";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_SYSTEM_POLICY } from "../src/lib/admin/admin-portal-engine.ts";
 
 test("Offline Sync: classifyThreeWaySync handles apply_local, already_synced, and conflict for attendance", () => {
@@ -483,4 +488,83 @@ test("Offline Live Sync: formatRemoteSyncBannerText and mergeRemoteSyncEvents", 
     formatRemoteSyncBannerText(mergedOffline),
     "Offline changes synced from another device"
   );
+});
+
+test("Session Guard: ensureFreshSupabaseSession skips refresh when valid and refreshes when expired", async () => {
+  let refreshCalls = 0;
+  const futureEpochSec = Math.floor((Date.now() + 300_000) / 1000);
+  const validClient = {
+    auth: {
+      getSession: async () => ({
+        data: { session: { access_token: "tok-valid", expires_at: futureEpochSec } },
+      }),
+      refreshSession: async () => {
+        refreshCalls += 1;
+        return { data: { session: { access_token: "tok-new" } } };
+      },
+    },
+  } as unknown as SupabaseClient;
+
+  assert.equal(await ensureFreshSupabaseSession(validClient), true);
+  assert.equal(refreshCalls, 0);
+
+  const pastEpochSec = Math.floor((Date.now() - 10_000) / 1000);
+  const expiredClient = {
+    auth: {
+      getSession: async () => ({
+        data: { session: { access_token: "tok-old", expires_at: pastEpochSec } },
+      }),
+      refreshSession: async () => {
+        refreshCalls += 1;
+        return {
+          data: {
+            session: {
+              access_token: "tok-refreshed",
+              expires_at: futureEpochSec,
+            },
+          },
+        };
+      },
+    },
+  } as unknown as SupabaseClient;
+
+  assert.equal(await ensureFreshSupabaseSession(expiredClient), true);
+  assert.equal(refreshCalls, 1);
+
+  const deadClient = {
+    auth: {
+      getSession: async () => ({ data: { session: null } }),
+      refreshSession: async () => ({ data: { session: null } }),
+    },
+  } as unknown as SupabaseClient;
+  assert.equal(await ensureFreshSupabaseSession(deadClient), false);
+});
+
+test("Session Guard: verifyActiveSessionOnEmptyRead distinguishes confirmed_empty, retry, and invalid", async () => {
+  const confirmedClient = {
+    auth: {
+      getUser: async () => ({ data: { user: { id: "u1" } }, error: null }),
+    },
+  } as unknown as SupabaseClient;
+  assert.equal(await verifyActiveSessionOnEmptyRead(confirmedClient), "confirmed_empty");
+
+  const retryClient = {
+    auth: {
+      getUser: async () => ({ data: { user: null }, error: new Error("JWT expired") }),
+      getSession: async () => ({ data: { session: null } }),
+      refreshSession: async () => ({
+        data: { session: { access_token: "fresh-token" } },
+      }),
+    },
+  } as unknown as SupabaseClient;
+  assert.equal(await verifyActiveSessionOnEmptyRead(retryClient), "retry");
+
+  const invalidClient = {
+    auth: {
+      getUser: async () => ({ data: { user: null }, error: new Error("No session") }),
+      getSession: async () => ({ data: { session: null } }),
+      refreshSession: async () => ({ data: { session: null } }),
+    },
+  } as unknown as SupabaseClient;
+  assert.equal(await verifyActiveSessionOnEmptyRead(invalidClient), "invalid");
 });
