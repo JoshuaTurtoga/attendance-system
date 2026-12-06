@@ -20,6 +20,7 @@ import { DepartmentLabel } from "./department-label";
 import { parseDepartment } from "@/lib/auth/auth-engine";
 import { useAuth } from "@/features/auth/auth-context";
 import { ensureFreshSupabaseSession } from "@/lib/supabase/session-guard";
+import { getHostedSiteUrl } from "@/lib/mobile/capacitor";
 import { ActionErrorPopup } from "./action-error-popup";
 
 interface AdminProvisionModalProps {
@@ -101,10 +102,7 @@ function AdminProvisionModalInner({
     const temporaryPassword = validation.temporaryPassword;
     setIsSubmitting(true);
     const isStaticMobile = process.env.NEXT_PUBLIC_CAPACITOR_BUILD === "true";
-    const hostedBase = (
-      process.env.NEXT_PUBLIC_SITE_URL ||
-      "https://koalify.joshuaturtoga.dev"
-    ).replace(/\/+$/, "");
+    const hostedBase = getHostedSiteUrl();
     const endpoint = isStaticMobile
       ? `${hostedBase}/api/admin/provision-instructor`
       : "/api/admin/provision-instructor";

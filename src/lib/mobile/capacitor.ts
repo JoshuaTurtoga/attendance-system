@@ -3,6 +3,8 @@
 import { Capacitor } from "@capacitor/core";
 
 export const APP_URL_SCHEME = "com.koalify.app";
+export const DEFAULT_HOSTED_SITE_URL = "https://koalify.joshuaturtoga.dev";
+const LEGACY_HOSTED_DOMAIN = "academiatrack.joshuaturtoga.dev";
 
 export function isNativePlatform(): boolean {
   try {
@@ -25,15 +27,46 @@ export function isNativeAndroid(): boolean {
 }
 
 /**
- * Returns the appropriate OAuth / password-reset redirect URL for the current platform.
- * Native Android uses the custom app scheme so links reopen Koalify directly.
+ * Resolves the canonical public hosted URL for Koalify, ignoring localhost
+ * and retired domain defaults so mobile builds always target production.
+ */
+export function getHostedSiteUrl(): string {
+  const configured = (process.env.NEXT_PUBLIC_SITE_URL ?? "")
+    .trim()
+    .replace(/\/+$/, "");
+
+  if (
+    !configured ||
+    configured.includes("localhost") ||
+    configured.includes("127.0.0.1") ||
+    configured.includes(LEGACY_HOSTED_DOMAIN)
+  ) {
+    return DEFAULT_HOSTED_SITE_URL;
+  }
+
+  return configured;
+}
+
+/**
+ * Returns the appropriate email confirmation / password-reset redirect URL.
+ * - Capacitor native / localhost origins use the hosted production web URL so
+ *   links clicked in email apps always open in a real browser and never dead-end
+ *   at `localhost`.
+ * - Non-localhost web deployments preserve their current origin (e.g. previews).
  */
 export function getAuthRedirectUrl(nextPath: string): string | undefined {
   if (typeof window === "undefined") return undefined;
-  if (isNativePlatform()) {
-    return `${APP_URL_SCHEME}://auth/callback?next=${encodeURIComponent(nextPath)}`;
+  const normalizedPath = nextPath.startsWith("/") ? nextPath : `/${nextPath}`;
+  const isCapacitorBuild =
+    isNativePlatform() || process.env.NEXT_PUBLIC_CAPACITOR_BUILD === "true";
+  const hostname = window.location.hostname?.toLowerCase() ?? "";
+  const isLocalOrigin = hostname === "localhost" || hostname === "127.0.0.1";
+
+  if (isCapacitorBuild || isLocalOrigin) {
+    return `${getHostedSiteUrl()}${normalizedPath}`;
   }
-  return `${window.location.origin}${nextPath}`;
+
+  return `${window.location.origin}${normalizedPath}`;
 }
 
 export interface PickedNativeImage {

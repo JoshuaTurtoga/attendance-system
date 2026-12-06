@@ -421,10 +421,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Continue to Supabase Auth which will enforce uniqueness
     }
 
+    const emailRedirectTo = getAuthRedirectUrl("/login");
     const { data, error } = await supabase.auth.signUp({
       email: emailNorm,
       password: input.password,
       options: {
+        ...(emailRedirectTo ? { emailRedirectTo } : {}),
         data: {
           role: "student",
           first_name: input.firstName.trim(),

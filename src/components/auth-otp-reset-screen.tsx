@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import { AuthShell, AuthField, AuthErrorBanner } from "./auth-shell";
 import { ActionErrorPopup } from "./action-error-popup";
-import { isNativePlatform } from "@/lib/mobile/capacitor";
+import { getHostedSiteUrl, isNativePlatform } from "@/lib/mobile/capacitor";
 import {
   Mail,
   Lock,
@@ -45,6 +45,7 @@ export function AuthOtpResetScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [shakingField, setShakingField] = useState<string | null>(null);
+  const exchangedCodeRef = useRef<string | null>(null);
 
   // Detect when user clicks the reset link in their email
   useEffect(() => {
@@ -61,10 +62,33 @@ export function AuthOtpResetScreen() {
       queueMicrotask(() => {
         const hash = window.location.hash;
         const search = window.location.search;
-        if (
+        const params = new URLSearchParams(search);
+        const code = params.get("code");
+
+        if (code && exchangedCodeRef.current !== code) {
+          exchangedCodeRef.current = code;
+          void (async () => {
+            const { data: sessionData } = await supabase.auth.getSession();
+            if (!sessionData.session) {
+              const { error: exchangeError } =
+                await supabase.auth.exchangeCodeForSession(code);
+              if (exchangeError) {
+                setError(
+                  "This reset link is invalid or has expired. Please request a new password reset link."
+                );
+                setNotice(null);
+                setStep("request");
+                return;
+              }
+            }
+            setStep("password");
+            setNotice(
+              "Identity verified from reset link. Please enter your new password."
+            );
+          })();
+        } else if (
           hash.includes("type=recovery") ||
-          search.includes("type=recovery") ||
-          search.includes("code=")
+          search.includes("type=recovery")
         ) {
           setStep("password");
           setNotice("Identity verified from reset link. Please enter your new password.");
@@ -105,7 +129,7 @@ export function AuthOtpResetScreen() {
         title: "Password Reset Request Failed",
         message: errMessage,
         hint: isNativePlatform()
-          ? "On Android, password reset links redirect to com.koalify.app://auth/callback. Make sure this URL is added in Supabase Dashboard → Authentication → URL Configuration → Redirect URLs, and check your internet connection."
+          ? `Make sure ${getHostedSiteUrl()}/forgot-password is added in Supabase Dashboard → Authentication → URL Configuration → Redirect URLs, and check your internet connection.`
           : "Check your internet connection and verify that your site redirect URL is configured in Supabase Authentication settings.",
       });
       triggerShake("email");
