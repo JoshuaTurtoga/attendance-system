@@ -3,6 +3,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { AcademicClass, UserProfile } from "@/types";
 import { useAuth } from "@/features/auth/auth-context";
+import { useOffline } from "@/features/offline/offline-context";
+import { ensureFreshSupabaseSession } from "@/lib/supabase/session-guard";
+import { applyOutboxToPolicy } from "@/lib/offline/conflict-engine";
+import {
+  isLikelyNetworkError,
+  listOutboxForUser,
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "@/lib/offline/offline-db";
 import { listProfiles, setSuspension } from "@/lib/data/profiles";
 import { listVisibleClasses } from "@/lib/data/classes";
 import { listRosterCounts } from "@/lib/data/roster";
@@ -119,6 +128,12 @@ export interface AdminHubProps {
 
 export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
   const { currentUser, supabase } = useAuth();
+  const { isOnline, outboxItems, queueMutation, showOnlineOnlyAlert } =
+    useOffline();
+  const outboxRef = React.useRef(outboxItems);
+  useEffect(() => {
+    outboxRef.current = outboxItems;
+  }, [outboxItems]);
 
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [classes, setClasses] = useState<AcademicClass[]>([]);
@@ -161,24 +176,55 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
   }
 
   const loadAdminData = useCallback(async () => {
-    if (!supabase) {
+    if (!supabase || !currentUser) {
+      if (!supabase) setIsLoading(false);
+      return;
+    }
+
+    const latestOutbox = await listOutboxForUser(currentUser.id);
+
+    const applyBundle = (bundle: AdminDataBundle) => {
+      setUsers(bundle.users);
+      setClasses(bundle.classes);
+      setRosterCounts(bundle.rosterCounts);
+      if (bundle.systemConfig) {
+        setSystemConfig(applyOutboxToPolicy(bundle.systemConfig, latestOutbox));
+      }
+    };
+
+    const cached = appCache.get<AdminDataBundle>("admin_overview_data");
+    let hasFallback = false;
+
+    if (cached) {
+      applyBundle(cached);
+      hasFallback = true;
+      setIsLoading(false);
+    } else {
+      const offlineSnap = await loadOfflineSnapshot<AdminDataBundle>(
+        currentUser.id,
+        "admin_overview_data"
+      );
+      if (offlineSnap) {
+        applyBundle(offlineSnap.data);
+        hasFallback = true;
+        setIsLoading(false);
+      } else {
+        setIsLoading(true);
+      }
+    }
+    setLoadError(null);
+
+    if (!isOnline) {
       setIsLoading(false);
       return;
     }
 
-    const cached = appCache.get<AdminDataBundle>("admin_overview_data");
-    if (cached) {
-      setUsers(cached.users);
-      setClasses(cached.classes);
-      setRosterCounts(cached.rosterCounts);
-      if (cached.systemConfig) setSystemConfig(cached.systemConfig);
-      setIsLoading(false);
-    } else {
-      setIsLoading(true);
-    }
-    setLoadError(null);
-
     try {
+      const hasSession = await ensureFreshSupabaseSession(supabase);
+      if (!hasSession) {
+        return;
+      }
+
       const [profiles, classList, counts, policy] = await Promise.all([
         listProfiles(supabase),
         listVisibleClasses(supabase),
@@ -192,12 +238,12 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
         systemConfig: policy || EMPTY_POLICY,
       };
       appCache.set("admin_overview_data", bundle, 30_000, ["admin"]);
-      setUsers(profiles);
-      setClasses(classList);
-      setRosterCounts(counts);
-      if (policy) setSystemConfig(policy);
+      if (currentUser) {
+        void saveOfflineSnapshot(currentUser.id, "admin_overview_data", bundle);
+      }
+      applyBundle(bundle);
     } catch (err) {
-      if (!cached) {
+      if (!hasFallback) {
         setLoadError(
           err instanceof Error ? err.message : "Unable to load institutional data."
         );
@@ -205,7 +251,7 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
     } finally {
       setIsLoading(false);
     }
-  }, [supabase]);
+  }, [supabase, currentUser, isOnline]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -213,7 +259,19 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
     });
   }, [loadAdminData]);
 
+  useEffect(() => {
+    const onSyncComplete = () => {
+      void loadAdminData();
+    };
+    window.addEventListener("koalify:sync-complete", onSyncComplete);
+    return () => window.removeEventListener("koalify:sync-complete", onSyncComplete);
+  }, [loadAdminData]);
+
   const handleToggleSuspension = async (user: UserProfile) => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Suspending or reactivating user accounts");
+      return;
+    }
     const check = canSuspendUser(user, currentUser?.id);
     if (!check.allowed) {
       showToast(check.reason || "Action not permitted on administrator accounts.");
@@ -251,7 +309,30 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
     renames: Array<{ oldDept: string; newDept: string }> = [],
     deletions: string[] = []
   ) => {
+    if (!isOnline && (renames.length > 0 || deletions.length > 0)) {
+      showOnlineOnlyAlert("Renaming or deleting departments across users");
+      return;
+    }
+
+    const queuePolicyOffline = async () => {
+      await queueMutation({
+        kind: "policy_update",
+        entityKey: "system_policy::1",
+        label: "Institutional Policy Settings",
+        baseValue: systemConfig,
+        localValue: newConfig,
+        payload: { config: newConfig },
+      });
+      setSystemConfig(newConfig);
+      appCache.invalidateTag("admin");
+      showToast("Policy changes saved offline — will sync when online.");
+    };
+
     try {
+      if (!isOnline) {
+        await queuePolicyOffline();
+        return;
+      }
       if (supabase) {
         await saveSystemPolicy(supabase, newConfig);
         for (const { oldDept, newDept } of renames) {
@@ -284,11 +365,19 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
       appCache.invalidateTag("admin");
       showToast("Institutional policies and term settings updated.");
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Unable to save policies.");
+      if (renames.length === 0 && deletions.length === 0 && isLikelyNetworkError(err)) {
+        await queuePolicyOffline();
+      } else {
+        showToast(err instanceof Error ? err.message : "Unable to save policies.");
+      }
     }
   };
 
   const handleAddDepartmentDirect = async (name: string, code: string) => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Adding an academic department");
+      return;
+    }
     const res = addDepartment(systemConfig.departments, name, code);
     if (!res.success) throw new Error(res.error);
     const updatedConfig = { ...systemConfig, departments: res.departments };
@@ -303,6 +392,10 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
     newName: string,
     newCode: string
   ) => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Renaming an academic department");
+      return;
+    }
     const res = updateDepartment(systemConfig.departments, oldDept, newName, newCode);
     if (!res.success) throw new Error(res.error);
     const updatedConfig = { ...systemConfig, departments: res.departments };
@@ -321,6 +414,10 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
   };
 
   const handleDeleteDepartmentDirect = async (deptToDelete: string) => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Deleting an academic department");
+      return;
+    }
     const res = deleteDepartment(systemConfig.departments, deptToDelete);
     if (!res.success) throw new Error(res.error);
     const updatedConfig = { ...systemConfig, departments: res.departments };
@@ -551,7 +648,13 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
               </p>
               <div className="pt-2 flex items-center gap-3">
                 <button
-                  onClick={() => setIsProvisionModalOpen(true)}
+                  onClick={() => {
+                    if (!isOnline) {
+                      showOnlineOnlyAlert("Provisioning a new instructor");
+                      return;
+                    }
+                    setIsProvisionModalOpen(true);
+                  }}
                   className="px-4 py-2.5 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold transition cursor-pointer whitespace-nowrap"
                 >
                   Provision New Instructor

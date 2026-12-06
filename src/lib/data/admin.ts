@@ -4,6 +4,7 @@ import {
   DEFAULT_SYSTEM_POLICY,
 } from "@/lib/admin/admin-portal-engine";
 import { parseDepartment } from "@/lib/auth/auth-engine";
+import { notifyLocalDataCommitted } from "@/lib/offline/live-sync";
 
 export interface SystemPolicyRow {
   active_term: string;
@@ -91,6 +92,7 @@ export async function saveSystemPolicy(
     const retry = await client.from("system_policies").upsert(payload, { onConflict: "id" });
     if (retry.error) throw retry.error;
   }
+  notifyLocalDataCommitted("policy");
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClassNote } from "@/types";
 import { appCache } from "@/lib/cache/data-cache";
+import { notifyLocalDataCommitted } from "@/lib/offline/live-sync";
 
 interface ClassNoteRow {
   id: string;
@@ -39,9 +40,16 @@ export async function listClassNotes(
     .order("created_at", { ascending: false });
 
   if (error) {
-    // If table does not exist yet (e.g. before migration), return empty array gracefully
-    console.warn("Could not list class notes:", error.message);
-    return [];
+    const isMissingTable =
+      error.code === "42P01" ||
+      error.code === "PGRST205" ||
+      /does not exist|schema cache/i.test(error.message || "");
+    if (isMissingTable) {
+      // If table does not exist yet (e.g. before migration), return empty array gracefully
+      console.warn("Could not list class notes:", error.message);
+      return [];
+    }
+    throw error;
   }
 
   return ((data as ClassNoteRow[] | null) ?? []).map(mapClassNoteRow);
@@ -75,6 +83,7 @@ export async function createClassNote(
   if (error) throw new Error(error.message || "Failed to create class note.");
 
   appCache.invalidateTag(`class-${input.classId}`);
+  notifyLocalDataCommitted("notes", { classId: input.classId });
   return mapClassNoteRow(data as ClassNoteRow);
 }
 
@@ -105,6 +114,7 @@ export async function updateClassNote(
 
   if (error) throw new Error(error.message || "Failed to update class note.");
   appCache.invalidateTag(`class-${classId}`);
+  notifyLocalDataCommitted("notes", { classId });
 }
 
 /** Deletes a class note. */
@@ -120,5 +130,6 @@ export async function deleteClassNote(
 
   if (error) throw new Error(error.message || "Failed to delete class note.");
   appCache.invalidateTag(`class-${classId}`);
+  notifyLocalDataCommitted("notes", { classId });
 }
 
