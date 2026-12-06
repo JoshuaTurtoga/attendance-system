@@ -170,7 +170,8 @@ export function StudentClassDetailModal({
   defaultTab,
 }: StudentClassDetailModalProps) {
   const { supabase, currentUser } = useAuth();
-  const { isOnline } = useOffline();
+  const { isOnline, showOnlineOnlyAlert } = useOffline();
+  const isSuspended = Boolean(currentUser?.isSuspended);
   const isMounted = React.useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -339,6 +340,12 @@ export function StudentClassDetailModal({
   const exams = classGradeItems.filter((g) => g.category === "exam");
 
   const handleOpenExcuseForm = (targetDate?: string) => {
+    if (isSuspended) {
+      setFormError(
+        "Restricted Account: Suspended accounts are in read-only mode and cannot file excuse slips."
+      );
+      return;
+    }
     setEditingExcuseId(null);
     setEditingOldDocUrl(null);
     const defaultDate = targetDate || "";
@@ -365,6 +372,11 @@ export function StudentClassDetailModal({
   };
 
   const handleOpenEditExcuse = (exc: ExcuseRequest) => {
+    if (isSuspended) return;
+    if (!isOnline) {
+      showOnlineOnlyAlert("Editing excuse slips");
+      return;
+    }
     setEditingExcuseId(exc.id);
     setEditingOldDocUrl(exc.documentUrl || null);
     setExcuseDate(exc.date);
@@ -386,6 +398,11 @@ export function StudentClassDetailModal({
   };
 
   const handleCancelExcuse = (exc: ExcuseRequest) => {
+    if (isSuspended) return;
+    if (!isOnline) {
+      showOnlineOnlyAlert("Cancelling excuse slips");
+      return;
+    }
     setPendingCancelExcuse({
       id: exc.id,
       date: exc.date,
@@ -440,7 +457,7 @@ export function StudentClassDetailModal({
     if (selectedFile) {
       setIsProcessingImage(true);
       try {
-        if (supabase) {
+        if (isOnline && supabase) {
           const isPdf = selectedFile.type === "application/pdf" || selectedFile.name.toLowerCase().endsWith(".pdf");
           const defaultExt = isPdf ? "pdf" : "jpg";
           const ext = selectedFile.name.split(".").pop() || defaultExt;
@@ -458,6 +475,8 @@ export function StudentClassDetailModal({
               .getPublicUrl(path);
             if (publicData?.publicUrl) {
               finalDocUrl = publicData.publicUrl;
+            } else {
+              finalDocUrl = await processImageFile(selectedFile);
             }
           } else {
             finalDocUrl = await processImageFile(selectedFile);
@@ -465,8 +484,13 @@ export function StudentClassDetailModal({
         } else {
           finalDocUrl = await processImageFile(selectedFile);
         }
-      } catch {
-        finalDocUrl = imagePreview || "";
+      } catch (err: unknown) {
+        setFormError(
+          err instanceof Error
+            ? err.message
+            : "Unable to process attached document for submission."
+        );
+        return;
       } finally {
         setIsProcessingImage(false);
       }
@@ -520,7 +544,7 @@ export function StudentClassDetailModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-4xl max-h-[90vh] bg-white rounded-3xl shadow-2xl border border-zinc-200 flex flex-col overflow-hidden">
+      <div className="w-full max-w-4xl max-h-[90dvh] bg-white rounded-3xl shadow-2xl border border-zinc-200 flex flex-col overflow-hidden">
         {/* Header Banner */}
         <div className="p-6 border-b border-zinc-200/80 bg-zinc-50/70 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
@@ -541,13 +565,15 @@ export function StudentClassDetailModal({
           </div>
 
           <div className="flex items-center gap-3">
-            <button
-              onClick={() => handleOpenExcuseForm()}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white border border-zinc-200 hover:border-[#7C1D26]/40 hover:bg-zinc-50 text-zinc-800 text-xs font-bold shadow-xs transition cursor-pointer"
-            >
-              <ShieldCheck className="w-4 h-4 text-[#7C1D26]" />
-              <span>File Excuse Slip</span>
-            </button>
+            {!isSuspended && (
+              <button
+                onClick={() => handleOpenExcuseForm()}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white border border-zinc-200 hover:border-[#7C1D26]/40 hover:bg-zinc-50 text-zinc-800 text-xs font-bold shadow-xs transition cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4 text-[#7C1D26]" />
+                <span>File Excuse Slip</span>
+              </button>
+            )}
             <button
               onClick={onClose}
               className="p-2 rounded-2xl hover:bg-zinc-200 text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
@@ -631,40 +657,40 @@ export function StudentClassDetailModal({
         </div>
 
         {/* Tab Selection */}
-        <div className="flex items-center gap-2 px-6 border-b border-zinc-200/80 pt-2">
+        <div className="flex items-center gap-2 px-4 sm:px-6 border-b border-zinc-200/80 pt-2 overflow-x-auto">
           <button
             onClick={() => setActiveTab("attendance")}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition cursor-pointer ${
+            className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs font-semibold border-b-2 transition cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "attendance"
                 ? "border-[#7C1D26] text-[#7C1D26] font-bold"
                 : "border-transparent text-zinc-500 hover:text-zinc-800"
             }`}
           >
-            <Calendar className="w-4 h-4" />
+            <Calendar className="w-4 h-4 shrink-0" />
             <span>Attendance History ({classAttendance.length} logs)</span>
           </button>
 
           <button
             onClick={() => setActiveTab("grades")}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition cursor-pointer ${
+            className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs font-semibold border-b-2 transition cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "grades"
                 ? "border-[#7C1D26] text-[#7C1D26] font-bold"
                 : "border-transparent text-zinc-500 hover:text-zinc-800"
             }`}
           >
-            <TrendingUp className="w-4 h-4" />
+            <TrendingUp className="w-4 h-4 shrink-0" />
             <span>Categorized Assessment Scores</span>
           </button>
 
           <button
             onClick={() => setActiveTab("notes")}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition cursor-pointer ${
+            className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs font-semibold border-b-2 transition cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "notes"
                 ? "border-[#7C1D26] text-[#7C1D26] font-bold"
                 : "border-transparent text-zinc-500 hover:text-zinc-800"
             }`}
           >
-            <BookOpen className="w-4 h-4" />
+            <BookOpen className="w-4 h-4 shrink-0" />
             <span>Class Notes &amp; Announcements{classNotes.length > 0 ? ` (${classNotes.length})` : ""}</span>
           </button>
         </div>
@@ -719,7 +745,7 @@ export function StudentClassDetailModal({
                               <FileText className="w-3.5 h-3.5" />
                             </button>
                           )}
-                          {exc.status === "pending" && (
+                          {exc.status === "pending" && !isSuspended && (
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
@@ -807,7 +833,7 @@ export function StudentClassDetailModal({
                               {rec.note || "--"}
                             </td>
                             <td className="px-4 py-3 text-right">
-                              {isAbsentOrLate && !hasPendingExcuse && (
+                              {isAbsentOrLate && !hasPendingExcuse && !isSuspended && (
                                 <button
                                   onClick={() => handleOpenExcuseForm(rec.date)}
                                   className="text-[11px] font-bold text-[#7C1D26] hover:underline cursor-pointer"

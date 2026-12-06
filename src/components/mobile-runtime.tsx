@@ -381,7 +381,16 @@ export function MobileRuntime() {
               }
             }
             appCache.clear();
-            window.location.reload();
+            if (isNativePlatform()) {
+              window.dispatchEvent(new CustomEvent("koalify:sync-complete"));
+              router.refresh();
+              setIsRefreshingPull(false);
+              setPullDistance(0);
+              setPullNotice("Refreshed with latest data");
+              window.setTimeout(() => setPullNotice(null), 2000);
+            } else {
+              window.location.reload();
+            }
           } catch {
             setIsRefreshingPull(false);
             setPullDistance(0);
@@ -403,7 +412,7 @@ export function MobileRuntime() {
       window.removeEventListener("touchend", handleTouchEnd);
       window.removeEventListener("touchcancel", handleTouchEnd);
     };
-  }, [isRefreshingPull, isOnline, pendingCount, conflictCount, errorCount, syncNow]);
+  }, [isRefreshingPull, isOnline, pendingCount, conflictCount, errorCount, syncNow, router]);
 
   const totalUnsynced = pendingCount + conflictCount + errorCount;
 

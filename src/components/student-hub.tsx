@@ -570,6 +570,13 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
   };
 
   const handleFileExcuseRequest = (request: ExcuseRequest) => {
+    if (currentUser?.isSuspended) {
+      setJoinSuccessBanner(
+        "Restricted Account: Suspended accounts are in read-only mode and cannot file excuse slips."
+      );
+      setTimeout(() => setJoinSuccessBanner(null), 5000);
+      return;
+    }
     if (currentUser) appCache.invalidateTag(`student-${currentUser.id}`);
     setExcuseRequests((prev) => [request, ...prev]);
     if (!supabase || !currentUser) return;
@@ -631,6 +638,20 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
     requestId: string,
     updated: { date: string; reason: string; documentUrl?: string; oldDocumentUrl?: string }
   ) => {
+    if (currentUser?.isSuspended) {
+      setJoinSuccessBanner(
+        "Restricted Account: Suspended accounts are in read-only mode and cannot edit excuse slips."
+      );
+      setTimeout(() => setJoinSuccessBanner(null), 5000);
+      return;
+    }
+    if (!isOnline) {
+      showOnlineOnlyAlert("Editing excuse slips");
+      return;
+    }
+    const target = excuseRequests.find((e) => e.id === requestId);
+    if (!target || !supabase) return;
+    const previousExcuses = excuseRequests;
     if (currentUser) appCache.invalidateTag(`student-${currentUser.id}`);
     setExcuseRequests((prev) =>
       prev.map((e) =>
@@ -644,9 +665,6 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
           : e
       )
     );
-    if (!supabase) return;
-    const target = excuseRequests.find((e) => e.id === requestId);
-    if (!target) return;
     void updateExcuse(supabase, {
       requestId,
       classId: target.classId,
@@ -654,15 +672,54 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
       reason: updated.reason,
       documentUrl: updated.documentUrl,
       oldDocumentUrl: updated.oldDocumentUrl,
-    }).catch(() => {});
+    }).catch((err) => {
+      setExcuseRequests(previousExcuses);
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to update excuse slip."
+      );
+    });
   };
 
   const handleCancelExcuseRequest = (requestId: string, documentUrl?: string) => {
-    if (currentUser) appCache.invalidateTag(`student-${currentUser.id}`);
+    if (currentUser?.isSuspended) {
+      setJoinSuccessBanner(
+        "Restricted Account: Suspended accounts are in read-only mode and cannot cancel excuse slips."
+      );
+      setTimeout(() => setJoinSuccessBanner(null), 5000);
+      return;
+    }
+    if (!isOnline) {
+      showOnlineOnlyAlert("Cancelling excuse slips");
+      return;
+    }
     const target = excuseRequests.find((e) => e.id === requestId);
-    setExcuseRequests((prev) => prev.filter((e) => e.id !== requestId));
     if (!supabase || !target) return;
-    void cancelExcuse(supabase, requestId, target.classId, documentUrl).catch(() => {});
+    const previousExcuses = excuseRequests;
+    if (currentUser) appCache.invalidateTag(`student-${currentUser.id}`);
+    setExcuseRequests((prev) => prev.filter((e) => e.id !== requestId));
+    void cancelExcuse(supabase, requestId, target.classId, documentUrl).catch(
+      (err) => {
+        setExcuseRequests(previousExcuses);
+        setErrorMessage(
+          err instanceof Error ? err.message : "Failed to cancel excuse slip."
+        );
+      }
+    );
+  };
+
+  const openJoinModal = () => {
+    if (currentUser?.isSuspended) {
+      setJoinSuccessBanner(
+        "Restricted Account: Suspended accounts are in read-only mode and cannot join new classes."
+      );
+      setTimeout(() => setJoinSuccessBanner(null), 5000);
+      return;
+    }
+    if (!isOnline) {
+      showOnlineOnlyAlert("Joining a class by code");
+      return;
+    }
+    setIsJoinModalOpen(true);
   };
 
   const joinClassEmptyState = (
@@ -673,7 +730,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
       action={
         <button
           type="button"
-          onClick={() => setIsJoinModalOpen(true)}
+          onClick={openJoinModal}
           className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#7C1D26] text-white text-xs font-semibold shadow-md shadow-[#7C1D26]/20 hover:bg-[#5E141B] transition cursor-pointer whitespace-nowrap"
         >
           <KeyRound className="w-4 h-4 shrink-0" />
@@ -763,7 +820,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                   onClick={() => setIsNotificationOpen(false)}
                   aria-hidden="true"
                 />
-                <div className="absolute left-0 md:left-auto md:right-0 mt-2 w-[calc(100vw-2rem)] sm:w-92 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-zinc-200 p-4 z-50 space-y-3 animate-in fade-in">
+                <div className="fixed inset-x-4 top-20 sm:absolute sm:inset-auto sm:right-0 sm:mt-2 sm:w-92 bg-white rounded-2xl shadow-2xl border border-zinc-200 p-4 z-50 space-y-3 animate-in fade-in">
                   <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
                     <span className="text-xs font-bold text-zinc-900">Notifications</span>
                     <span className="text-[10px] text-zinc-400 font-mono whitespace-nowrap">
@@ -833,13 +890,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
 
           {/* Join Class Launcher Button */}
           <button
-            onClick={() => {
-              if (!isOnline) {
-                showOnlineOnlyAlert("Joining a class by code");
-                return;
-              }
-              setIsJoinModalOpen(true);
-            }}
+            onClick={openJoinModal}
             className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
           >
             <KeyRound className="w-4 h-4 shrink-0" />
@@ -1498,10 +1549,14 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                               >
                                 {summary.statusLabel}
                               </span>
-                              {exc.status === "pending" && (
+                              {exc.status === "pending" && !currentUser?.isSuspended && (
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    if (!isOnline) {
+                                      showOnlineOnlyAlert("Cancelling excuse slips");
+                                      return;
+                                    }
                                     setPendingCancelExcuse({
                                       id: exc.id,
                                       date: exc.date,

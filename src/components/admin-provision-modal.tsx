@@ -19,6 +19,7 @@ import {
 import { DepartmentLabel } from "./department-label";
 import { parseDepartment } from "@/lib/auth/auth-engine";
 import { useAuth } from "@/features/auth/auth-context";
+import { ensureFreshSupabaseSession } from "@/lib/supabase/session-guard";
 import { ActionErrorPopup } from "./action-error-popup";
 
 interface AdminProvisionModalProps {
@@ -36,6 +37,25 @@ export function AdminProvisionModal({
   departments,
   onInstructorProvisioned,
 }: AdminProvisionModalProps) {
+  if (!isOpen) return null;
+
+  return (
+    <AdminProvisionModalInner
+      key={departments[0] || "default"}
+      onClose={onClose}
+      existingUsers={existingUsers}
+      departments={departments}
+      onInstructorProvisioned={onInstructorProvisioned}
+    />
+  );
+}
+
+function AdminProvisionModalInner({
+  onClose,
+  existingUsers,
+  departments,
+  onInstructorProvisioned,
+}: Omit<AdminProvisionModalProps, "isOpen">) {
   const { supabase } = useAuth();
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
@@ -58,8 +78,6 @@ export function AdminProvisionModal({
   } | null>(null);
   const [copiedPass, setCopiedPass] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,7 +103,7 @@ export function AdminProvisionModal({
     const isStaticMobile = process.env.NEXT_PUBLIC_CAPACITOR_BUILD === "true";
     const hostedBase = (
       process.env.NEXT_PUBLIC_SITE_URL ||
-      "https://academiatrack.joshuaturtoga.dev"
+      "https://koalify.joshuaturtoga.dev"
     ).replace(/\/+$/, "");
     const endpoint = isStaticMobile
       ? `${hostedBase}/api/admin/provision-instructor`
@@ -96,6 +114,7 @@ export function AdminProvisionModal({
         "Content-Type": "application/json",
       };
       if (isStaticMobile && supabase) {
+        await ensureFreshSupabaseSession(supabase);
         const { data: sessionData } = await supabase.auth.getSession();
         if (sessionData.session?.access_token) {
           headers.Authorization = `Bearer ${sessionData.session.access_token}`;
@@ -153,12 +172,36 @@ export function AdminProvisionModal({
     }
   };
 
-  const handleCopyCredentials = () => {
+  const handleCopyCredentials = async () => {
     if (!provisionedData) return;
     const creds = `University Faculty Account Credentials\nName: ${provisionedData.user.firstName} ${provisionedData.user.lastName}\nEmail: ${provisionedData.user.email}\nDepartment: ${provisionedData.user.department}\nTemporary Password: ${provisionedData.temporaryPassword}\n\nPlease sign in at the university portal and reset your password upon first login.`;
-    navigator.clipboard.writeText(creds);
-    setCopiedPass(true);
-    setTimeout(() => setCopiedPass(false), 2000);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(creds);
+        setCopiedPass(true);
+        setTimeout(() => setCopiedPass(false), 2000);
+        return;
+      }
+    } catch {
+      // Fall through to legacy textarea copy fallback
+    }
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = creds;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      if (ok) {
+        setCopiedPass(true);
+        setTimeout(() => setCopiedPass(false), 2000);
+      }
+    } catch {
+      setErrorMsg("Unable to copy credentials automatically. Please record the temporary password manually.");
+    }
   };
 
   const handleFinish = () => {
@@ -172,7 +215,7 @@ export function AdminProvisionModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-6">
+      <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-6">
         {provisionedData ? (
           /* Credentials Distribution Card (DOCUMENTATION.md § 4.A) */
           <div className="text-center space-y-5 animate-in fade-in duration-200">

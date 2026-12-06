@@ -21,6 +21,7 @@ const ALLOWED_ORIGINS = new Set(
     "http://localhost",
     "http://localhost:3000",
     "capacitor://localhost",
+    "https://koalify.joshuaturtoga.dev",
     process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, ""),
   ].filter(Boolean)
 );

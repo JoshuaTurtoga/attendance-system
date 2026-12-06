@@ -230,7 +230,7 @@ export function resolvePostLoginRedirect(
     return getRoleDefaultRoute(role);
   }
 
-  const clean = redirectTo.trim().split("?")[0];
+  const clean = redirectTo.trim().split("?")[0].replace(/\/+$/, "") || "/";
   if (clean === "/" || clean === "/login" || clean === "/register" || clean === "/forgot-password") {
     return getRoleDefaultRoute(role);
   }

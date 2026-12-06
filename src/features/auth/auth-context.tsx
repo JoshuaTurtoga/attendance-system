@@ -52,6 +52,7 @@ export interface AuthResult {
   ok: boolean;
   error?: string;
   requiresEmailConfirmation?: boolean;
+  role?: Role;
 }
 
 interface AuthContextType {
@@ -275,15 +276,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!currentUser) return;
     try {
       const validated = switchActiveView(currentUser.roles, targetView);
+      const updatedUser: UserProfile = { ...currentUser, activeView: validated };
+      setCurrentUser(updatedUser);
+      setCachedUserProfile(updatedUser);
       setActiveView(validated);
       if (supabase) {
         void persistActiveView(supabase, currentUser.id, validated);
       }
-      if (typeof window !== "undefined") {
-        const dest = getRoleDefaultRoute(validated);
-        window.history.pushState(null, "", dest);
-        window.location.assign(dest);
-      }
+      const dest = getRoleDefaultRoute(validated);
+      router.replace(dest);
     } catch (err) {
       console.error("Failed to switch view:", err);
     }
@@ -343,9 +344,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    const resolvedView: Role = profile.activeView ?? "student";
+    setCachedUserProfile(profile);
     setCurrentUser(profile);
-    setActiveView(profile.activeView ?? "student");
-    return { ok: true };
+    setActiveView(resolvedView);
+    return { ok: true, role: resolvedView };
   };
 
   const signOut = async (): Promise<void> => {
@@ -363,7 +366,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     appCache.clear();
     setCurrentUser(null);
     setAuthScreen("landing");
-    router.push("/login");
+    router.replace("/login");
   };
 
   const checkEmailAvailability = useCallback(
@@ -454,6 +457,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const profile = await hydrateProfile(supabase, data.session.user.id);
+    let resolvedView: Role = "student";
     if (!profile) {
       const fallbackProfile: UserProfile = {
         id: data.session.user.id,
@@ -473,11 +477,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setCachedUserProfile(fallbackProfile);
       setActiveView("student");
     } else {
+      resolvedView = profile.activeView ?? "student";
       setCurrentUser(profile);
       setCachedUserProfile(profile);
-      setActiveView(profile.activeView ?? "student");
+      setActiveView(resolvedView);
     }
-    return { ok: true, requiresEmailConfirmation: false };
+    return { ok: true, requiresEmailConfirmation: false, role: resolvedView };
   };
 
   const requestPasswordReset = async (email: string): Promise<AuthResult> => {

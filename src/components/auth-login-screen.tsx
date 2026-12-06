@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { useState, useEffect, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/features/auth/auth-context";
 import { AuthShell, AuthField, AuthErrorBanner } from "./auth-shell";
 import { UNIVERSITY_EMAIL_DOMAIN } from "@/lib/auth/auth-engine";
@@ -18,8 +18,10 @@ import {
 import { resolvePostLoginRedirect } from "@/lib/routing/routes";
 
 export function AuthLoginScreen() {
+  const router = useRouter();
   const { signIn, goToScreen, authNotice, clearNotice, activeView } = useAuth();
   const searchParams = useSearchParams();
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -53,6 +55,15 @@ export function AuthLoginScreen() {
         // localStorage may not be accessible in all browser sandbox modes
       }
     });
+  }, []);
+
+  // Clear any pending redirect timer on unmount
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
   }, []);
 
   const triggerShake = (field: "email" | "password") => {
@@ -128,11 +139,12 @@ export function AuthLoginScreen() {
       triggerShake("password");
     } else {
       setIsSuccess(true);
-      setTimeout(() => {
-        const redirectTo = searchParams ? searchParams.get("redirectTo") : null;
-        const destination = resolvePostLoginRedirect(redirectTo, activeView);
-        window.location.href = destination;
-      }, 700);
+      const resolvedRole = result.role ?? activeView;
+      const redirectTo = searchParams ? searchParams.get("redirectTo") : null;
+      const destination = resolvePostLoginRedirect(redirectTo, resolvedRole);
+      redirectTimerRef.current = setTimeout(() => {
+        router.replace(destination);
+      }, 250);
     }
   };
 

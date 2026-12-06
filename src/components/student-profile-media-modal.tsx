@@ -75,6 +75,27 @@ export function StudentProfileMediaModal({
   initialUbIdUrl,
   onSaved,
 }: StudentProfileMediaModalProps) {
+  const { currentUser } = useAuth();
+
+  if (!isOpen || !currentUser) return null;
+
+  return (
+    <StudentProfileMediaModalInner
+      key={`${currentUser.id}-${initialAvatarUrl || ""}-${initialUbIdUrl || ""}`}
+      onClose={onClose}
+      initialAvatarUrl={initialAvatarUrl}
+      initialUbIdUrl={initialUbIdUrl}
+      onSaved={onSaved}
+    />
+  );
+}
+
+function StudentProfileMediaModalInner({
+  onClose,
+  initialAvatarUrl,
+  initialUbIdUrl,
+  onSaved,
+}: Omit<StudentProfileMediaModalProps, "isOpen">) {
   const { supabase, currentUser } = useAuth();
   const [avatarUrl, setAvatarUrl] = useState<string>(initialAvatarUrl || "");
   const [ubIdUrl, setUbIdUrl] = useState<string>(initialUbIdUrl || "");
@@ -84,7 +105,7 @@ export function StudentProfileMediaModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
 
-  if (!isOpen || !currentUser) return null;
+  if (!currentUser) return null;
 
   const uploadToBucket = async (bucket: string, path: string, dataUrl: string): Promise<string> => {
     if (!supabase) return dataUrl;
@@ -218,7 +239,7 @@ export function StudentProfileMediaModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-white rounded-3xl border border-zinc-200 shadow-2xl p-6 space-y-5"
+        className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-white rounded-3xl border border-zinc-200 shadow-2xl p-6 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-zinc-100 pb-3">

@@ -776,7 +776,7 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
-                                `${user.firstName[0]}${user.lastName[0]}`
+                                `${user.firstName?.[0] ?? ""}${user.lastName?.[0] ?? ""}` || "?"
                               )}
                             </div>
                             <div>
@@ -1039,7 +1039,7 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
       {activeTab === "policies" && (
         <div className="space-y-6">
           <div
-            className="stagger-block flex items-center justify-between"
+            className="stagger-block flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             style={{ "--i": 2 } as React.CSSProperties}
           >
             <div>
@@ -1052,7 +1052,7 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
             </div>
             <button
               onClick={() => setIsTermConfigModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold transition shadow-xs cursor-pointer"
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold transition shadow-xs cursor-pointer self-start sm:self-auto whitespace-nowrap"
             >
               <Settings className="w-3.5 h-3.5" />
               Configure Settings
@@ -1247,6 +1247,10 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
               <button
                 type="button"
                 onClick={() => {
+                  if (!isOnline) {
+                    showOnlineOnlyAlert("Adding an academic department");
+                    return;
+                  }
                   setDeptModalMode({ type: "add" });
                   setIsDeptModalOpen(true);
                 }}
@@ -1293,6 +1297,10 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
                         <button
                           type="button"
                           onClick={() => {
+                            if (!isOnline) {
+                              showOnlineOnlyAlert("Renaming an academic department");
+                              return;
+                            }
                             setDeptModalMode({ type: "edit", department: dept });
                             setIsDeptModalOpen(true);
                           }}
@@ -1304,6 +1312,10 @@ export function AdminHub({ activeTab = "overview" }: AdminHubProps = {}) {
                         <button
                           type="button"
                           onClick={() => {
+                            if (!isOnline) {
+                              showOnlineOnlyAlert("Deleting an academic department");
+                              return;
+                            }
                             setDeptModalMode({
                               type: "delete",
                               department: dept,
