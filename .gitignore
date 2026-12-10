@@ -46,3 +46,7 @@ next-env.d.ts
 !.greploop/config.json
 !.greploop/rules.md
 .scanloop/*
+
+# local developer notes
+Beppu Notes.txt
+.capacitor-build-stage/

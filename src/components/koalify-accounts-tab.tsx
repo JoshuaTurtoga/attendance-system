@@ -2,6 +2,11 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/features/auth/auth-context";
+import { useOffline } from "@/features/offline/offline-context";
+import {
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "@/lib/offline/offline-db";
 import type { JoinRequest, RosterStudent, UserProfile } from "@/types";
 import { JoinRequestQueue } from "./join-request-queue";
 import {
@@ -50,6 +55,7 @@ export function KoalifyAccountsTab({
   isRestricted = false,
 }: KoalifyAccountsTabProps) {
   const { supabase, currentUser } = useAuth();
+  const { isOnline, showOnlineOnlyAlert } = useOffline();
   const isSuspended = isRestricted || Boolean(currentUser?.isSuspended);
 
   const [profilesMap, setProfilesMap] = useState<Record<string, UserProfile>>({});
@@ -74,14 +80,34 @@ export function KoalifyAccountsTab({
   useEffect(() => {
     if (!supabase || knownUserIds.length === 0) return;
     let cancelled = false;
+    const profilesCacheKey = `class_profiles_${classId}`;
     void (async () => {
-      const map = await listProfilesByIds(supabase, knownUserIds);
-      if (!cancelled) setProfilesMap(map);
+      if (currentUser) {
+        const snap = await loadOfflineSnapshot<Record<string, UserProfile>>(
+          currentUser.id,
+          profilesCacheKey
+        );
+        if (!cancelled && snap) {
+          setProfilesMap(snap.data);
+        }
+      }
+      if (!isOnline) return;
+      try {
+        const map = await listProfilesByIds(supabase, knownUserIds);
+        if (!cancelled && Object.keys(map).length > 0) {
+          setProfilesMap(map);
+          if (currentUser) {
+            void saveOfflineSnapshot(currentUser.id, profilesCacheKey, map);
+          }
+        }
+      } catch {
+        // Keep cached profiles snapshot if network fails
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [supabase, knownUserIds]);
+  }, [supabase, knownUserIds, classId, currentUser, isOnline]);
 
   const accountEntries = useMemo<AccountEntry[]>(() => {
     const byUser = new Map<string, AccountEntry>();
@@ -152,6 +178,10 @@ export function KoalifyAccountsTab({
   };
 
   const handleLinkSubmit = async (entry: AccountEntry) => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Linking a Koalify account");
+      return;
+    }
     if (!supabase || !selectedRosterId || isSaving || isSuspended) return;
     setIsSaving(true);
     try {
@@ -176,6 +206,10 @@ export function KoalifyAccountsTab({
   };
 
   const handleUnlink = async (rosterStudentId: string) => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Unlinking a Koalify account");
+      return;
+    }
     if (!supabase || isSaving || isSuspended) return;
     if (!confirm("Unlink this Koalify account from the roster student?")) return;
     setIsSaving(true);

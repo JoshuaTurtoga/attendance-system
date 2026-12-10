@@ -24,6 +24,28 @@ function getReducedMotionServerSnapshot() {
 }
 
 /* =========================================================================
+   COMPACT VIEWPORT HELPER (Mobile Portrait + Short Landscape Phones)
+   ========================================================================= */
+function subscribeToCompactViewport(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("resize", callback);
+  window.addEventListener("orientationchange", callback);
+  return () => {
+    window.removeEventListener("resize", callback);
+    window.removeEventListener("orientationchange", callback);
+  };
+}
+
+function getCompactViewportSnapshot() {
+  if (typeof window === "undefined") return false;
+  return window.innerWidth < 900 || window.innerHeight < 520;
+}
+
+function getCompactViewportServerSnapshot() {
+  return false;
+}
+
+/* =========================================================================
    EIGHT SYSTEM FEATURE STEPS (Short & Simple, Zero Em Dashes)
    Side alternates:
      -1 = 3D Card is on Left  -> Explanation text is at Bottom Right
@@ -470,14 +492,32 @@ export function LandingCameraRail() {
     getReducedMotionSnapshot,
     getReducedMotionServerSnapshot
   );
+  const isCompactViewport = useSyncExternalStore(
+    subscribeToCompactViewport,
+    getCompactViewportSnapshot,
+    getCompactViewportServerSnapshot
+  );
+  const shouldUseCarousel = isReducedMotion || isCompactViewport;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
   const textRefs = useRef<(HTMLDivElement | null)[]>([]);
   const railFillRef = useRef<HTMLDivElement | null>(null);
   const railDotsRef = useRef<(HTMLElement | null)[]>([]);
   const [scrollProgress, setScrollProgress] = useState<number>(0);
   const [reducedStopIndex, setReducedStopIndex] = useState<number>(0);
+
+  // Render crisp 2D card preview for the mobile / reduced-motion carousel
+  useEffect(() => {
+    if (!shouldUseCarousel || !previewCanvasRef.current) return;
+    const canvas = previewCanvasRef.current;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawCardUI(ctx, reducedStopIndex, canvas.width, canvas.height);
+  }, [shouldUseCarousel, reducedStopIndex]);
 
   // Sync scroll position from page scroll
   useEffect(() => {
@@ -511,7 +551,7 @@ export function LandingCameraRail() {
 
   // Three.js Camera-on-a-Rail Scene
   useEffect(() => {
-    if (isReducedMotion || !mountRef.current || !containerRef.current) return;
+    if (shouldUseCarousel || !mountRef.current || !containerRef.current) return;
 
     const host = mountRef.current;
 
@@ -830,33 +870,39 @@ export function LandingCameraRail() {
         renderer.domElement.parentNode.removeChild(renderer.domElement);
       }
     };
-  }, [isReducedMotion]);
+  }, [shouldUseCarousel]);
 
-  // Reduced motion accessible fallback view
-  if (isReducedMotion) {
+  // Mobile / Landscape Phone / Reduced-Motion Interactive Card Carousel
+  if (shouldUseCarousel) {
     const activeStep = STEPS[reducedStopIndex];
+    const goPrev = () =>
+      setReducedStopIndex((prev) => (prev > 0 ? prev - 1 : STEPS.length - 1));
+    const goNext = () =>
+      setReducedStopIndex((prev) => (prev < STEPS.length - 1 ? prev + 1 : 0));
+
     return (
-      <section className="w-full max-w-5xl mx-auto px-4 md:px-8 py-12 md:py-20 rounded-b-[36px] md:rounded-b-[48px]">
-        <div className="text-center max-w-2xl mx-auto mb-10">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C1D26]/10 text-[#7C1D26] text-xs font-bold uppercase tracking-wider mb-4">
+      <section className="w-full max-w-5xl mx-auto px-4 md:px-8 pt-20 pb-12 md:py-20 rounded-b-[36px] md:rounded-b-[48px]">
+        <div className="text-center max-w-2xl mx-auto mb-6">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C1D26]/10 text-[#7C1D26] text-xs font-bold uppercase tracking-wider mb-3">
             <Sparkles className="w-3.5 h-3.5" />
             Koalify System Tour
           </span>
-          <h2 className="text-3xl md:text-5xl font-bold font-righteous text-zinc-950 tracking-[0.04em]">
+          <h2 className="text-2xl sm:text-3xl md:text-5xl font-bold font-righteous text-zinc-950 tracking-[0.04em]">
             Explore System Architecture
           </h2>
-          <p className="text-sm md:text-base text-zinc-600 mt-3">
-            Navigate through all eight core capabilities designed for students, faculty, and administrators.
+          <p className="text-xs sm:text-sm md:text-base text-zinc-600 mt-2">
+            Swipe or tap through all eight core capabilities designed for students, faculty, and administrators.
           </p>
         </div>
 
-        {/* Step Selector Pills */}
-        <div className="flex flex-wrap justify-center gap-2 mb-8">
+        {/* Step Selector Pills (horizontally scrollable on narrow screens) */}
+        <div className="flex overflow-x-auto sm:flex-wrap sm:justify-center gap-2 pb-2 mb-5 no-scrollbar">
           {STEPS.map((step, idx) => (
             <button
               key={step.id}
+              type="button"
               onClick={() => setReducedStopIndex(idx)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
+              className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold transition cursor-pointer ${
                 reducedStopIndex === idx
                   ? "bg-[#7C1D26] text-white shadow-sm"
                   : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
@@ -867,50 +913,85 @@ export function LandingCameraRail() {
           ))}
         </div>
 
-        {/* Selected Step Card */}
+        {/* Selected Step Card with Live Visual Preview (adapts to portrait & landscape) */}
         {activeStep && (
-          <div className="p-8 md:p-12 rounded-3xl bg-white border border-zinc-200/80 shadow-lg space-y-5">
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-4">
-              <span className="font-mono text-xs font-bold tracking-[0.14em] uppercase text-[#7C1D26]">
-                {activeStep.stepNumber}
-              </span>
-              <span className="text-xs text-zinc-400 font-mono">
-                Stop {reducedStopIndex + 1} of {STEPS.length}
-              </span>
-            </div>
+          <div
+            className="p-5 sm:p-7 rounded-3xl bg-white/95 border border-zinc-200/80 shadow-lg space-y-5"
+            onTouchStart={(e) => {
+              touchStartXRef.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              const startX = touchStartXRef.current;
+              const endX = e.changedTouches[0]?.clientX ?? null;
+              touchStartXRef.current = null;
+              if (startX !== null && endX !== null) {
+                const delta = endX - startX;
+                if (delta < -40) goNext();
+                else if (delta > 40) goPrev();
+              }
+            }}
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+              <div className="sm:col-span-6">
+                <canvas
+                  ref={previewCanvasRef}
+                  width={720}
+                  height={504}
+                  className="w-full h-auto aspect-[720/504] rounded-2xl border border-zinc-200/80 shadow-xs bg-white block"
+                />
+              </div>
 
-            <h3 className="text-2xl md:text-3xl font-bold font-righteous text-zinc-950 tracking-[0.04em]">
-              {activeStep.title}
-            </h3>
+              <div className="sm:col-span-6 space-y-3">
+                <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5">
+                  <span className="font-mono text-xs font-bold tracking-[0.14em] uppercase text-[#7C1D26]">
+                    {activeStep.stepNumber}
+                  </span>
+                  <span className="text-xs text-zinc-400 font-mono">
+                    {reducedStopIndex + 1} / {STEPS.length}
+                  </span>
+                </div>
 
-            <p className="text-sm md:text-base text-zinc-600 leading-relaxed max-w-xl">
-              {activeStep.subtitle}
-            </p>
+                <h3 className="text-xl sm:text-2xl font-bold font-righteous text-zinc-950 tracking-[0.04em] leading-snug">
+                  {activeStep.title}
+                </h3>
 
-            <div className="flex items-center justify-between pt-6 border-t border-zinc-100">
-              <button
-                onClick={() =>
-                  setReducedStopIndex((prev) =>
-                    prev > 0 ? prev - 1 : STEPS.length - 1
-                  )
-                }
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                Previous
-              </button>
+                <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+                  {activeStep.subtitle}
+                </p>
 
-              <button
-                onClick={() =>
-                  setReducedStopIndex((prev) =>
-                    prev < STEPS.length - 1 ? prev + 1 : 0
-                  )
-                }
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C1D26] text-white text-xs font-bold hover:bg-[#5E141B] transition cursor-pointer"
-              >
-                Next
-                <ChevronRight className="w-4 h-4" />
-              </button>
+                <div className="flex items-center justify-between pt-3 border-t border-zinc-100">
+                  <button
+                    type="button"
+                    onClick={goPrev}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-700 hover:bg-zinc-50 transition cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    Previous
+                  </button>
+
+                  <div className="flex items-center gap-1.5" aria-hidden="true">
+                    {STEPS.map((s, idx) => (
+                      <span
+                        key={s.id}
+                        className={`h-1.5 rounded-full transition-all ${
+                          idx === reducedStopIndex
+                            ? "w-4 bg-[#7C1D26]"
+                            : "w-1.5 bg-zinc-300"
+                        }`}
+                      />
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#7C1D26] text-white text-xs font-bold hover:bg-[#5E141B] transition cursor-pointer"
+                  >
+                    Next
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}

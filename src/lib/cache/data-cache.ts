@@ -147,56 +147,60 @@ export const appCache = new DataCache();
 const PROFILE_STORAGE_KEY = "academiatrack_cached_profile";
 
 /**
- * Fast-boot helper: Retrieves the user profile from session storage.
+ * Fast-boot & offline helper: Retrieves the user profile from sessionStorage or localStorage.
  */
 export function getCachedUserProfile(userId: string): UserProfile | null {
   if (typeof window === "undefined") return null;
-  try {
-    const raw = sessionStorage.getItem(`${PROFILE_STORAGE_KEY}_${userId}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as UserProfile;
-    if (parsed && parsed.id === userId) {
-      return parsed;
+  for (const storage of [sessionStorage, localStorage]) {
+    try {
+      const raw = storage.getItem(`${PROFILE_STORAGE_KEY}_${userId}`);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as UserProfile;
+      if (parsed && parsed.id === userId) {
+        return parsed;
+      }
+    } catch {
+      // Ignore storage errors
     }
-  } catch {
-    // Ignore storage errors
   }
   return null;
 }
 
 /**
- * Fast-boot helper: Saves the user profile into session storage.
+ * Fast-boot & offline helper: Saves the user profile into both sessionStorage and localStorage
+ * so cold-opening the mobile app offline restores the authenticated user immediately.
  */
 export function setCachedUserProfile(profile: UserProfile): void {
   if (typeof window === "undefined") return;
-  try {
-    sessionStorage.setItem(
-      `${PROFILE_STORAGE_KEY}_${profile.id}`,
-      JSON.stringify(profile)
-    );
-  } catch {
-    // Ignore storage errors
+  const serialized = JSON.stringify(profile);
+  for (const storage of [sessionStorage, localStorage]) {
+    try {
+      storage.setItem(`${PROFILE_STORAGE_KEY}_${profile.id}`, serialized);
+    } catch {
+      // Ignore storage errors
+    }
   }
 }
 
 /**
- * Clears the user profile from session storage.
+ * Clears the user profile from both sessionStorage and localStorage.
  */
 export function clearCachedUserProfile(userId?: string): void {
   if (typeof window === "undefined") return;
-  try {
-    if (userId) {
-      sessionStorage.removeItem(`${PROFILE_STORAGE_KEY}_${userId}`);
-    } else {
-      // Clear any profile storage keys
-      for (let i = sessionStorage.length - 1; i >= 0; i--) {
-        const key = sessionStorage.key(i);
-        if (key && key.startsWith(PROFILE_STORAGE_KEY)) {
-          sessionStorage.removeItem(key);
+  for (const storage of [sessionStorage, localStorage]) {
+    try {
+      if (userId) {
+        storage.removeItem(`${PROFILE_STORAGE_KEY}_${userId}`);
+      } else {
+        for (let i = storage.length - 1; i >= 0; i--) {
+          const key = storage.key(i);
+          if (key && key.startsWith(PROFILE_STORAGE_KEY)) {
+            storage.removeItem(key);
+          }
         }
       }
+    } catch {
+      // Ignore storage errors
     }
-  } catch {
-    // Ignore storage errors
   }
 }

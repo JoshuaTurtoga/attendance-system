@@ -105,7 +105,7 @@ export function StudentJoinClassModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-6">
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-6">
         {confirmationMsg ? (
           /* Confirmation Prompt (DOCUMENTATION.md § 4.C.3) */
           <div className="text-center space-y-4">

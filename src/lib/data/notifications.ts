@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { Notification } from "@/types";
 
 export interface NotificationRow {
@@ -215,8 +215,22 @@ export function formatDropWarningNotification(
   };
 }
 
+interface NotificationChannelEntry {
+  channel: RealtimeChannel;
+  listeners: Set<(notification: Notification) => void>;
+}
+
+const notificationChannelMultiplexer = new WeakMap<
+  SupabaseClient,
+  Map<string, NotificationChannelEntry>
+>();
+let notificationChannelSeq = 0;
+
 /**
  * Streams newly inserted notifications for a user over Supabase Realtime.
+ * Multiplexes concurrent callers per (client, userId) onto a single channel so
+ * calling this simultaneously from MobileRuntime and StudentHub never registers
+ * duplicate `postgres_changes` callbacks on an already-subscribed channel.
  * Returns an unsubscribe function.
  */
 export function subscribeToNotifications(
@@ -224,21 +238,72 @@ export function subscribeToNotifications(
   userId: string,
   onInsert: (notification: Notification) => void
 ): () => void {
-  const channel = client
-    .channel(`notifications:${userId}`)
-    .on(
-      "postgres_changes",
-      {
-        event: "INSERT",
-        schema: "public",
-        table: "notifications",
-        filter: `recipient_id=eq.${userId}`,
-      },
-      (payload) => onInsert(mapNotificationRow(payload.new as NotificationRow))
-    )
-    .subscribe();
+  if (!client || !userId) {
+    return () => {};
+  }
 
+  let byUser = notificationChannelMultiplexer.get(client);
+  if (!byUser) {
+    byUser = new Map<string, NotificationChannelEntry>();
+    notificationChannelMultiplexer.set(client, byUser);
+  }
+
+  let entry = byUser.get(userId);
+  if (!entry) {
+    const listeners = new Set<(notification: Notification) => void>();
+    const channelTopic = `notifications:${userId}:${++notificationChannelSeq}`;
+    let channel: RealtimeChannel | null = null;
+    try {
+      channel = client
+        .channel(channelTopic)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "notifications",
+            filter: `recipient_id=eq.${userId}`,
+          },
+          (payload) => {
+            const notification = mapNotificationRow(payload.new as NotificationRow);
+            for (const listener of [...listeners]) {
+              try {
+                listener(notification);
+              } catch (err) {
+                console.warn("Notification listener error:", err);
+              }
+            }
+          }
+        )
+        .subscribe();
+    } catch (err) {
+      console.warn("Failed to subscribe to realtime notifications:", err);
+      return () => {};
+    }
+
+    entry = { channel, listeners };
+    byUser.set(userId, entry);
+  }
+
+  entry.listeners.add(onInsert);
+
+  let unsubscribed = false;
   return () => {
-    void client.removeChannel(channel);
+    if (unsubscribed) return;
+    unsubscribed = true;
+
+    const currentMap = notificationChannelMultiplexer.get(client);
+    const currentEntry = currentMap?.get(userId);
+    if (!currentEntry) return;
+
+    currentEntry.listeners.delete(onInsert);
+    if (currentEntry.listeners.size === 0) {
+      currentMap?.delete(userId);
+      try {
+        void client.removeChannel(currentEntry.channel);
+      } catch {
+        // Non-fatal during teardown
+      }
+    }
   };
 }

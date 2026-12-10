@@ -18,6 +18,10 @@ import {
 } from "lucide-react";
 import { DepartmentLabel } from "./department-label";
 import { parseDepartment } from "@/lib/auth/auth-engine";
+import { useAuth } from "@/features/auth/auth-context";
+import { ensureFreshSupabaseSession } from "@/lib/supabase/session-guard";
+import { getHostedSiteUrl } from "@/lib/mobile/capacitor";
+import { ActionErrorPopup } from "./action-error-popup";
 
 interface AdminProvisionModalProps {
   isOpen: boolean;
@@ -34,6 +38,26 @@ export function AdminProvisionModal({
   departments,
   onInstructorProvisioned,
 }: AdminProvisionModalProps) {
+  if (!isOpen) return null;
+
+  return (
+    <AdminProvisionModalInner
+      key={departments[0] || "default"}
+      onClose={onClose}
+      existingUsers={existingUsers}
+      departments={departments}
+      onInstructorProvisioned={onInstructorProvisioned}
+    />
+  );
+}
+
+function AdminProvisionModalInner({
+  onClose,
+  existingUsers,
+  departments,
+  onInstructorProvisioned,
+}: Omit<AdminProvisionModalProps, "isOpen">) {
+  const { supabase } = useAuth();
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -42,6 +66,12 @@ export function AdminProvisionModal({
     departments[0] || "College of Business and Accountancy: CBA"
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [popupError, setPopupError] = useState<{
+    title: string;
+    message: string;
+    hint?: string;
+    details?: string;
+  } | null>(null);
 
   const [provisionedData, setProvisionedData] = useState<{
     user: UserProfile;
@@ -49,8 +79,6 @@ export function AdminProvisionModal({
   } | null>(null);
   const [copiedPass, setCopiedPass] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,36 +101,105 @@ export function AdminProvisionModal({
 
     const temporaryPassword = validation.temporaryPassword;
     setIsSubmitting(true);
+    const isStaticMobile = process.env.NEXT_PUBLIC_CAPACITOR_BUILD === "true";
+    const hostedBase = getHostedSiteUrl();
+    const endpoint = isStaticMobile
+      ? `${hostedBase}/api/admin/provision-instructor`
+      : "/api/admin/provision-instructor";
+
     try {
-      const response = await fetch("/api/admin/provision-instructor", {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (isStaticMobile && supabase) {
+        await ensureFreshSupabaseSession(supabase);
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (sessionData.session?.access_token) {
+          headers.Authorization = `Bearer ${sessionData.session.access_token}`;
+        }
+      }
+
+      const response = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ ...params, password: temporaryPassword }),
       });
-      const payload = (await response.json()) as {
-        user?: UserProfile;
-        error?: string;
-      };
+
+      let payload: { user?: UserProfile; error?: string } = {};
+      try {
+        payload = (await response.json()) as {
+          user?: UserProfile;
+          error?: string;
+        };
+      } catch {
+        // Response body was not JSON (e.g., proxy/CORS/HTML error page)
+      }
+
       if (!response.ok || !payload.user) {
-        setErrorMsg(payload.error || "Failed to provision instructor account.");
+        const serverErr =
+          payload.error ||
+          `Provisioning request failed (HTTP ${response.status}).`;
+        setErrorMsg(serverErr);
+        setPopupError({
+          title: "Instructor Provisioning Failed",
+          message: serverErr,
+          hint: isStaticMobile
+            ? `The Android app sends admin provisioning requests to ${endpoint}. Ensure the hosted web deployment has been redeployed with Bearer token & CORS support, and that your device is online.`
+            : "Verify that SUPABASE_SERVICE_ROLE_KEY is configured on the server and that you are signed in as an administrator.",
+          details: `HTTP ${response.status} — ${endpoint}`,
+        });
         return;
       }
 
       onInstructorProvisioned(payload.user);
       setProvisionedData({ user: payload.user, temporaryPassword });
-    } catch {
-      setErrorMsg("Network error. Please check your connection and try again.");
+    } catch (err) {
+      const networkMsg =
+        "Unable to reach the instructor provisioning server. Please check your connection and try again.";
+      setErrorMsg(networkMsg);
+      setPopupError({
+        title: "Provisioning Server Unreachable",
+        message: networkMsg,
+        hint: isStaticMobile
+          ? `Make sure your phone has internet access and that ${hostedBase} has been redeployed with the updated CORS headers for the Koalify Android app.`
+          : "Check your internet connection and verify the server is running.",
+        details: err instanceof Error ? err.message : undefined,
+      });
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleCopyCredentials = () => {
+  const handleCopyCredentials = async () => {
     if (!provisionedData) return;
     const creds = `University Faculty Account Credentials\nName: ${provisionedData.user.firstName} ${provisionedData.user.lastName}\nEmail: ${provisionedData.user.email}\nDepartment: ${provisionedData.user.department}\nTemporary Password: ${provisionedData.temporaryPassword}\n\nPlease sign in at the university portal and reset your password upon first login.`;
-    navigator.clipboard.writeText(creds);
-    setCopiedPass(true);
-    setTimeout(() => setCopiedPass(false), 2000);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(creds);
+        setCopiedPass(true);
+        setTimeout(() => setCopiedPass(false), 2000);
+        return;
+      }
+    } catch {
+      // Fall through to legacy textarea copy fallback
+    }
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = creds;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      if (ok) {
+        setCopiedPass(true);
+        setTimeout(() => setCopiedPass(false), 2000);
+      }
+    } catch {
+      setErrorMsg("Unable to copy credentials automatically. Please record the temporary password manually.");
+    }
   };
 
   const handleFinish = () => {
@@ -116,7 +213,7 @@ export function AdminProvisionModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-6">
+      <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-zinc-200 space-y-6">
         {provisionedData ? (
           /* Credentials Distribution Card (DOCUMENTATION.md § 4.A) */
           <div className="text-center space-y-5 animate-in fade-in duration-200">
@@ -331,6 +428,15 @@ export function AdminProvisionModal({
           </>
         )}
       </div>
+
+      <ActionErrorPopup
+        isOpen={Boolean(popupError)}
+        title={popupError?.title || "Provisioning Error"}
+        message={popupError?.message || "Failed to provision instructor account."}
+        hint={popupError?.hint}
+        details={popupError?.details}
+        onClose={() => setPopupError(null)}
+      />
     </div>
   );
 }

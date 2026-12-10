@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import { useAuth } from "@/features/auth/auth-context";
 import { updateProfileMedia } from "@/lib/data/profiles";
-import { X, Upload, User, CreditCard, CheckCircle2, Loader2 } from "lucide-react";
+import { X, Upload, Camera, User, CreditCard, CheckCircle2, Loader2 } from "lucide-react";
+import { isNativePlatform, pickNativeImage } from "@/lib/mobile/capacitor";
 
 interface StudentProfileMediaModalProps {
   isOpen: boolean;
@@ -11,6 +12,38 @@ interface StudentProfileMediaModalProps {
   initialAvatarUrl?: string;
   initialUbIdUrl?: string;
   onSaved: (updates: { avatarUrl?: string; ubIdUrl?: string }) => void;
+}
+
+async function compressDataUrl(rawDataUrl: string): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onerror = () => resolve(rawDataUrl);
+    img.onload = () => {
+      const MAX_DIM = 900;
+      let width = img.width;
+      let height = img.height;
+      if (width > MAX_DIM || height > MAX_DIM) {
+        if (width > height) {
+          height = Math.round((height * MAX_DIM) / width);
+          width = MAX_DIM;
+        } else {
+          width = Math.round((width * MAX_DIM) / height);
+          height = MAX_DIM;
+        }
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(rawDataUrl);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL("image/jpeg", 0.82));
+    };
+    img.src = rawDataUrl;
+  });
 }
 
 async function compressImageToDataUrl(file: File): Promise<string> {
@@ -24,33 +57,7 @@ async function compressImageToDataUrl(file: File): Promise<string> {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Failed to read image file."));
     reader.onload = (e) => {
-      const img = new Image();
-      img.onerror = () => resolve(e.target?.result as string);
-      img.onload = () => {
-        const MAX_DIM = 900;
-        let width = img.width;
-        let height = img.height;
-        if (width > MAX_DIM || height > MAX_DIM) {
-          if (width > height) {
-            height = Math.round((height * MAX_DIM) / width);
-            width = MAX_DIM;
-          } else {
-            width = Math.round((width * MAX_DIM) / height);
-            height = MAX_DIM;
-          }
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(e.target?.result as string);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
-      };
-      img.src = e.target?.result as string;
+      void compressDataUrl(e.target?.result as string).then(resolve);
     };
     reader.readAsDataURL(file);
   });
@@ -68,6 +75,27 @@ export function StudentProfileMediaModal({
   initialUbIdUrl,
   onSaved,
 }: StudentProfileMediaModalProps) {
+  const { currentUser } = useAuth();
+
+  if (!isOpen || !currentUser) return null;
+
+  return (
+    <StudentProfileMediaModalInner
+      key={`${currentUser.id}-${initialAvatarUrl || ""}-${initialUbIdUrl || ""}`}
+      onClose={onClose}
+      initialAvatarUrl={initialAvatarUrl}
+      initialUbIdUrl={initialUbIdUrl}
+      onSaved={onSaved}
+    />
+  );
+}
+
+function StudentProfileMediaModalInner({
+  onClose,
+  initialAvatarUrl,
+  initialUbIdUrl,
+  onSaved,
+}: Omit<StudentProfileMediaModalProps, "isOpen">) {
   const { supabase, currentUser } = useAuth();
   const [avatarUrl, setAvatarUrl] = useState<string>(initialAvatarUrl || "");
   const [ubIdUrl, setUbIdUrl] = useState<string>(initialUbIdUrl || "");
@@ -77,7 +105,7 @@ export function StudentProfileMediaModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
 
-  if (!isOpen || !currentUser) return null;
+  if (!currentUser) return null;
 
   const uploadToBucket = async (bucket: string, path: string, dataUrl: string): Promise<string> => {
     if (!supabase) return dataUrl;
@@ -140,6 +168,46 @@ export function StudentProfileMediaModal({
     }
   };
 
+  const handleNativeAvatarPick = async () => {
+    setErrorMsg(null);
+    setUploadingAvatar(true);
+    try {
+      const picked = await pickNativeImage("Profile Picture");
+      if (!picked) return;
+      const dataUrl = await compressDataUrl(picked.dataUrl);
+      const finalUrl = await uploadToBucket(
+        "profile-avatars",
+        `${currentUser.id}/avatar.jpg`,
+        dataUrl
+      );
+      setAvatarUrl(finalUrl);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to capture profile picture.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleNativeUbIdPick = async () => {
+    setErrorMsg(null);
+    setUploadingUbId(true);
+    try {
+      const picked = await pickNativeImage("UB ID Picture");
+      if (!picked) return;
+      const dataUrl = await compressDataUrl(picked.dataUrl);
+      const finalUrl = await uploadToBucket(
+        "student-ids",
+        `${currentUser.id}/ub-id.jpg`,
+        dataUrl
+      );
+      setUbIdUrl(finalUrl);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to capture UB ID picture.");
+    } finally {
+      setUploadingUbId(false);
+    }
+  };
+
   const handleSave = async () => {
     if (!supabase || isSaving) return;
     setIsSaving(true);
@@ -171,7 +239,7 @@ export function StudentProfileMediaModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-white rounded-3xl border border-zinc-200 shadow-2xl p-6 space-y-5"
+        className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-white rounded-3xl border border-zinc-200 shadow-2xl p-6 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
@@ -218,21 +286,37 @@ export function StudentProfileMediaModal({
                 <User className="w-8 h-8 text-zinc-300" />
               )}
             </div>
-            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-zinc-200 hover:bg-zinc-100 text-xs font-semibold text-zinc-700 cursor-pointer">
-              {uploadingAvatar ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Upload className="w-3.5 h-3.5 text-[#7C1D26]" />
-              )}
-              <span>{uploadingAvatar ? "Uploading..." : "Upload Photo"}</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleAvatarFile}
+            {isNativePlatform() ? (
+              <button
+                type="button"
                 disabled={uploadingAvatar}
-              />
-            </label>
+                onClick={() => void handleNativeAvatarPick()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-zinc-200 hover:bg-zinc-100 text-xs font-semibold text-zinc-700 cursor-pointer disabled:opacity-50"
+              >
+                {uploadingAvatar ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Camera className="w-3.5 h-3.5 text-[#7C1D26]" />
+                )}
+                <span>{uploadingAvatar ? "Uploading..." : "Camera / Gallery"}</span>
+              </button>
+            ) : (
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-zinc-200 hover:bg-zinc-100 text-xs font-semibold text-zinc-700 cursor-pointer">
+                {uploadingAvatar ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5 text-[#7C1D26]" />
+                )}
+                <span>{uploadingAvatar ? "Uploading..." : "Upload Photo"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleAvatarFile}
+                  disabled={uploadingAvatar}
+                />
+              </label>
+            )}
           </div>
 
           {/* UB ID Picture */}
@@ -249,21 +333,37 @@ export function StudentProfileMediaModal({
                 <CreditCard className="w-8 h-8 text-zinc-300" />
               )}
             </div>
-            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-zinc-200 hover:bg-zinc-100 text-xs font-semibold text-zinc-700 cursor-pointer">
-              {uploadingUbId ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Upload className="w-3.5 h-3.5 text-[#7C1D26]" />
-              )}
-              <span>{uploadingUbId ? "Uploading..." : "Upload UB ID"}</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleUbIdFile}
+            {isNativePlatform() ? (
+              <button
+                type="button"
                 disabled={uploadingUbId}
-              />
-            </label>
+                onClick={() => void handleNativeUbIdPick()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-zinc-200 hover:bg-zinc-100 text-xs font-semibold text-zinc-700 cursor-pointer disabled:opacity-50"
+              >
+                {uploadingUbId ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Camera className="w-3.5 h-3.5 text-[#7C1D26]" />
+                )}
+                <span>{uploadingUbId ? "Uploading..." : "Camera / Gallery"}</span>
+              </button>
+            ) : (
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-zinc-200 hover:bg-zinc-100 text-xs font-semibold text-zinc-700 cursor-pointer">
+                {uploadingUbId ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5 text-[#7C1D26]" />
+                )}
+                <span>{uploadingUbId ? "Uploading..." : "Upload UB ID"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleUbIdFile}
+                  disabled={uploadingUbId}
+                />
+              </label>
+            )}
           </div>
         </div>
 

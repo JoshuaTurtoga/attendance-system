@@ -68,6 +68,16 @@ test("Routing Engine: parsePortalPathname decomposes standard and workspace URLs
   assert.equal(parsedWorkspace.workspaceTab, "attendance");
   assert.equal(parsedWorkspace.isWorkspace, true);
 
+  // Static mobile workspace query route
+  const parsedStaticWorkspace = parsePortalPathname(
+    "/instructor/classes/workspace",
+    "classId=c9d4a8e2&tab=grades"
+  );
+  assert.equal(parsedStaticWorkspace.role, "instructor");
+  assert.equal(parsedStaticWorkspace.classId, "c9d4a8e2");
+  assert.equal(parsedStaticWorkspace.workspaceTab, "grades");
+  assert.equal(parsedStaticWorkspace.isWorkspace, true);
+
   // Fallback / root
   const parsedRoot = parsePortalPathname("/");
   assert.equal(parsedRoot.role, null);
@@ -115,6 +125,26 @@ test("Routing Engine: resolvePostLoginRedirect respects valid return destination
   assert.equal(resolvePostLoginRedirect(null, "instructor"), "/instructor/today");
   assert.equal(resolvePostLoginRedirect("", "admin"), "/admin/overview");
 
-  // Auth pages redirect to role default
+  // Auth pages redirect to role default (including trailing slashes from static mobile export)
   assert.equal(resolvePostLoginRedirect("/login", "student"), "/student/today");
+  assert.equal(resolvePostLoginRedirect("/login/", "student"), "/student/today");
+  assert.equal(resolvePostLoginRedirect("/register/", "admin"), "/admin/overview");
+
+  // Cross-role instructor redirectTo falls back to student/admin defaults
+  assert.equal(
+    resolvePostLoginRedirect("/instructor/today", "student"),
+    "/student/today"
+  );
+  assert.equal(
+    resolvePostLoginRedirect("/instructor/classes/workspace/?classId=123", "student"),
+    "/student/today"
+  );
+  assert.equal(
+    resolvePostLoginRedirect("/instructor/classes/workspace/?classId=123", "admin"),
+    "/admin/overview"
+  );
+  assert.equal(
+    resolvePostLoginRedirect("/student/today/", "admin"),
+    "/admin/overview"
+  );
 });

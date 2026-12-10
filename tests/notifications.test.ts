@@ -6,7 +6,11 @@ import {
   formatJoinNotification,
   formatExcuseNotification,
   formatClassRemovedNotification,
+  subscribeToNotifications,
+  type NotificationRow,
 } from "../src/lib/data/notifications.ts";
+import type { Notification } from "../src/types/index.ts";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { isPdfUrlOrFile } from "../src/lib/student/student-portal-engine.ts";
 
 describe("Notifications Engine", () => {
@@ -90,5 +94,118 @@ describe("Notifications Engine", () => {
     assert.equal(isPdfUrlOrFile(undefined, { name: "medical.pdf", type: "application/pdf" }), true);
     assert.equal(isPdfUrlOrFile(undefined, { name: "note.jpg", type: "image/jpeg" }), false);
     assert.equal(isPdfUrlOrFile(null, null), false);
+  });
+
+  it("subscribeToNotifications multiplexes concurrent listeners without re-subscribing to the same channel", () => {
+    interface FakeChannel {
+      topic: string;
+      subscribed: boolean;
+      postgresCallback: ((payload: { new: NotificationRow }) => void) | null;
+      on: (
+        type: string,
+        _filter: unknown,
+        cb: (payload: { new: NotificationRow }) => void
+      ) => FakeChannel;
+      subscribe: () => FakeChannel;
+    }
+
+    const channels = new Map<string, FakeChannel>();
+    const removedChannels: string[] = [];
+
+    const fakeClient = {
+      channel(topic: string) {
+        const key = `realtime:${topic}`;
+        const existing = channels.get(key);
+        if (existing) return existing;
+
+        const created: FakeChannel = {
+          topic: key,
+          subscribed: false,
+          postgresCallback: null,
+          on(type, _filter, cb) {
+            // Mirrors @supabase/realtime-js RealtimeChannel.on() guard
+            if (created.subscribed && type === "postgres_changes") {
+              throw new Error(
+                `cannot add \`${type}\` callbacks for ${created.topic} after \`subscribe()\`.`
+              );
+            }
+            created.postgresCallback = cb;
+            return created;
+          },
+          subscribe() {
+            created.subscribed = true;
+            return created;
+          },
+        };
+        channels.set(key, created);
+        return created;
+      },
+      removeChannel(ch: FakeChannel) {
+        removedChannels.push(ch.topic);
+        channels.delete(ch.topic);
+        return Promise.resolve("ok");
+      },
+    };
+
+    const receivedA: Notification[] = [];
+    const receivedB: Notification[] = [];
+
+    const unsubA = subscribeToNotifications(
+      fakeClient as unknown as SupabaseClient,
+      "student-1",
+      (n) => receivedA.push(n)
+    );
+    const unsubB = subscribeToNotifications(
+      fakeClient as unknown as SupabaseClient,
+      "student-1",
+      (n) => receivedB.push(n)
+    );
+
+    assert.equal(channels.size, 1);
+    const [activeChannel] = Array.from(channels.values());
+    assert.ok(activeChannel.postgresCallback);
+
+    activeChannel.postgresCallback({
+      new: {
+        id: "notif-1",
+        recipient_id: "student-1",
+        class_id: "cls-1",
+        kind: "grade",
+        title: "Grade: CS 101",
+        body: "95/100",
+        is_read: false,
+        created_at: "2026-12-07T00:00:00Z",
+      },
+    });
+
+    assert.equal(receivedA.length, 1);
+    assert.equal(receivedB.length, 1);
+    assert.equal(receivedA[0].title, "Grade: CS 101");
+
+    // Unsubscribing first caller keeps the shared channel active for the second
+    unsubA();
+    assert.equal(removedChannels.length, 0);
+    assert.equal(channels.size, 1);
+
+    activeChannel.postgresCallback({
+      new: {
+        id: "notif-2",
+        recipient_id: "student-1",
+        class_id: "cls-1",
+        kind: "attendance",
+        title: "Attendance: Present",
+        body: null,
+        is_read: false,
+        created_at: "2026-12-07T00:01:00Z",
+      },
+    });
+
+    assert.equal(receivedA.length, 1);
+    assert.equal(receivedB.length, 2);
+
+    // Unsubscribing the last caller tears down the channel once
+    unsubB();
+    assert.equal(removedChannels.length, 1);
+    assert.equal(channels.size, 0);
   });
 });

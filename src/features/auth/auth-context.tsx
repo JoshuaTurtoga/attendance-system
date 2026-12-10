@@ -13,6 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Role, UserProfile } from "@/types";
 import { getAvailableViews, switchActiveView } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/client";
+import { ensureFreshSupabaseSession } from "@/lib/supabase/session-guard";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   fetchProfile,
@@ -20,6 +21,7 @@ import {
   checkEmailRegistered,
 } from "@/lib/data/profiles";
 import { getRoleDefaultRoute } from "@/lib/routing/routes";
+import { getAuthRedirectUrl } from "@/lib/mobile/capacitor";
 import {
   getCachedUserProfile,
   setCachedUserProfile,
@@ -50,6 +52,7 @@ export interface AuthResult {
   ok: boolean;
   error?: string;
   requiresEmailConfirmation?: boolean;
+  role?: Role;
 }
 
 interface AuthContextType {
@@ -87,7 +90,28 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-
+function isSameUserProfile(
+  a: UserProfile | null,
+  b: UserProfile | null
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.email === b.email &&
+    a.firstName === b.firstName &&
+    a.middleName === b.middleName &&
+    a.lastName === b.lastName &&
+    a.activeView === b.activeView &&
+    a.department === b.department &&
+    a.studentNumber === b.studentNumber &&
+    a.avatarUrl === b.avatarUrl &&
+    a.ubIdUrl === b.ubIdUrl &&
+    a.isSuspended === b.isSuspended &&
+    a.mustResetPassword === b.mustResetPassword &&
+    a.roles.join(",") === b.roles.join(",")
+  );
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -102,6 +126,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const hydrateProfile = useCallback(
     async (client: SupabaseClient, userId: string): Promise<UserProfile | null> => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        return null;
+      }
       // The profile row is created by a DB trigger on sign-up; retry briefly
       // so a brand-new account is not shown as missing.
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -131,7 +158,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const applyProfile = (profile: UserProfile | null) => {
       if (cancelled) return;
-      setCurrentUser(profile);
+      setCurrentUser((prev) =>
+        isSameUserProfile(prev, profile) ? prev : profile
+      );
       if (profile) {
         setCachedUserProfile(profile);
         setActiveView(profile.activeView);
@@ -160,15 +189,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           sessionStorage.setItem("acad_session_active", "true");
         }
 
-        // Fast-boot: if profile is in session storage, display immediately without blocking
+        // Fast-boot & offline resilience: display cached profile immediately
         const cached = getCachedUserProfile(user.id);
         if (cached) {
           applyProfile(cached);
-          if (!cancelled) setIsLoading(false);
         }
-        const fresh = await hydrateProfile(supabase, user.id);
-        if (fresh) {
-          applyProfile(fresh);
+        const expiresAtMs = data.session?.expires_at
+          ? data.session.expires_at * 1000
+          : null;
+        if (
+          expiresAtMs !== null &&
+          expiresAtMs <= Date.now() + 30_000 &&
+          (typeof navigator === "undefined" || navigator.onLine !== false)
+        ) {
+          await ensureFreshSupabaseSession(supabase);
+        }
+        if (cached && !cancelled) {
+          setIsLoading(false);
+        }
+        try {
+          const fresh = await hydrateProfile(supabase, user.id);
+          if (fresh) {
+            applyProfile(fresh);
+          }
+        } catch {
+          // Keep cached profile if device is offline during startup
         }
       }
       if (!cancelled) setIsLoading(false);
@@ -176,11 +221,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const { data: subscription } = supabase.auth.onAuthStateChange(
       (event, session) => {
-        if (event === "SIGNED_OUT" || !session?.user) {
+        if (event === "SIGNED_OUT") {
           applyProfile(null);
           return;
         }
-        void hydrateProfile(supabase, session.user.id).then(applyProfile);
+        if (!session?.user) {
+          if (typeof navigator === "undefined" || navigator.onLine !== false) {
+            applyProfile(null);
+          }
+          return;
+        }
+        if (event === "TOKEN_REFRESHED" && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("koalify:sync-complete"));
+        }
+        const cached = getCachedUserProfile(session.user.id);
+        if (cached) {
+          applyProfile(cached);
+        }
+        void hydrateProfile(supabase, session.user.id)
+          .then((fresh) => {
+            if (fresh) applyProfile(fresh);
+          })
+          .catch(() => {
+            // Preserve cached profile if device is offline
+          });
       }
     );
 
@@ -212,15 +276,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!currentUser) return;
     try {
       const validated = switchActiveView(currentUser.roles, targetView);
+      const updatedUser: UserProfile = { ...currentUser, activeView: validated };
+      setCurrentUser(updatedUser);
+      setCachedUserProfile(updatedUser);
       setActiveView(validated);
       if (supabase) {
         void persistActiveView(supabase, currentUser.id, validated);
       }
-      if (typeof window !== "undefined") {
-        const dest = getRoleDefaultRoute(validated);
-        window.history.pushState(null, "", dest);
-        window.location.assign(dest);
-      }
+      const dest = getRoleDefaultRoute(validated);
+      router.replace(dest);
     } catch (err) {
       console.error("Failed to switch view:", err);
     }
@@ -233,6 +297,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   ): Promise<AuthResult> => {
     if (!supabase) {
       return { ok: false, error: "Supabase is not configured for this deployment." };
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return {
+        ok: false,
+        error: "You are offline. Connect to the internet to sign in.",
+      };
     }
     if (!validateEmail(email)) {
       return { ok: false, error: "Please enter a valid email address." };
@@ -274,9 +344,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    const resolvedView: Role = profile.activeView ?? "student";
+    setCachedUserProfile(profile);
     setCurrentUser(profile);
-    setActiveView(profile.activeView ?? "student");
-    return { ok: true };
+    setActiveView(resolvedView);
+    return { ok: true, role: resolvedView };
   };
 
   const signOut = async (): Promise<void> => {
@@ -294,7 +366,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     appCache.clear();
     setCurrentUser(null);
     setAuthScreen("landing");
-    router.push("/login");
+    router.replace("/login");
   };
 
   const checkEmailAvailability = useCallback(
@@ -316,6 +388,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   ): Promise<AuthResult> => {
     if (!supabase) {
       return { ok: false, error: "Supabase is not configured for this deployment." };
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return {
+        ok: false,
+        error: "You are offline. Connect to the internet to create an account.",
+      };
     }
     if (!validateEmail(input.email)) {
       return { ok: false, error: "Please enter a valid email address." };
@@ -343,10 +421,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Continue to Supabase Auth which will enforce uniqueness
     }
 
+    const emailRedirectTo = getAuthRedirectUrl("/login");
     const { data, error } = await supabase.auth.signUp({
       email: emailNorm,
       password: input.password,
       options: {
+        ...(emailRedirectTo ? { emailRedirectTo } : {}),
         data: {
           role: "student",
           first_name: input.firstName.trim(),
@@ -379,6 +459,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const profile = await hydrateProfile(supabase, data.session.user.id);
+    let resolvedView: Role = "student";
     if (!profile) {
       const fallbackProfile: UserProfile = {
         id: data.session.user.id,
@@ -398,24 +479,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setCachedUserProfile(fallbackProfile);
       setActiveView("student");
     } else {
+      resolvedView = profile.activeView ?? "student";
       setCurrentUser(profile);
       setCachedUserProfile(profile);
-      setActiveView(profile.activeView ?? "student");
+      setActiveView(resolvedView);
     }
-    return { ok: true, requiresEmailConfirmation: false };
+    return { ok: true, requiresEmailConfirmation: false, role: resolvedView };
   };
 
   const requestPasswordReset = async (email: string): Promise<AuthResult> => {
     if (!supabase) {
       return { ok: false, error: "Supabase is not configured for this deployment." };
     }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return {
+        ok: false,
+        error: "You are offline. Connect to the internet to request a password reset.",
+      };
+    }
     if (!validateEmail(email)) {
       return { ok: false, error: "Please enter a valid email address." };
     }
-    const redirectTo =
-      typeof window !== "undefined"
-        ? `${window.location.origin}/forgot-password`
-        : undefined;
+    const redirectTo = getAuthRedirectUrl("/forgot-password");
 
     const { error } = await supabase.auth.resetPasswordForEmail(
       normalizeEmail(email),

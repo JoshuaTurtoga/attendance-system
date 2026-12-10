@@ -297,9 +297,16 @@ body {
   --stagger-ease-leave: ease-in;
 }
 
-/* Top-level blocks marked for staggered cascade */
+/* Top-level blocks marked for staggered cascade.
+   Keep `will-change: transform` scoped strictly to active transitions so idle
+   blocks do NOT create a containing block that traps `position: fixed` modals. */
 .stagger-block {
   view-transition-class: stagger-block;
+}
+
+.stagger-container[data-transitioning="true"] .stagger-block,
+.stagger-container[data-stagger-phase="leaving"] .stagger-block,
+.stagger-container[data-stagger-phase="arriving"] .stagger-block {
   will-change: opacity, transform;
 }
 
@@ -559,4 +566,19 @@ body {
     animation: none !important;
     transform: none !important;
   }
+}
+
+/* Capacitor Android Native Touch Polish
+   (System bar / status bar insets are applied natively in MainActivity.java) */
+html.is-capacitor-native {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

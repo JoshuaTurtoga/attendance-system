@@ -8,6 +8,19 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { useAuth } from "@/features/auth/auth-context";
+import { useOffline } from "@/features/offline/offline-context";
+import { ensureFreshSupabaseSession } from "@/lib/supabase/session-guard";
+import {
+  applyOutboxToExcuses,
+  applyOutboxToNotifications,
+} from "@/lib/offline/conflict-engine";
+import {
+  isLikelyNetworkError,
+  listOutboxForUser,
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "@/lib/offline/offline-db";
+import { prefetchStudentClassNotesOffline } from "@/lib/offline/offline-prefetch";
 import type {
   AcademicClass,
   AttendanceRecord,
@@ -123,8 +136,8 @@ function attendanceStatusLabel(status: AttendanceRecord["status"]): string {
   return "Absent (A)";
 }
 
-function getNotificationIcon(kind: string, title: string) {
-  const t = title.toLowerCase();
+function getNotificationIcon(kind: string, title?: string | null) {
+  const t = (title ?? "").toLowerCase();
   if (kind === "class_note" || t.includes("class note")) {
     return (
       <div className="w-7 h-7 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center shrink-0">
@@ -211,6 +224,12 @@ function getNotificationIcon(kind: string, title: string) {
 
 export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
   const { currentUser, supabase } = useAuth();
+  const { isOnline, outboxItems, queueMutation, showOnlineOnlyAlert } =
+    useOffline();
+  const outboxRef = React.useRef(outboxItems);
+  useEffect(() => {
+    outboxRef.current = outboxItems;
+  }, [outboxItems]);
 
   const isMounted = useSyncExternalStore(
     emptySubscribe,
@@ -240,9 +259,10 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
     if (n.classId) {
       const cls = enrolledClasses.find((c) => c.id === n.classId);
       if (cls) {
-        if (n.kind === "class_note" || n.title.toLowerCase().includes("class note")) {
+        const lowerTitle = (n.title ?? "").toLowerCase();
+        if (n.kind === "class_note" || lowerTitle.includes("class note")) {
           setDetailModalDefaultTab("notes");
-        } else if (n.kind === "grade" || n.title.toLowerCase().includes("grade")) {
+        } else if (n.kind === "grade" || lowerTitle.includes("grade")) {
           setDetailModalDefaultTab("grades");
         } else {
           setDetailModalDefaultTab("attendance");
@@ -295,117 +315,175 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
   const program = primaryRoster?.program ?? currentUser?.department ?? "";
   const academicLevel = primaryRoster?.academicLevel ?? "";
 
-  // Load the whole portal from Supabase whenever the signed-in user is ready.
-  useEffect(() => {
+  // Load the whole portal from Supabase (with IndexedDB offline snapshot fallback + outbox overlay)
+  const loadStudentPortal = useCallback(async () => {
     if (!supabase || !currentUser) return;
 
-    let cancelled = false;
     const cacheKey = `student_portal_bundle_${currentUser.id}`;
+    const latestOutbox = await listOutboxForUser(currentUser.id);
+    type StudentBundle = {
+      classes: AcademicClass[];
+      roster: RosterStudent[];
+      attendance: AttendanceRecord[];
+      items: GradeItem[];
+      grades: StudentGrade[];
+      excuses: ExcuseRequest[];
+      requests: JoinRequest[];
+    };
 
-    void (async () => {
-      // SWR: serve immediately from cache to eliminate blank loading screens
-      const cached = appCache.get<{
-        classes: AcademicClass[];
-        roster: RosterStudent[];
-        attendance: AttendanceRecord[];
-        items: GradeItem[];
-        grades: StudentGrade[];
-        excuses: ExcuseRequest[];
-        requests: JoinRequest[];
-      }>(cacheKey);
+    const applyStudentBundle = (bundle: StudentBundle) => {
+      setEnrolledClasses(bundle.classes);
+      setRosterEntries(bundle.roster);
+      setAttendanceRecords(bundle.attendance);
+      setGradeItems(bundle.items);
+      setStudentGrades(bundle.grades);
+      setExcuseRequests(
+        applyOutboxToExcuses(bundle.excuses, latestOutbox)
+      );
+      setJoinRequests(bundle.requests);
+    };
 
-      if (cached) {
-        setEnrolledClasses(cached.classes);
-        setRosterEntries(cached.roster);
-        setAttendanceRecords(cached.attendance);
-        setGradeItems(cached.items);
-        setStudentGrades(cached.grades);
-        setExcuseRequests(cached.excuses);
-        setJoinRequests(cached.requests);
+    const cached = appCache.get<StudentBundle>(cacheKey);
+    let hasFallback = false;
+
+    if (cached) {
+      applyStudentBundle(cached);
+      hasFallback = true;
+      setIsLoading(false);
+    } else {
+      const offlineSnap = await loadOfflineSnapshot<StudentBundle>(
+        currentUser.id,
+        cacheKey
+      );
+      if (offlineSnap) {
+        applyStudentBundle(offlineSnap.data);
+        hasFallback = true;
         setIsLoading(false);
       } else {
         setIsLoading(true);
       }
-      setErrorMessage(null);
-      try {
-        const classes = await listVisibleClasses(supabase);
-        const roster = await listMyRosterEntries(supabase, currentUser.id);
-        const classIds = classes.map((c) => c.id);
+    }
 
-        // Single-round batch queries replacing the 4 * N per-class waterfall
-        const [attendance, items, grades, excuses, requests] = await Promise.all([
-          listAttendanceForClasses(supabase, classIds),
-          listGradeItemsForClasses(supabase, classIds),
-          listStudentGradesForClasses(supabase, classIds),
-          listExcusesForClasses(supabase, classIds),
-          listMyJoinRequests(supabase, currentUser.id),
-        ]);
+    setErrorMessage(null);
+    if (!isOnline) {
+      setIsLoading(false);
+      return;
+    }
 
-        if (cancelled) return;
-
-        setEnrolledClasses(classes);
-        setRosterEntries(roster);
-        setAttendanceRecords(attendance);
-        setGradeItems(items);
-        setStudentGrades(grades);
-        setExcuseRequests(excuses);
-        setJoinRequests(requests);
-
-        appCache.set(
-          cacheKey,
-          {
-            classes,
-            roster,
-            attendance,
-            items,
-            grades,
-            excuses,
-            requests,
-          },
-          30_000,
-          [`student-${currentUser.id}`]
-        );
-      } catch (err) {
-        if (!cancelled) {
-          setErrorMessage(
-            err instanceof Error ? err.message : "Unable to load your student portal."
-          );
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
+    try {
+      const hasSession = await ensureFreshSupabaseSession(supabase);
+      if (!hasSession) {
+        return;
       }
-    })();
 
-    return () => {
-      cancelled = true;
+      const classes = await listVisibleClasses(supabase);
+      const roster = await listMyRosterEntries(supabase, currentUser.id);
+      const classIds = classes.map((c) => c.id);
+
+      // Single-round batch queries replacing the 4 * N per-class waterfall
+      const [attendance, items, grades, excuses, requests] = await Promise.all([
+        listAttendanceForClasses(supabase, classIds),
+        listGradeItemsForClasses(supabase, classIds),
+        listStudentGradesForClasses(supabase, classIds),
+        listExcusesForClasses(supabase, classIds),
+        listMyJoinRequests(supabase, currentUser.id),
+      ]);
+
+      const freshBundle: StudentBundle = {
+        classes,
+        roster,
+        attendance,
+        items,
+        grades,
+        excuses,
+        requests,
+      };
+      applyStudentBundle(freshBundle);
+
+      appCache.set(cacheKey, freshBundle, 30_000, [
+        `student-${currentUser.id}`,
+      ]);
+      void saveOfflineSnapshot(currentUser.id, cacheKey, freshBundle);
+      void prefetchStudentClassNotesOffline(supabase, currentUser.id, classes);
+    } catch (err) {
+      if (!hasFallback) {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : "Unable to load your student portal."
+        );
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [supabase, currentUser, isOnline]);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      void loadStudentPortal();
+    });
+  }, [loadStudentPortal]);
+
+  useEffect(() => {
+    const onSyncComplete = () => {
+      void loadStudentPortal();
     };
-  }, [supabase, currentUser]);
+    window.addEventListener("koalify:sync-complete", onSyncComplete);
+    return () => window.removeEventListener("koalify:sync-complete", onSyncComplete);
+  }, [loadStudentPortal]);
 
-  // Live notifications: initial load + realtime INSERT stream.
+  // Live notifications: initial load + offline fallback + realtime INSERT stream.
   useEffect(() => {
     if (!supabase || !currentUser) return;
     let cancelled = false;
+    const notifCacheKey = `notifications_${currentUser.id}`;
 
     void (async () => {
+      const latestOutbox = await listOutboxForUser(currentUser.id);
+      if (!isOnline) {
+        const snap = await loadOfflineSnapshot<Notification[]>(
+          currentUser.id,
+          notifCacheKey
+        );
+        if (!cancelled && snap) {
+          setNotifications(
+            applyOutboxToNotifications(snap.data, latestOutbox)
+          );
+        }
+        return;
+      }
       try {
         const items = await listNotifications(supabase, currentUser.id);
-        if (!cancelled) setNotifications(items);
+        if (!cancelled) {
+          setNotifications(
+            applyOutboxToNotifications(items, latestOutbox)
+          );
+          void saveOfflineSnapshot(currentUser.id, notifCacheKey, items);
+        }
       } catch {
-        // Notifications are non-critical; the empty state covers failures.
+        const snap = await loadOfflineSnapshot<Notification[]>(
+          currentUser.id,
+          notifCacheKey
+        );
+        if (!cancelled && snap) {
+          setNotifications(
+            applyOutboxToNotifications(snap.data, latestOutbox)
+          );
+        }
       }
     })();
 
-    const unsubscribe = subscribeToNotifications(
-      supabase,
-      currentUser.id,
-      (notification) => setNotifications((prev) => [notification, ...prev])
-    );
+    const unsubscribe = isOnline
+      ? subscribeToNotifications(supabase, currentUser.id, (notification) =>
+          setNotifications((prev) => [notification, ...prev])
+        )
+      : () => {};
 
     return () => {
       cancelled = true;
       unsubscribe();
     };
-  }, [supabase, currentUser]);
+  }, [supabase, currentUser, isOnline]);
 
   const reloadJoinRequests = useCallback(async () => {
     if (!supabase || !currentUser) return;
@@ -432,7 +510,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
 
   const todayClasses = today
     ? enrolledClasses.filter((cls) =>
-        cls.schedule.some((block) => block.dayOfWeek === todayWeekday)
+        (cls.schedule ?? []).some((block) => block.dayOfWeek === todayWeekday)
       )
     : [];
 
@@ -441,12 +519,43 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
   const handleToggleNotifications = () => {
     const nextOpen = !isNotificationOpen;
     setIsNotificationOpen(nextOpen);
-    if (nextOpen && supabase) {
+    if (nextOpen && supabase && currentUser) {
       const unread = notifications.filter((n) => !n.isRead);
       if (unread.length > 0) {
         setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+        const queueReadsOffline = async () => {
+          for (const n of unread) {
+            await queueMutation({
+              kind: "notification_read",
+              entityKey: `notif::${n.id}`,
+              label: `Mark Notification Read`,
+              baseValue: { isRead: false },
+              localValue: { isRead: true },
+              payload: { notificationId: n.id },
+            });
+          }
+        };
+
+        if (!isOnline) {
+          void queueReadsOffline();
+          return;
+        }
+
         void Promise.all(
-          unread.map((n) => markNotificationRead(supabase, n.id).catch(() => {}))
+          unread.map((n) =>
+            markNotificationRead(supabase, n.id).catch(async (err) => {
+              if (isLikelyNetworkError(err)) {
+                await queueMutation({
+                  kind: "notification_read",
+                  entityKey: `notif::${n.id}`,
+                  label: `Mark Notification Read`,
+                  baseValue: { isRead: false },
+                  localValue: { isRead: true },
+                  payload: { notificationId: n.id },
+                });
+              }
+            })
+          )
         );
       }
     }
@@ -462,9 +571,54 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
   };
 
   const handleFileExcuseRequest = (request: ExcuseRequest) => {
+    if (currentUser?.isSuspended) {
+      setJoinSuccessBanner(
+        "Restricted Account: Suspended accounts are in read-only mode and cannot file excuse slips."
+      );
+      setTimeout(() => setJoinSuccessBanner(null), 5000);
+      return;
+    }
     if (currentUser) appCache.invalidateTag(`student-${currentUser.id}`);
     setExcuseRequests((prev) => [request, ...prev]);
     if (!supabase || !currentUser) return;
+
+    const queueExcuseOffline = async () => {
+      const tempId =
+        request.id ||
+        `offline_excuse_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      await queueMutation({
+        kind: "excuse_submit",
+        entityKey: `excuse::${tempId}`,
+        label: `Excuse Slip (${request.date})`,
+        classId: request.classId,
+        baseValue: null,
+        localValue: {
+          date: request.date,
+          reason: request.reason,
+        },
+        payload: {
+          tempId,
+          classId: request.classId,
+          studentId: request.studentId,
+          submittedBy: currentUser.id,
+          studentName: request.studentName,
+          studentNumber: request.studentNumber,
+          date: request.date,
+          reason: request.reason,
+          documentUrl: request.documentUrl,
+        },
+      });
+      setJoinSuccessBanner(
+        `Excuse slip for ${request.date} saved offline — it will submit automatically when internet returns.`
+      );
+      setTimeout(() => setJoinSuccessBanner(null), 5000);
+    };
+
+    if (!isOnline) {
+      void queueExcuseOffline();
+      return;
+    }
+
     void submitExcuse(supabase, {
       classId: request.classId,
       studentId: request.studentId,
@@ -474,8 +628,10 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
       date: request.date,
       reason: request.reason,
       documentUrl: request.documentUrl,
-    }).catch(() => {
-      // A reload reconciles any server-side rejection.
+    }).catch((err) => {
+      if (isLikelyNetworkError(err)) {
+        void queueExcuseOffline();
+      }
     });
   };
 
@@ -483,6 +639,20 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
     requestId: string,
     updated: { date: string; reason: string; documentUrl?: string; oldDocumentUrl?: string }
   ) => {
+    if (currentUser?.isSuspended) {
+      setJoinSuccessBanner(
+        "Restricted Account: Suspended accounts are in read-only mode and cannot edit excuse slips."
+      );
+      setTimeout(() => setJoinSuccessBanner(null), 5000);
+      return;
+    }
+    if (!isOnline) {
+      showOnlineOnlyAlert("Editing excuse slips");
+      return;
+    }
+    const target = excuseRequests.find((e) => e.id === requestId);
+    if (!target || !supabase) return;
+    const previousExcuses = excuseRequests;
     if (currentUser) appCache.invalidateTag(`student-${currentUser.id}`);
     setExcuseRequests((prev) =>
       prev.map((e) =>
@@ -496,9 +666,6 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
           : e
       )
     );
-    if (!supabase) return;
-    const target = excuseRequests.find((e) => e.id === requestId);
-    if (!target) return;
     void updateExcuse(supabase, {
       requestId,
       classId: target.classId,
@@ -506,15 +673,54 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
       reason: updated.reason,
       documentUrl: updated.documentUrl,
       oldDocumentUrl: updated.oldDocumentUrl,
-    }).catch(() => {});
+    }).catch((err) => {
+      setExcuseRequests(previousExcuses);
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to update excuse slip."
+      );
+    });
   };
 
   const handleCancelExcuseRequest = (requestId: string, documentUrl?: string) => {
-    if (currentUser) appCache.invalidateTag(`student-${currentUser.id}`);
+    if (currentUser?.isSuspended) {
+      setJoinSuccessBanner(
+        "Restricted Account: Suspended accounts are in read-only mode and cannot cancel excuse slips."
+      );
+      setTimeout(() => setJoinSuccessBanner(null), 5000);
+      return;
+    }
+    if (!isOnline) {
+      showOnlineOnlyAlert("Cancelling excuse slips");
+      return;
+    }
     const target = excuseRequests.find((e) => e.id === requestId);
-    setExcuseRequests((prev) => prev.filter((e) => e.id !== requestId));
     if (!supabase || !target) return;
-    void cancelExcuse(supabase, requestId, target.classId, documentUrl).catch(() => {});
+    const previousExcuses = excuseRequests;
+    if (currentUser) appCache.invalidateTag(`student-${currentUser.id}`);
+    setExcuseRequests((prev) => prev.filter((e) => e.id !== requestId));
+    void cancelExcuse(supabase, requestId, target.classId, documentUrl).catch(
+      (err) => {
+        setExcuseRequests(previousExcuses);
+        setErrorMessage(
+          err instanceof Error ? err.message : "Failed to cancel excuse slip."
+        );
+      }
+    );
+  };
+
+  const openJoinModal = () => {
+    if (currentUser?.isSuspended) {
+      setJoinSuccessBanner(
+        "Restricted Account: Suspended accounts are in read-only mode and cannot join new classes."
+      );
+      setTimeout(() => setJoinSuccessBanner(null), 5000);
+      return;
+    }
+    if (!isOnline) {
+      showOnlineOnlyAlert("Joining a class by code");
+      return;
+    }
+    setIsJoinModalOpen(true);
   };
 
   const joinClassEmptyState = (
@@ -525,7 +731,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
       action={
         <button
           type="button"
-          onClick={() => setIsJoinModalOpen(true)}
+          onClick={openJoinModal}
           className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#7C1D26] text-white text-xs font-semibold shadow-md shadow-[#7C1D26]/20 hover:bg-[#5E141B] transition cursor-pointer whitespace-nowrap"
         >
           <KeyRound className="w-4 h-4 shrink-0" />
@@ -615,7 +821,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                   onClick={() => setIsNotificationOpen(false)}
                   aria-hidden="true"
                 />
-                <div className="absolute right-0 mt-2 w-92 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-zinc-200 p-4 z-50 space-y-3 animate-in fade-in">
+                <div className="fixed inset-x-4 top-20 sm:absolute sm:inset-auto sm:right-0 sm:mt-2 sm:w-92 bg-white rounded-2xl shadow-2xl border border-zinc-200 p-4 z-50 space-y-3 animate-in fade-in">
                   <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
                     <span className="text-xs font-bold text-zinc-900">Notifications</span>
                     <span className="text-[10px] text-zinc-400 font-mono whitespace-nowrap">
@@ -660,7 +866,13 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
           {/* Profile & UB ID Upload Button */}
           <button
             type="button"
-            onClick={() => setIsProfileMediaOpen(true)}
+            onClick={() => {
+              if (!isOnline) {
+                showOnlineOnlyAlert("Uploading Profile Picture & UB ID");
+                return;
+              }
+              setIsProfileMediaOpen(true);
+            }}
             className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white border border-zinc-200 hover:bg-zinc-50 text-zinc-800 text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap"
             title="Upload Profile Picture & UB ID"
           >
@@ -679,7 +891,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
 
           {/* Join Class Launcher Button */}
           <button
-            onClick={() => setIsJoinModalOpen(true)}
+            onClick={openJoinModal}
             className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#7C1D26] hover:bg-[#5E141B] text-white text-xs font-bold shadow-md shadow-[#7C1D26]/20 transition cursor-pointer whitespace-nowrap"
           >
             <KeyRound className="w-4 h-4 shrink-0" />
@@ -1058,10 +1270,10 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
             />
           ) : (
             <div
-              className="stagger-block overflow-x-auto rounded-3xl border border-zinc-200/90 bg-white shadow-sm p-4"
+              className="stagger-block overflow-x-auto rounded-3xl border border-zinc-200/90 bg-white shadow-sm p-3 sm:p-4"
               style={{ "--i": 3 } as React.CSSProperties}
             >
-              <div className="grid grid-cols-1 md:grid-cols-6 gap-3 min-w-[760px]">
+              <div className="grid grid-cols-1 md:grid-cols-6 gap-3 md:min-w-[760px]">
                 {WEEKDAYS.map((day) => {
                   const scheduledItems = unifiedTimetable.filter((item) => item.dayOfWeek === day);
                   const isToday = day === todayWeekday;
@@ -1069,7 +1281,7 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                   return (
                     <div
                       key={day}
-                      className={`flex flex-col rounded-2xl p-3 min-h-[360px] transition-all duration-200 ${
+                      className={`flex flex-col rounded-2xl p-3 min-h-[110px] md:min-h-[360px] transition-all duration-200 ${
                         isToday
                           ? "bg-[#7C1D26]/[0.03] border-2 border-[#7C1D26]/40 shadow-xs"
                           : "bg-zinc-50/70 border border-zinc-200/70"
@@ -1338,10 +1550,14 @@ export function StudentHub({ activeTab = "today" }: StudentHubProps = {}) {
                               >
                                 {summary.statusLabel}
                               </span>
-                              {exc.status === "pending" && (
+                              {exc.status === "pending" && !currentUser?.isSuspended && (
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    if (!isOnline) {
+                                      showOnlineOnlyAlert("Cancelling excuse slips");
+                                      return;
+                                    }
                                     setPendingCancelExcuse({
                                       id: exc.id,
                                       date: exc.date,

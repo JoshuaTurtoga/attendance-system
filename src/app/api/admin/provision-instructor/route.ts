@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin-client";
+import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from "@/lib/supabase/env";
 import { mapProfileRow, type ProfileRow } from "@/lib/data/profiles";
 import type { UserProfile } from "@/types";
 
@@ -13,35 +15,119 @@ interface ProvisionBody {
   password?: string;
 }
 
+const ALLOWED_ORIGINS = new Set(
+  [
+    "https://localhost",
+    "http://localhost",
+    "http://localhost:3000",
+    "capacitor://localhost",
+    "https://koalify.joshuaturtoga.dev",
+    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, ""),
+  ].filter(Boolean)
+);
+
+function buildCorsHeaders(request: Request): HeadersInit {
+  const origin = request.headers.get("origin");
+  if (!origin || !ALLOWED_ORIGINS.has(origin)) {
+    return {};
+  }
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    Vary: "Origin",
+  };
+}
+
+function jsonResponse(
+  request: Request,
+  body: unknown,
+  init?: { status?: number }
+): NextResponse {
+  return NextResponse.json(body, {
+    status: init?.status ?? 200,
+    headers: buildCorsHeaders(request),
+  });
+}
+
+export async function OPTIONS(request: Request) {
+  return new NextResponse(null, {
+    status: 204,
+    headers: buildCorsHeaders(request),
+  });
+}
+
 /**
  * Admin-exclusive faculty provisioning. Instructors cannot self-register, so
  * only a verified administrator may create their account. Uses the service-role
  * key on the server after confirming the caller's admin role.
+ *
+ * Supports both cookie-based web sessions and `Authorization: Bearer <token>`
+ * requests from the Capacitor Android app.
  */
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  if (!supabase) {
-    return NextResponse.json(
+  if (!isSupabaseConfigured()) {
+    return jsonResponse(
+      request,
       { error: "Supabase is not configured for this deployment." },
       { status: 503 }
     );
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
+  // Resolve caller either via Bearer token (mobile app) or SSR cookies (web)
+  const authHeader = request.headers.get("authorization") ?? "";
+  const bearerToken = authHeader.toLowerCase().startsWith("bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+
+  let callerUserId: string | null = null;
+  let callerRoles: string[] = [];
+
+  if (bearerToken) {
+    const tokenClient = createSupabaseClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${bearerToken}` } },
+    });
+    const {
+      data: { user },
+    } = await tokenClient.auth.getUser(bearerToken);
+    if (!user) {
+      return jsonResponse(request, { error: "Not authenticated." }, { status: 401 });
+    }
+    callerUserId = user.id;
+    const { data: caller } = await tokenClient
+      .from("profiles")
+      .select("roles")
+      .eq("id", user.id)
+      .maybeSingle();
+    callerRoles = (caller as { roles?: string[] } | null)?.roles ?? [];
+  } else {
+    const supabase = await createClient();
+    if (!supabase) {
+      return jsonResponse(
+        request,
+        { error: "Supabase is not configured for this deployment." },
+        { status: 503 }
+      );
+    }
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return jsonResponse(request, { error: "Not authenticated." }, { status: 401 });
+    }
+    callerUserId = user.id;
+    const { data: caller } = await supabase
+      .from("profiles")
+      .select("roles")
+      .eq("id", user.id)
+      .maybeSingle();
+    callerRoles = (caller as { roles?: string[] } | null)?.roles ?? [];
   }
 
-  const { data: caller } = await supabase
-    .from("profiles")
-    .select("roles")
-    .eq("id", user.id)
-    .maybeSingle();
-  const roles = (caller as { roles?: string[] } | null)?.roles ?? [];
-  if (!roles.includes("admin")) {
-    return NextResponse.json(
+  if (!callerUserId || !callerRoles.includes("admin")) {
+    return jsonResponse(
+      request,
       { error: "Only administrators may provision faculty accounts." },
       { status: 403 }
     );
@@ -51,7 +137,7 @@ export async function POST(request: Request) {
   try {
     body = (await request.json()) as ProvisionBody;
   } catch {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    return jsonResponse(request, { error: "Invalid request body." }, { status: 400 });
   }
 
   const firstName = body.firstName?.trim() ?? "";
@@ -61,7 +147,8 @@ export async function POST(request: Request) {
   const password = body.password ?? "";
 
   if (!firstName || !lastName || !email || !department || !password) {
-    return NextResponse.json(
+    return jsonResponse(
+      request,
       { error: "Name, email, department and a temporary password are required." },
       { status: 400 }
     );
@@ -69,7 +156,8 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
   if (!admin) {
-    return NextResponse.json(
+    return jsonResponse(
+      request,
       { error: "Server provisioning key is not configured." },
       { status: 503 }
     );
@@ -93,9 +181,12 @@ export async function POST(request: Request) {
 
   if (data?.user?.id) {
     targetUserId = data.user.id;
-  } else if (error && (error.message.toLowerCase().includes("already") || error.message.toLowerCase().includes("registered") || error.message.toLowerCase().includes("exists"))) {
-    // If the account was already created (e.g. earlier failed role assignment),
-    // locate the profile/auth user and re-assign temporary credentials and instructor role.
+  } else if (
+    error &&
+    (error.message.toLowerCase().includes("already") ||
+      error.message.toLowerCase().includes("registered") ||
+      error.message.toLowerCase().includes("exists"))
+  ) {
     const { data: existingProfile } = await admin
       .from("profiles")
       .select("id")
@@ -117,27 +208,24 @@ export async function POST(request: Request) {
         },
       });
     } else {
-      return NextResponse.json(
-        { error: error.message },
-        { status: 400 }
-      );
+      return jsonResponse(request, { error: error.message }, { status: 400 });
     }
   } else {
-    return NextResponse.json(
+    return jsonResponse(
+      request,
       { error: error?.message ?? "Unable to provision the account." },
       { status: 400 }
     );
   }
 
   if (!targetUserId) {
-    return NextResponse.json(
+    return jsonResponse(
+      request,
       { error: "Could not resolve user identifier for provisioning." },
       { status: 500 }
     );
   }
 
-  // Explicitly persist the instructor role and must_reset_password flag to public.profiles.
-  // This guarantees the account is strictly 'instructor' regardless of database trigger defaults.
   await admin
     .from("profiles")
     .upsert(
@@ -156,7 +244,6 @@ export async function POST(request: Request) {
       { onConflict: "id" }
     );
 
-  // Read back the canonical record so the directory reflects the exact updated record.
   const { data: profile } = await admin
     .from("profiles")
     .select("*")
@@ -179,5 +266,5 @@ export async function POST(request: Request) {
         createdAt: new Date().toISOString(),
       };
 
-  return NextResponse.json({ user: result });
+  return jsonResponse(request, { user: result });
 }

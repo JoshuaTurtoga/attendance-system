@@ -2,6 +2,15 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/features/auth/auth-context";
+import { useOffline } from "@/features/offline/offline-context";
+import {
+  ensureFreshSupabaseSession,
+  verifyActiveSessionOnEmptyRead,
+} from "@/lib/supabase/session-guard";
+import {
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+} from "@/lib/offline/offline-db";
 import type {
   RosterStudent,
   JoinRequest,
@@ -56,6 +65,7 @@ import {
   Link2,
   CreditCard,
   BellRing,
+  RefreshCw,
 } from "lucide-react";
 
 interface ClassRosterTableProps {
@@ -96,6 +106,7 @@ export function ClassRosterTable({
   isRestricted = false,
 }: ClassRosterTableProps) {
   const { supabase, currentUser } = useAuth();
+  const { isOnline, showOnlineOnlyAlert } = useOffline();
   const isSuspended = isRestricted || Boolean(currentUser?.isSuspended);
   const [activeSubTab, setActiveSubTab] = useState<RosterSubTab>("table");
   const [searchQuery, setSearchQuery] = useState("");
@@ -151,14 +162,34 @@ export function ClassRosterTable({
   useEffect(() => {
     if (!supabase || knownUserIds.length === 0) return;
     let cancelled = false;
+    const profilesCacheKey = `class_profiles_${classId}`;
     void (async () => {
-      const map = await listProfilesByIds(supabase, knownUserIds);
-      if (!cancelled) setProfilesMap(map);
+      if (currentUser) {
+        const snap = await loadOfflineSnapshot<Record<string, UserProfile>>(
+          currentUser.id,
+          profilesCacheKey
+        );
+        if (!cancelled && snap) {
+          setProfilesMap(snap.data);
+        }
+      }
+      if (!isOnline) return;
+      try {
+        const map = await listProfilesByIds(supabase, knownUserIds);
+        if (!cancelled && Object.keys(map).length > 0) {
+          setProfilesMap(map);
+          if (currentUser) {
+            void saveOfflineSnapshot(currentUser.id, profilesCacheKey, map);
+          }
+        }
+      } catch {
+        // Keep cached profiles snapshot if network fails
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [supabase, knownUserIds]);
+  }, [supabase, knownUserIds, classId, currentUser, isOnline]);
 
   const unlinkedApprovedAccounts = useMemo(() => {
     const linkedIds = new Set(sharedStudents.map((s) => s.userId).filter(Boolean));
@@ -194,6 +225,10 @@ export function ClassRosterTable({
   );
 
   const handleConfirmDrop = async () => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Dropping a student");
+      return;
+    }
     if (!supabase || !dropTarget || !dropReason.trim() || isProcessing || isSuspended) return;
     setIsProcessing(true);
     try {
@@ -216,6 +251,10 @@ export function ClassRosterTable({
   };
 
   const handleSendDropWarning = async () => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Sending drop warning notifications");
+      return;
+    }
     if (!supabase || !dropTarget?.student.userId || !dropTarget.eligibility || isProcessing || isSuspended) return;
     setIsProcessing(true);
     try {
@@ -238,6 +277,10 @@ export function ClassRosterTable({
   };
 
   const handleRestoreDropped = async (student: RosterStudent) => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Restoring a dropped student");
+      return;
+    }
     if (!supabase || isProcessing || isSuspended) return;
     if (!confirm(`Restore ${student.lastName}, ${student.firstName} back to active status?`)) return;
     setIsProcessing(true);
@@ -252,6 +295,10 @@ export function ClassRosterTable({
   };
 
   const handleConfirmQuickLink = async () => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Linking a student account");
+      return;
+    }
     if (!supabase || !linkingRosterStudent || !selectedAccountUserId || isProcessing || isSuspended) return;
     setIsProcessing(true);
     try {
@@ -275,7 +322,17 @@ export function ClassRosterTable({
   const refreshRoster = async () => {
     if (!supabase) return;
     try {
-      const data = await listRoster(supabase, classId);
+      const hasSession = await ensureFreshSupabaseSession(supabase);
+      if (!hasSession) return;
+      let data = await listRoster(supabase, classId);
+      if (data.length === 0) {
+        const verification = await verifyActiveSessionOnEmptyRead(supabase);
+        if (verification === "retry") {
+          data = await listRoster(supabase, classId);
+        } else if (verification === "invalid") {
+          return;
+        }
+      }
       onStudentsChange(data);
     } catch (err) {
       console.error("Failed to refresh roster", err);
@@ -296,6 +353,10 @@ export function ClassRosterTable({
   };
 
   const handleDeleteStudent = async (id: string) => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Removing a student from the roster");
+      return;
+    }
     if (!supabase || isProcessing || isSuspended) return;
     if (!confirm("Are you sure you want to remove this student from the roster?")) return;
 
@@ -312,6 +373,10 @@ export function ClassRosterTable({
 
   const handleAddInlineSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isOnline) {
+      showOnlineOnlyAlert("Adding a student to the roster");
+      return;
+    }
     if (!draftStudentNumber.trim() || !draftFullName.trim() || !supabase || isProcessing || isSuspended) return;
 
     setIsProcessing(true);
@@ -351,6 +416,10 @@ export function ClassRosterTable({
   };
 
   const handleConfirmPaste = async () => {
+    if (!isOnline) {
+      showOnlineOnlyAlert("Importing students into the roster");
+      return;
+    }
     if (pastePreview.length > 0 && supabase && !isProcessing && !isSuspended) {
       setIsProcessing(true);
       try {
@@ -594,7 +663,17 @@ export function ClassRosterTable({
                         title="No students on roster"
                         description="Click &ldquo;Add Row&rdquo; or &ldquo;Paste from Sheets&rdquo; to populate the class list."
                         action={
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            {isOnline && sharedStudents.length === 0 && (
+                              <button
+                                type="button"
+                                onClick={() => void refreshRoster()}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 transition cursor-pointer"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5 text-[#7C1D26]" />
+                                <span>Reload</span>
+                              </button>
+                            )}
                             <button
                               onClick={() => setIsPasteModalOpen(true)}
                               className="px-4 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 transition cursor-pointer"

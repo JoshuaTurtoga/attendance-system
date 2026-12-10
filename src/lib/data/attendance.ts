@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { appCache } from "@/lib/cache/data-cache";
+import { notifyLocalDataCommitted } from "@/lib/offline/live-sync";
 import type {
   AttendanceRecord,
   AttendanceStatus,
@@ -121,6 +122,7 @@ export async function upsertSession(
   if (error) throw error;
   appCache.invalidateTag(`class-${classId}`);
   appCache.invalidateTag("attendance");
+  notifyLocalDataCommitted("attendance", { classId });
 }
 
 export async function listAttendance(
@@ -182,6 +184,7 @@ export async function saveAttendance(
   }
   appCache.invalidateTag(`class-${classId}`);
   appCache.invalidateTag("attendance");
+  notifyLocalDataCommitted("attendance", { classId });
 }
 
 export async function listExcuses(
@@ -240,6 +243,7 @@ export async function submitExcuse(
   if (error) throw error;
   appCache.invalidateTag(`class-${input.classId}`);
   appCache.invalidateTag("attendance");
+  notifyLocalDataCommitted("excuses", { classId: input.classId });
 }
 
 /**
@@ -305,6 +309,8 @@ export async function approveExcuse(
 
   appCache.invalidateTag(`class-${request.classId}`);
   appCache.invalidateTag("attendance");
+  notifyLocalDataCommitted("excuses", { classId: request.classId });
+  notifyLocalDataCommitted("attendance", { classId: request.classId });
 }
 
 export async function declineExcuse(
@@ -360,6 +366,7 @@ export async function declineExcuse(
     .eq("id", requestId);
   if (error) throw error;
   appCache.invalidateTag("attendance");
+  notifyLocalDataCommitted("excuses");
 }
 
 export function extractStoragePath(
@@ -428,6 +435,7 @@ export async function updateExcuse(
 
   appCache.invalidateTag(`class-${input.classId}`);
   appCache.invalidateTag("attendance");
+  notifyLocalDataCommitted("excuses", { classId: input.classId });
 }
 
 export async function cancelExcuse(
@@ -450,6 +458,7 @@ export async function cancelExcuse(
 
   appCache.invalidateTag(`class-${classId}`);
   appCache.invalidateTag("attendance");
+  notifyLocalDataCommitted("excuses", { classId });
 }
 
 export async function deleteSession(
@@ -465,4 +474,5 @@ export async function deleteSession(
   if (error) throw error;
   appCache.invalidateTag(`class-${classId}`);
   appCache.invalidateTag("attendance");
+  notifyLocalDataCommitted("attendance", { classId });
 }
